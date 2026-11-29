@@ -142,7 +142,7 @@ FicForge uses a **Unified Consumer Model** (Readers are Creators & Creators are 
     - [x] Inaccurate age rating correction (General, Teen, Mature, Explicit) via instant dropdown.
     - [x] Temporary hide / unpublish toggle for stories under review (without altering author text).
     - [x] Deep chapter inspection drawer (read-only inspection of chapter text & author notes).
-    - [ ] Misleading / prohibited story tag moderation drawer (correct tags without altering story prose).
+    - [x] Misleading / prohibited story tag moderation drawer (correct tags without altering story prose).
     - [ ] Official notification dispatch to author explaining policy violations upon unpublishing or rating change.
   - **4.7.2 Comment & Community Interaction Governance**
     - [ ] Chapter comment moderation queue with inappropriate comment removal action.

@@ -27,6 +27,8 @@ import {
   Eye,
   EyeOff,
   Pencil,
+  Tag,
+  Plus,
   Sliders,
   DollarSign,
   Pin,
@@ -95,6 +97,12 @@ export default function AdminDashboardPage() {
   // Inspection Drawer State
   const [inspectedStory, setInspectedStory] = useState<any | null>(null);
   const [inspectLoading, setInspectLoading] = useState(false);
+
+  // Story Tag Moderation State
+  const [tagCategory, setTagCategory] = useState<"warnings" | "general" | "characters" | "pairings">("warnings");
+  const [newTagInput, setNewTagInput] = useState("");
+  const [isSavingTags, setIsSavingTags] = useState(false);
+  const [tagFeedback, setTagFeedback] = useState<string | null>(null);
 
   // Staff Manual Pin Modal State
   const [pinModalOpen, setPinModalOpen] = useState(false);
@@ -265,6 +273,62 @@ export default function AdminDashboardPage() {
       setInspectedStory(local || null);
     } finally {
       setInspectLoading(false);
+    }
+  };
+
+  // 4.1 STORY TAG MODERATION HANDLERS (WITHOUT ALTERING PROSE)
+  const handleRemoveTag = (category: "warnings" | "general" | "characters" | "pairings", tagToRemove: string) => {
+    if (!inspectedStory) return;
+    const currentTags = inspectedStory.tags || { warnings: [], pairings: [], characters: [], general: [] };
+    const updatedCategory = (currentTags[category] || []).filter((t: string) => t !== tagToRemove);
+    const updatedTags = {
+      ...currentTags,
+      [category]: updatedCategory,
+    };
+    setInspectedStory({ ...inspectedStory, tags: updatedTags });
+  };
+
+  const handleAddTag = (category: "warnings" | "general" | "characters" | "pairings", tagToAdd: string) => {
+    if (!inspectedStory || !tagToAdd.trim()) return;
+    const clean = tagToAdd.trim();
+    const currentTags = inspectedStory.tags || { warnings: [], pairings: [], characters: [], general: [] };
+    if ((currentTags[category] || []).includes(clean)) return;
+    const updatedTags = {
+      ...currentTags,
+      [category]: [...(currentTags[category] || []), clean],
+    };
+    setInspectedStory({ ...inspectedStory, tags: updatedTags });
+    setNewTagInput("");
+  };
+
+  const handleSaveTags = async () => {
+    if (!inspectedStory) return;
+    setIsSavingTags(true);
+    setTagFeedback(null);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "UPDATE_STORY_TAGS",
+          storySlug: inspectedStory.slug,
+          tags: inspectedStory.tags || { warnings: [], pairings: [], characters: [], general: [] },
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setTagFeedback("Story tags updated in PostgreSQL! Author chapter text remains untouched.");
+        setStories((prev) =>
+          prev.map((s) => (s.slug === inspectedStory.slug ? { ...s, tags: inspectedStory.tags } : s))
+        );
+      } else {
+        setTagFeedback(`Error: ${data.message || "Failed to update tags"}`);
+      }
+    } catch (err: any) {
+      setTagFeedback(`Error: ${err?.message || "Failed to save tags"}`);
+    } finally {
+      setIsSavingTags(false);
+      setTimeout(() => setTagFeedback(null), 4000);
     }
   };
 
@@ -2038,6 +2102,243 @@ export default function AdminDashboardPage() {
               >
                 <X className="h-5 w-5" />
               </button>
+            </div>
+
+            {/* TAG MODERATION PANEL (CORRECT TAGS WITHOUT ALTERING AUTHOR TEXT) */}
+            <div className="border-b border-white/10 pb-4 pt-4 space-y-3 shrink-0">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="p-1.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
+                    <Tag className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-black uppercase tracking-wider text-white flex items-center gap-2">
+                      Story Tags & Content Warnings Moderation
+                      <span className="text-[10px] font-mono font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+                        Prose Untouched
+                      </span>
+                    </h4>
+                    <p className="text-[11px] text-slate-400">
+                      Strip misleading/prohibited tags or add mandatory warnings without altering author written text.
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleSaveTags}
+                  disabled={isSavingTags}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 disabled:opacity-50 text-xs font-black text-white shadow-md shadow-indigo-950/40 transition-all flex items-center gap-1.5 cursor-pointer self-start sm:self-auto shrink-0"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  {isSavingTags ? "Saving..." : "Save Tag Corrections"}
+                </button>
+              </div>
+
+              {tagFeedback && (
+                <div className={`p-2.5 rounded-xl text-xs font-bold flex items-center gap-2 ${
+                  tagFeedback.startsWith("Error")
+                    ? "bg-rose-500/10 border border-rose-500/30 text-rose-300"
+                    : "bg-emerald-500/10 border border-emerald-500/30 text-emerald-300"
+                }`}>
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{tagFeedback}</span>
+                </div>
+              )}
+
+              {/* Tags Display Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                {/* 1. Content Warnings */}
+                <div className="p-2.5 rounded-2xl bg-rose-950/20 border border-rose-500/20 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-rose-400 flex items-center gap-1">
+                      <span>⚠️</span> Content Warnings ({inspectedStory.tags?.warnings?.length || 0})
+                    </span>
+                    <span className="text-[9px] font-mono text-slate-400">Mandatory Safety</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1 min-h-[26px]">
+                    {inspectedStory.tags?.warnings && inspectedStory.tags.warnings.length > 0 ? (
+                      inspectedStory.tags.warnings.map((tag: string) => (
+                        <span
+                          key={tag}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-500/15 border border-rose-500/30 text-rose-300"
+                        >
+                          {tag}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveTag("warnings", tag)}
+                            className="hover:text-white p-0.5 rounded hover:bg-rose-500/30 transition-colors cursor-pointer"
+                            title={`Strip tag "${tag}"`}
+                          >
+                            <X className="h-2.5 w-2.5" />
+                          </button>
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-[10px] text-slate-500 italic">No warning tags applied.</span>
+                    )}
+                  </div>
+                  {/* Quick-add mandatory warning pills */}
+                  <div className="flex flex-wrap gap-1 pt-1 border-t border-rose-500/10">
+                    {["Graphic Violence", "Major Character Death", "Sensitive Themes", "Strong Language"].map((w) => (
+                      <button
+                        key={w}
+                        type="button"
+                        onClick={() => handleAddTag("warnings", w)}
+                        className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 transition-all cursor-pointer"
+                      >
+                        + {w}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 2. General Tags */}
+                <div className="p-2.5 rounded-2xl bg-slate-900/80 border border-white/10 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-indigo-400 flex items-center gap-1">
+                      <span>🏷️</span> General Tags ({inspectedStory.tags?.general?.length || 0})
+                    </span>
+                    <span className="text-[9px] font-mono text-slate-400">Search & Themes</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1 min-h-[26px]">
+                    {inspectedStory.tags?.general && inspectedStory.tags.general.length > 0 ? (
+                      inspectedStory.tags.general.map((tag: string) => (
+                        <span
+                          key={tag}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 border border-indigo-500/25 text-indigo-300"
+                        >
+                          {tag}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveTag("general", tag)}
+                            className="hover:text-white p-0.5 rounded hover:bg-indigo-500/30 transition-colors cursor-pointer"
+                            title={`Strip tag "${tag}"`}
+                          >
+                            <X className="h-2.5 w-2.5" />
+                          </button>
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-[10px] text-slate-500 italic">No general tags.</span>
+                    )}
+                  </div>
+                  {/* Quick-add general tags */}
+                  <div className="flex flex-wrap gap-1 pt-1 border-t border-white/5">
+                    {["Slow Burn", "Worldbuilding", "Canon Divergence", "Action/Adventure"].map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => handleAddTag("general", g)}
+                        className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 transition-all cursor-pointer"
+                      >
+                        + {g}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 3. Characters */}
+                <div className="p-2.5 rounded-2xl bg-sky-950/20 border border-sky-500/20 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-sky-400 flex items-center gap-1">
+                      <span>👤</span> Characters ({inspectedStory.tags?.characters?.length || 0})
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1 min-h-[26px]">
+                    {inspectedStory.tags?.characters && inspectedStory.tags.characters.length > 0 ? (
+                      inspectedStory.tags.characters.map((tag: string) => (
+                        <span
+                          key={tag}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/10 border border-sky-500/30 text-sky-300"
+                        >
+                          {tag}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveTag("characters", tag)}
+                            className="hover:text-white p-0.5 rounded hover:bg-sky-500/30 transition-colors cursor-pointer"
+                            title={`Strip character "${tag}"`}
+                          >
+                            <X className="h-2.5 w-2.5" />
+                          </button>
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-[10px] text-slate-500 italic">No character tags.</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* 4. Relationships / Pairings */}
+                <div className="p-2.5 rounded-2xl bg-purple-950/20 border border-purple-500/20 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-purple-400 flex items-center gap-1">
+                      <span>💕</span> Pairings / Relationships ({inspectedStory.tags?.pairings?.length || 0})
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1 min-h-[26px]">
+                    {inspectedStory.tags?.pairings && inspectedStory.tags.pairings.length > 0 ? (
+                      inspectedStory.tags.pairings.map((tag: string) => (
+                        <span
+                          key={tag}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-500/10 border border-purple-500/30 text-purple-300"
+                        >
+                          {tag}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveTag("pairings", tag)}
+                            className="hover:text-white p-0.5 rounded hover:bg-purple-500/30 transition-colors cursor-pointer"
+                            title={`Strip pairing "${tag}"`}
+                          >
+                            <X className="h-2.5 w-2.5" />
+                          </button>
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-[10px] text-slate-500 italic">Gen (No pairings specified).</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Custom Tag Input Bar */}
+              <div className="flex flex-col sm:flex-row items-center gap-2 pt-2 border-t border-white/5">
+                <select
+                  value={tagCategory}
+                  onChange={(e) => setTagCategory(e.target.value as any)}
+                  style={{ colorScheme: "dark" }}
+                  className="h-9 rounded-xl border border-white/10 bg-slate-900 px-3 text-xs font-bold text-white outline-none focus:border-indigo-500 shrink-0"
+                >
+                  <option value="warnings" className="bg-[#0A1020] text-rose-300">Content Warning</option>
+                  <option value="general" className="bg-[#0A1020] text-indigo-300">General Tag</option>
+                  <option value="characters" className="bg-[#0A1020] text-sky-300">Character</option>
+                  <option value="pairings" className="bg-[#0A1020] text-purple-300">Pairing / Relationship</option>
+                </select>
+
+                <input
+                  type="text"
+                  value={newTagInput}
+                  onChange={(e) => setNewTagInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddTag(tagCategory, newTagInput);
+                    }
+                  }}
+                  placeholder={`Type custom ${tagCategory === "warnings" ? "warning" : "tag"} & press Enter...`}
+                  className="flex-1 h-9 rounded-xl border border-white/10 bg-slate-900/90 px-3 text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500 w-full"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => handleAddTag(tagCategory, newTagInput)}
+                  disabled={!newTagInput.trim()}
+                  className="h-9 px-4 rounded-xl border border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/20 disabled:opacity-40 text-xs font-bold text-indigo-300 transition-colors flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add Tag</span>
+                </button>
+              </div>
             </div>
 
             {/* Chapters List */}

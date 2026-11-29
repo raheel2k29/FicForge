@@ -57,6 +57,7 @@ export async function GET(request: Request) {
         include: {
           author: { include: { profile: true } },
           chapters: { orderBy: { chapterNumber: "asc" } },
+          tags: { include: { tag: true } },
         },
       });
 
@@ -95,7 +96,12 @@ export async function GET(request: Request) {
             bookmarks: s.bookmarkCount,
             chapterCount: s.chapters.length,
           },
-          tags: {
+          tags: (s.tags && s.tags.length > 0) ? {
+            warnings: s.tags.filter((st: any) => st.tag.type === "WARNING").map((st: any) => st.tag.name),
+            pairings: s.tags.filter((st: any) => st.tag.type === "RELATIONSHIP").map((st: any) => st.tag.name),
+            characters: s.tags.filter((st: any) => st.tag.type === "CHARACTER").map((st: any) => st.tag.name),
+            general: s.tags.filter((st: any) => st.tag.type === "GENERAL").map((st: any) => st.tag.name),
+          } : {
             warnings: (s.isExplicit18Plus || s.rating === "EXPLICIT") ? ["Explicit Content"] : [],
             pairings: [],
             characters: [],
@@ -129,6 +135,9 @@ export async function GET(request: Request) {
         },
         chapters: {
           orderBy: { chapterNumber: "asc" },
+        },
+        tags: {
+          include: { tag: true },
         },
       },
       orderBy: { createdAt: "desc" },
@@ -175,7 +184,12 @@ export async function GET(request: Request) {
               bookmarks: s.bookmarkCount,
               chapterCount: s.chapters.length,
             },
-            tags: {
+            tags: (s.tags && s.tags.length > 0) ? {
+              warnings: s.tags.filter((st: any) => st.tag.type === "WARNING").map((st: any) => st.tag.name),
+              pairings: s.tags.filter((st: any) => st.tag.type === "RELATIONSHIP").map((st: any) => st.tag.name),
+              characters: s.tags.filter((st: any) => st.tag.type === "CHARACTER").map((st: any) => st.tag.name),
+              general: s.tags.filter((st: any) => st.tag.type === "GENERAL").map((st: any) => st.tag.name),
+            } : {
               warnings: (s.isExplicit18Plus || s.rating === "EXPLICIT") ? ["Explicit Content"] : [],
               pairings: [],
               characters: [],

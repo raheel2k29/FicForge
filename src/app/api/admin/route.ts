@@ -16,19 +16,40 @@ export async function GET(request: NextRequest) {
     const tab = searchParams.get("tab") || "overview";
     const slug = searchParams.get("slug");
 
-    // 1. DEEP CHAPTER INSPECTION
+    // 1. DEEP CHAPTER & TAG INSPECTION
     if (tab === "chapters" && slug) {
       const story = await prisma.story.findUnique({
         where: { slug },
         include: {
           author: { include: { profile: true } },
           chapters: { orderBy: { chapterNumber: "asc" } },
+          tags: { include: { tag: true } },
         },
       });
 
       if (!story) {
         return NextResponse.json({ success: false, message: "Story not found." }, { status: 404 });
       }
+
+      const dbWarnings = story.tags?.filter((st) => st.tag.type === "WARNING").map((st) => st.tag.name) || [];
+      const dbPairings = story.tags?.filter((st) => st.tag.type === "RELATIONSHIP").map((st) => st.tag.name) || [];
+      const dbCharacters = story.tags?.filter((st) => st.tag.type === "CHARACTER").map((st) => st.tag.name) || [];
+      const dbGeneral = story.tags?.filter((st) => st.tag.type === "GENERAL").map((st) => st.tag.name) || [];
+
+      const tags =
+        story.tags && story.tags.length > 0
+          ? {
+              warnings: dbWarnings,
+              pairings: dbPairings,
+              characters: dbCharacters,
+              general: dbGeneral,
+            }
+          : {
+              warnings: (story.isExplicit18Plus || story.rating === "EXPLICIT") ? ["Explicit Content"] : [],
+              pairings: [],
+              characters: [],
+              general: ["Serialized", "Popular"],
+            };
 
       return NextResponse.json({
         success: true,
@@ -39,6 +60,7 @@ export async function GET(request: NextRequest) {
           classification: story.classification,
           rating: story.rating,
           status: story.status,
+          tags,
           author: {
             name: story.author.profile?.displayName || story.author.username,
             username: story.author.username,
@@ -163,7 +185,7 @@ export async function POST(request: NextRequest) {
   try {
     const session = await getServerSession();
     const body = await request.json().catch(() => ({}));
-    const { action, storySlug, rating, status, userId, role, isVerified, ticketId, ticketStatus, notes, pinDays } = body;
+    const { action, storySlug, rating, status, userId, role, isVerified, ticketId, ticketStatus, notes, pinDays, tags } = body;
 
     // 1. UPDATE STORY RATING (Escalation)
     if (action === "UPDATE_STORY_RATING" && storySlug) {
@@ -291,6 +313,61 @@ export async function POST(request: NextRequest) {
           message: `Ticket status updated to ${ticketStatus}.`,
         });
       }
+    }
+
+    // 7. MODERATE STORY TAGS (STAFF / MODERATOR ACTION)
+    if (action === "UPDATE_STORY_TAGS" && storySlug && tags) {
+      const story = await prisma.story.findUnique({
+        where: { slug: storySlug },
+      });
+
+      if (!story) {
+        return NextResponse.json({ success: false, message: "Story not found." }, { status: 404 });
+      }
+
+      // Remove existing StoryTag relations for this story
+      await prisma.storyTag.deleteMany({
+        where: { storyId: story.id },
+      });
+
+      // Helper function to link or create tags
+      const linkTags = async (tagNames: string[], type: "WARNING" | "RELATIONSHIP" | "CHARACTER" | "GENERAL") => {
+        if (!Array.isArray(tagNames)) return;
+        for (const rawName of tagNames) {
+          const name = rawName.trim();
+          if (!name) continue;
+          const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || `tag-${Date.now()}`;
+
+          let tag = await prisma.tag.findUnique({ where: { name } });
+          if (!tag) {
+            tag = await prisma.tag.create({
+              data: {
+                name,
+                slug: `${slug}-${Math.floor(Math.random() * 10000)}`,
+                type,
+              },
+            });
+          }
+
+          await prisma.storyTag.create({
+            data: {
+              storyId: story.id,
+              tagId: tag.id,
+            },
+          }).catch(() => {});
+        }
+      };
+
+      await linkTags(tags.warnings || [], "WARNING");
+      await linkTags(tags.pairings || [], "RELATIONSHIP");
+      await linkTags(tags.characters || [], "CHARACTER");
+      await linkTags(tags.general || [], "GENERAL");
+
+      return NextResponse.json({
+        success: true,
+        message: `Tags for "${story.title}" successfully moderated without modifying chapter prose.`,
+        tags,
+      });
     }
 
     return NextResponse.json({ success: false, message: "Unknown administrative action." }, { status: 400 });
