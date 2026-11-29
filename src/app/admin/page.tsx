@@ -21,6 +21,7 @@ import {
   FileText,
   Search,
   CheckCircle2,
+  Check,
   ArrowRight,
   RefreshCw,
   Lock,
@@ -47,6 +48,8 @@ import {
   Bell,
   History,
   Filter,
+  MessageSquare,
+  ShieldAlert,
 } from "lucide-react";
 import AdminOverviewCharts from "@/components/AdminOverviewCharts";
 
@@ -111,8 +114,34 @@ export default function AdminDashboardPage() {
   const [totalAuditLogsCount, setTotalAuditLogsCount] = useState<number>(0);
   const [isAuditLoading, setIsAuditLoading] = useState<boolean>(false);
 
-  // Tab State: overview, stories, users, spotlights, compliance, finance, moderators, audit
-  const [activeTab, setActiveTab] = useState<"overview" | "stories" | "users" | "spotlights" | "compliance" | "finance" | "moderators" | "audit">("overview");
+  // Comment Moderation Queue State
+  const [commentsQueue, setCommentsQueue] = useState<any[]>([]);
+  const [commentsFilter, setCommentsFilter] = useState<"ALL" | "FLAGGED" | "REMOVED">("FLAGGED");
+  const [commentSearchQuery, setCommentSearchQuery] = useState<string>("");
+  const [commentCounts, setCommentCounts] = useState({ total: 0, flagged: 0, removed: 0, clean: 0 });
+  const [isCommentsLoading, setIsCommentsLoading] = useState<boolean>(false);
+  const [removeCommentModal, setRemoveCommentModal] = useState<{
+    isOpen: boolean;
+    commentId: string;
+    commentText: string;
+    commentAuthor: string;
+    storyTitle: string;
+    chapterNumber: number | string;
+    reason: string;
+    isLoading: boolean;
+  }>({
+    isOpen: false,
+    commentId: "",
+    commentText: "",
+    commentAuthor: "",
+    storyTitle: "",
+    chapterNumber: 1,
+    reason: "FicForge Community Guidelines §2.1 — Harassment & Targeted Abuse",
+    isLoading: false,
+  });
+
+  // Tab State: overview, stories, users, spotlights, compliance, finance, moderators, audit, comments
+  const [activeTab, setActiveTab] = useState<"overview" | "stories" | "users" | "spotlights" | "compliance" | "finance" | "moderators" | "audit" | "comments">("overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [userSearchQuery, setUserSearchQuery] = useState("");
@@ -227,6 +256,7 @@ export default function AdminDashboardPage() {
       }
 
       fetchAuditLogs();
+      fetchCommentsQueue();
     } catch (err) {
       console.error("Admin data sync error:", err);
     } finally {
@@ -248,6 +278,156 @@ export default function AdminDashboardPage() {
     } finally {
       setIsAuditLoading(false);
     }
+  };
+
+  const fetchCommentsQueue = async (filterOverride?: string) => {
+    setIsCommentsLoading(true);
+    try {
+      const activeFilter = filterOverride || commentsFilter;
+      const res = await fetch(`/api/comments?tab=moderation_queue&filter=${activeFilter}`);
+      const data = await res.json();
+      if (data.success) {
+        setCommentsQueue(data.comments || []);
+        if (data.counts) setCommentCounts(data.counts);
+      }
+    } catch (e) {
+      console.error("Failed to fetch comment queue:", e);
+    } finally {
+      setIsCommentsLoading(false);
+    }
+  };
+
+  const handleOpenRemoveCommentModal = (comment: any) => {
+    setRemoveCommentModal({
+      isOpen: true,
+      commentId: comment.id,
+      commentText: comment.content,
+      commentAuthor: comment.user?.username || comment.user?.profile?.displayName || "Reader",
+      storyTitle: comment.chapter?.story?.title || "Story",
+      chapterNumber: comment.chapter?.chapterNumber || 1,
+      reason: "FicForge Community Guidelines §2.1 — Harassment & Targeted Abuse",
+      isLoading: false,
+    });
+  };
+
+  const handleConfirmRemoveComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!removeCommentModal.commentId) return;
+
+    setRemoveCommentModal((prev) => ({ ...prev, isLoading: true }));
+    try {
+      const res = await fetch("/api/comments", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "REMOVE",
+          commentId: removeCommentModal.commentId,
+          reason: removeCommentModal.reason,
+          moderatorName: currentUser?.name || "Staff Moderator",
+          moderatorEmail: currentUser?.email || "admin@ficforge.org",
+          moderatorId: currentUser?.id || "STAFF",
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCommentsQueue((prev) =>
+          prev.map((c) =>
+            c.id === removeCommentModal.commentId
+              ? { ...c, isRemoved: true, removalReason: removeCommentModal.reason, isFlagged: false }
+              : c
+          )
+        );
+        setCommentCounts((prev) => ({
+          ...prev,
+          removed: prev.removed + 1,
+          flagged: Math.max(0, prev.flagged - 1),
+        }));
+        setFeedback({ type: "success", message: `Comment removed. Reason: ${removeCommentModal.reason}` });
+        setRemoveCommentModal((prev) => ({ ...prev, isOpen: false }));
+        fetchAuditLogs();
+      } else {
+        setFeedback({ type: "error", message: data.message || "Failed to remove comment." });
+      }
+    } catch (err: any) {
+      setFeedback({ type: "error", message: err.message || "Network error" });
+    } finally {
+      setRemoveCommentModal((prev) => ({ ...prev, isLoading: false }));
+      setTimeout(() => setFeedback(null), 4000);
+    }
+  };
+
+  const handleApproveComment = async (commentId: string) => {
+    try {
+      const res = await fetch("/api/comments", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "APPROVE", commentId }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCommentsQueue((prev) =>
+          prev.map((c) => (c.id === commentId ? { ...c, isFlagged: false, flagReason: null } : c))
+        );
+        setCommentCounts((prev) => ({
+          ...prev,
+          flagged: Math.max(0, prev.flagged - 1),
+          clean: prev.clean + 1,
+        }));
+        setFeedback({ type: "success", message: "Comment approved and cleared from flag queue." });
+      }
+    } catch (err: any) {
+      setFeedback({ type: "error", message: err.message || "Network error" });
+    }
+    setTimeout(() => setFeedback(null), 4000);
+  };
+
+  const handleRestoreComment = async (commentId: string) => {
+    try {
+      const res = await fetch("/api/comments", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "RESTORE",
+          commentId,
+          moderatorName: currentUser?.name || "Staff Moderator",
+          moderatorEmail: currentUser?.email || "admin@ficforge.org",
+          moderatorId: currentUser?.id || "STAFF",
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCommentsQueue((prev) =>
+          prev.map((c) => (c.id === commentId ? { ...c, isRemoved: false, removalReason: null } : c))
+        );
+        setCommentCounts((prev) => ({
+          ...prev,
+          removed: Math.max(0, prev.removed - 1),
+          clean: prev.clean + 1,
+        }));
+        setFeedback({ type: "success", message: "Comment restored to chapter discussion." });
+        fetchAuditLogs();
+      }
+    } catch (err: any) {
+      setFeedback({ type: "error", message: err.message || "Network error" });
+    }
+    setTimeout(() => setFeedback(null), 4000);
+  };
+
+  const handleDeleteComment = async (commentId: string) => {
+    if (!window.confirm("Permanently purge this comment from Neon PostgreSQL? This cannot be undone.")) return;
+    try {
+      const res = await fetch(`/api/comments?commentId=${commentId}`, { method: "DELETE" });
+      const data = await res.json();
+      if (data.success) {
+        setCommentsQueue((prev) => prev.filter((c) => c.id !== commentId));
+        setCommentCounts((prev) => ({ ...prev, total: Math.max(0, prev.total - 1) }));
+        setFeedback({ type: "success", message: "Comment permanently purged from database." });
+        fetchAuditLogs();
+      }
+    } catch (err: any) {
+      setFeedback({ type: "error", message: err.message || "Network error" });
+    }
+    setTimeout(() => setFeedback(null), 4000);
   };
 
   const handleAdminLogout = () => {
@@ -1042,6 +1222,31 @@ export default function AdminDashboardPage() {
                     {totalAuditLogsCount || auditLogs.length} Logs
                   </span>
                 </button>
+
+                {/* 4.9 Chapter Comment Moderation Queue */}
+                <button
+                  type="button"
+                  onClick={() => { setActiveTab("comments"); setSidebarOpen(false); fetchCommentsQueue(); }}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    activeTab === "comments"
+                      ? "bg-red-600 text-white shadow-lg shadow-red-950/50"
+                      : "text-slate-400 hover:text-white hover:bg-white/5"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <MessageSquare className="h-4 w-4 shrink-0" />
+                    <span>4.9 Comment Queue</span>
+                  </div>
+                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-bold ${
+                    activeTab === "comments"
+                      ? "bg-white/20 text-white"
+                      : commentCounts.flagged > 0
+                      ? "bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                      : "bg-purple-500/20 text-purple-300"
+                  }`}>
+                    {commentCounts.flagged > 0 ? `${commentCounts.flagged} Flagged` : `${commentCounts.total || commentsQueue.length} Logs`}
+                  </span>
+                </button>
               </div>
             </div>
 
@@ -1136,6 +1341,7 @@ export default function AdminDashboardPage() {
                 {activeTab === "finance" && "4.6 Financial Audit Desk"}
                 {activeTab === "moderators" && "4.7 Staff & Moderation Governance"}
                 {activeTab === "audit" && "4.8 Immutable Staff Audit Trail"}
+                {activeTab === "comments" && "4.9 Chapter Comment Moderation Queue"}
               </span>
             </div>
             <h2 className="text-xl font-black text-white tracking-tight mt-0.5">
@@ -1147,6 +1353,7 @@ export default function AdminDashboardPage() {
               {activeTab === "finance" && "Financial Audit Desk & Platform Splits"}
               {activeTab === "moderators" && "Staff Team & Appointed Platform Moderators"}
               {activeTab === "audit" && "Tamper-Proof Governance Log & Administrative History"}
+              {activeTab === "comments" && "Chapter Discussion Stream & Community Standards Enforcement"}
             </h2>
           </div>
 
@@ -2659,6 +2866,364 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
+        {/* ========================================================= */}
+        {/* TAB 9: 4.9 CHAPTER COMMENT MODERATION QUEUE               */}
+        {/* ========================================================= */}
+        {activeTab === "comments" && (
+          <div className="space-y-6">
+            {/* Header Banner */}
+            <div className="rounded-3xl border border-white/10 bg-gradient-to-r from-slate-900/90 via-purple-950/20 to-slate-900/90 p-6 sm:p-8 relative overflow-hidden backdrop-blur-xl shadow-2xl">
+              <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
+                <MessageSquare className="w-48 h-48 text-purple-400" />
+              </div>
+              <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div className="space-y-2 max-w-2xl">
+                  <div className="flex items-center gap-2">
+                    <span className="px-3 py-1 rounded-full bg-purple-500/10 border border-purple-500/30 text-purple-300 font-mono text-xs font-black uppercase tracking-wider flex items-center gap-1.5">
+                      <MessageSquare className="h-3.5 w-3.5" />
+                      Community Interaction Queue
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-slate-400 font-mono text-[11px]">
+                      Live Discussion Moderation
+                    </span>
+                  </div>
+                  <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                    Chapter Comment Moderation Queue
+                  </h3>
+                  <p className="text-sm text-slate-300 leading-relaxed">
+                    Live stream of chapter discussion comments, reader abuse reports, harassment and spam flags, and inappropriate comment removal controls. Removing a comment immediately hides it from chapter readers and logs an immutable audit event.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => fetchCommentsQueue()}
+                    disabled={isCommentsLoading}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-bold text-white transition-all cursor-pointer shadow-lg"
+                  >
+                    <RefreshCw className={`h-4 w-4 ${isCommentsLoading ? "animate-spin text-purple-400" : ""}`} />
+                    <span>Sync Comments</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Metric Summary Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="rounded-2xl border border-rose-500/30 bg-rose-950/20 p-5 space-y-2">
+                <div className="flex items-center justify-between text-rose-300">
+                  <span className="text-xs font-black uppercase tracking-wider">Flagged & Needs Review</span>
+                  <AlertTriangle className="h-4 w-4 text-rose-400" />
+                </div>
+                <div className="text-2xl sm:text-3xl font-black text-rose-400 font-mono">
+                  {commentCounts.flagged}
+                </div>
+                <div className="text-[11px] text-slate-400 flex items-center gap-1">
+                  <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
+                  Reported by readers or policy flags
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 space-y-2">
+                <div className="flex items-center justify-between text-slate-400">
+                  <span className="text-xs font-black uppercase tracking-wider">Clean / Active</span>
+                  <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                </div>
+                <div className="text-2xl sm:text-3xl font-black text-emerald-400 font-mono">
+                  {commentCounts.clean}
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  Live on public chapter discussions
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 space-y-2">
+                <div className="flex items-center justify-between text-slate-400">
+                  <span className="text-xs font-black uppercase tracking-wider">Removed by Staff</span>
+                  <ShieldAlert className="h-4 w-4 text-amber-400" />
+                </div>
+                <div className="text-2xl sm:text-3xl font-black text-amber-400 font-mono">
+                  {commentCounts.removed}
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  Hidden due to policy violations
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 space-y-2">
+                <div className="flex items-center justify-between text-slate-400">
+                  <span className="text-xs font-black uppercase tracking-wider">Total Tracked</span>
+                  <MessageSquare className="h-4 w-4 text-purple-400" />
+                </div>
+                <div className="text-2xl sm:text-3xl font-black text-white font-mono">
+                  {commentCounts.total || commentsQueue.length}
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  Total comments in database
+                </div>
+              </div>
+            </div>
+
+            {/* Filter and Search Bar */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-4 rounded-2xl border border-white/10 bg-slate-900/80 backdrop-blur-md">
+              <div className="flex-1 relative">
+                <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={commentSearchQuery}
+                  onChange={(e) => setCommentSearchQuery(e.target.value)}
+                  placeholder="Search comments by author, text, story title, or chapter..."
+                  className="w-full h-10 pl-10 pr-4 rounded-xl border border-white/10 bg-slate-950/80 text-xs font-medium text-white placeholder-slate-500 outline-none focus:border-purple-500 transition-colors"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCommentsFilter("FLAGGED");
+                      fetchCommentsQueue("FLAGGED");
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                      commentsFilter === "FLAGGED"
+                        ? "bg-rose-600 text-white shadow-md shadow-rose-950/40"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    <AlertTriangle className="h-3 w-3" />
+                    <span>Flagged</span>
+                    {commentCounts.flagged > 0 && (
+                      <span className="px-1.5 py-0.2 rounded-full bg-white/20 text-[10px] font-mono">
+                        {commentCounts.flagged}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCommentsFilter("ALL");
+                      fetchCommentsQueue("ALL");
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      commentsFilter === "ALL"
+                        ? "bg-purple-600 text-white shadow-md shadow-purple-950/40"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    All Comments
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCommentsFilter("REMOVED");
+                      fetchCommentsQueue("REMOVED");
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      commentsFilter === "REMOVED"
+                        ? "bg-amber-600 text-white shadow-md shadow-amber-950/40"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    Removed
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Comments Stream List */}
+            <div className="space-y-4">
+              {commentsQueue
+                .filter((c) => {
+                  const q = commentSearchQuery.toLowerCase().trim();
+                  if (!q) return true;
+                  return (
+                    c.content?.toLowerCase().includes(q) ||
+                    c.user?.username?.toLowerCase().includes(q) ||
+                    c.user?.profile?.displayName?.toLowerCase().includes(q) ||
+                    c.user?.email?.toLowerCase().includes(q) ||
+                    c.chapter?.story?.title?.toLowerCase().includes(q) ||
+                    c.flagReason?.toLowerCase().includes(q) ||
+                    c.removalReason?.toLowerCase().includes(q)
+                  );
+                })
+                .map((c) => (
+                  <div
+                    key={c.id}
+                    className={`rounded-2xl border p-5 sm:p-6 transition-all ${
+                      c.isFlagged
+                        ? "border-rose-500/40 bg-rose-950/15 shadow-lg shadow-rose-950/20"
+                        : c.isRemoved
+                        ? "border-amber-500/30 bg-amber-950/10 opacity-75"
+                        : "border-white/10 bg-slate-900/60"
+                    }`}
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                      {/* User Info & Target Metadata */}
+                      <div className="flex items-start gap-3">
+                        <div className="h-10 w-10 rounded-full bg-gradient-to-tr from-purple-500 to-indigo-500 flex items-center justify-center font-black text-sm text-white shrink-0 overflow-hidden">
+                          {c.user?.profile?.avatarUrl ? (
+                            <img
+                              src={c.user.profile.avatarUrl}
+                              alt={c.user?.username || "Reader"}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <span>{c.user?.username?.[0]?.toUpperCase() || "R"}</span>
+                          )}
+                        </div>
+
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-white text-sm">
+                              {c.user?.profile?.displayName || `@${c.user?.username || "reader"}`}
+                            </span>
+                            <span className="text-[10px] font-mono text-slate-400">
+                              @{c.user?.username || "reader"}
+                            </span>
+                            <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-white/10 text-slate-300">
+                              {c.user?.role || "READER"}
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                            <span>Posted on:</span>
+                            <strong className="text-indigo-300">
+                              {c.chapter?.story?.title || "Story"}
+                            </strong>
+                            <span>·</span>
+                            <span className="font-mono text-slate-300">
+                              Chapter {c.chapter?.chapterNumber || 1}: {c.chapter?.title || "Chapter"}
+                            </span>
+                            <span>·</span>
+                            <span className="font-mono text-[11px] text-slate-500">
+                              {new Date(c.createdAt).toLocaleString()}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Status Badges */}
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {c.isFlagged && (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse">
+                            <AlertTriangle className="h-3.5 w-3.5 text-rose-400" />
+                            <span>Reported: {c.flagReason || "Policy Violation"}</span>
+                          </span>
+                        )}
+
+                        {c.isRemoved && (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                            <ShieldAlert className="h-3.5 w-3.5 text-amber-400" />
+                            <span>Removed</span>
+                          </span>
+                        )}
+
+                        {c.isSpoiler && (
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/10 text-slate-300">
+                            Spoiler
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Comment Body */}
+                    <div className="mt-4 p-4 rounded-xl bg-slate-950/80 border border-white/5 space-y-2">
+                      <p className="text-xs sm:text-sm text-slate-200 leading-relaxed font-sans whitespace-pre-wrap">
+                        {c.content}
+                      </p>
+
+                      {c.isRemoved && c.removalReason && (
+                        <div className="p-2.5 rounded-lg bg-rose-950/20 border border-rose-500/20 text-xs text-rose-300 mt-2">
+                          <strong className="block font-mono text-[10px] uppercase text-rose-400">
+                            Moderator Removal Finding:
+                          </strong>
+                          {c.removalReason}
+                          {c.removedBy && (
+                            <span className="block text-[10px] text-slate-400 font-mono mt-0.5">
+                              Actioned by {c.removedBy} on {c.removedAt ? new Date(c.removedAt).toLocaleString() : "recently"}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Moderator Action Toolbar */}
+                    <div className="mt-4 pt-3 border-t border-white/5 flex flex-wrap items-center justify-between gap-3">
+                      <div className="text-[11px] font-mono text-slate-500">
+                        Comment ID: <span className="text-slate-400">#{c.id.slice(0, 14)}...</span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {/* Remove Action */}
+                        {!c.isRemoved ? (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenRemoveCommentModal(c)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-xs font-bold text-white shadow-md shadow-red-950/40 transition-all cursor-pointer"
+                          >
+                            <ShieldAlert className="h-3.5 w-3.5" />
+                            <span>Remove Comment</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleRestoreComment(c.id)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-bold text-emerald-300 transition-all cursor-pointer"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>Restore Comment</span>
+                          </button>
+                        )}
+
+                        {/* Dismiss Flag Action */}
+                        {c.isFlagged && (
+                          <button
+                            type="button"
+                            onClick={() => handleApproveComment(c.id)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-300 hover:text-white transition-all cursor-pointer"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            <span>Dismiss Flag</span>
+                          </button>
+                        )}
+
+                        {/* Permanent Purge */}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteComment(c.id)}
+                          className="p-2 rounded-xl border border-rose-500/20 bg-rose-500/5 hover:bg-rose-500/15 text-rose-400 transition-colors cursor-pointer"
+                          title="Permanently Purge from Neon PostgreSQL"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+              {commentsQueue.length === 0 && !isCommentsLoading && (
+                <div className="py-16 text-center text-slate-400 rounded-3xl border border-white/10 bg-slate-900/40 p-8 space-y-3">
+                  <CheckCircle2 className="h-12 w-12 text-emerald-400 mx-auto" />
+                  <h4 className="text-base font-bold text-white">
+                    {commentsFilter === "FLAGGED"
+                      ? "Zero Pending Flags in Comment Queue"
+                      : "No Comments Logged in Queue"}
+                  </h4>
+                  <p className="text-xs text-slate-400 max-w-md mx-auto">
+                    {commentsFilter === "FLAGGED"
+                      ? "All reader comments are currently clean and compliant with community safety standards. New reports will appear here automatically."
+                      : "Reader comments posted across published chapters will appear here for staff moderation."}
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         </main>
       </div>
 
@@ -3247,6 +3812,120 @@ export default function AdminDashboardPage() {
                     <>
                       <Send className="h-3.5 w-3.5" />
                       <span>Dispatch Notice & Apply Enforcement</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* MODAL 4: INAPPROPRIATE COMMENT REMOVAL MODAL              */}
+      {/* ========================================================= */}
+      {removeCommentModal.isOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="w-full max-w-lg rounded-3xl border border-white/15 bg-slate-950 p-6 sm:p-8 space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/10 pb-4">
+              <div className="flex items-center gap-2 text-rose-400">
+                <ShieldAlert className="h-5 w-5" />
+                <h3 className="text-lg font-black text-white">Remove Inappropriate Comment</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRemoveCommentModal((prev) => ({ ...prev, isOpen: false }))}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Target Comment Preview */}
+            <div className="p-3.5 rounded-2xl bg-slate-900 border border-white/10 space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-white">Author: @{removeCommentModal.commentAuthor}</span>
+                <span className="text-[11px] font-mono text-indigo-300">
+                  {removeCommentModal.storyTitle} · Ch.{removeCommentModal.chapterNumber}
+                </span>
+              </div>
+              <p className="text-xs text-slate-300 italic line-clamp-3 bg-black/30 p-2.5 rounded-xl border border-white/5 font-sans">
+                "{removeCommentModal.commentText}"
+              </p>
+            </div>
+
+            <form onSubmit={handleConfirmRemoveComment} className="space-y-4">
+              {/* Policy Preset */}
+              <div>
+                <label className="block text-xs font-black uppercase tracking-wider text-slate-300 mb-1.5">
+                  FicForge Community Violation Category
+                </label>
+                <select
+                  value={removeCommentModal.reason}
+                  onChange={(e) => setRemoveCommentModal((prev) => ({ ...prev, reason: e.target.value }))}
+                  style={{ colorScheme: "dark" }}
+                  className="w-full h-11 rounded-xl border border-white/15 bg-slate-900 px-3 text-xs font-bold text-white outline-none focus:border-rose-500"
+                >
+                  <option value="FicForge Community Guidelines §2.1 — Harassment, Hate Speech & Bullying" className="bg-[#0A1020] text-slate-200">
+                    FicForge Community Guidelines §2.1 — Harassment, Hate Speech & Bullying
+                  </option>
+                  <option value="FicForge Community Guidelines §2.2 — Severe Unmarked Plot Spoilers" className="bg-[#0A1020] text-slate-200">
+                    FicForge Community Guidelines §2.2 — Severe Unmarked Plot Spoilers
+                  </option>
+                  <option value="FicForge Community Guidelines §2.3 — Spam, Phishing, Scams or Unauthorized Advertising" className="bg-[#0A1020] text-slate-200">
+                    FicForge Community Guidelines §2.3 — Spam, Phishing, Scams or Unauthorized Advertising
+                  </option>
+                  <option value="FicForge TOS §4.2 — Graphic Violence / Unsafe Explicit Themes" className="bg-[#0A1020] text-slate-200">
+                    FicForge TOS §4.2 — Graphic Violence / Unsafe Explicit Themes
+                  </option>
+                  <option value="FicForge TOS §6.1 — Doxxing, Personal Threats or Impersonation" className="bg-[#0A1020] text-slate-200">
+                    FicForge TOS §6.1 — Doxxing, Personal Threats or Impersonation
+                  </option>
+                  <option value="Custom Moderation Finding" className="bg-[#0A1020] text-slate-200">
+                    Custom Moderation Finding
+                  </option>
+                </select>
+              </div>
+
+              {/* Finding details */}
+              <div>
+                <label className="block text-xs font-black uppercase tracking-wider text-slate-300 mb-1.5 flex items-center justify-between">
+                  <span>Enforcement Finding & Justification (Logged to Audit Trail)</span>
+                  <span className="text-[10px] font-mono text-emerald-400">immutable log</span>
+                </label>
+                <textarea
+                  value={removeCommentModal.reason}
+                  onChange={(e) => setRemoveCommentModal((prev) => ({ ...prev, reason: e.target.value }))}
+                  required
+                  rows={3}
+                  className="w-full rounded-xl border border-white/15 bg-slate-900 p-3 text-xs text-slate-200 outline-none focus:border-rose-500 font-sans leading-relaxed"
+                  placeholder="Enter specific finding reason for removing this comment..."
+                />
+              </div>
+
+              {/* Actions */}
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setRemoveCommentModal((prev) => ({ ...prev, isOpen: false }))}
+                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-400 hover:text-white cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={removeCommentModal.isLoading || !removeCommentModal.reason.trim()}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 text-xs font-black text-white shadow-lg shadow-red-950/50 hover:opacity-95 disabled:opacity-40 transition-all cursor-pointer"
+                >
+                  {removeCommentModal.isLoading ? (
+                    <>
+                      <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                      <span>Removing...</span>
+                    </>
+                  ) : (
+                    <>
+                      <ShieldAlert className="h-3.5 w-3.5" />
+                      <span>Confirm Removal & Log Audit</span>
                     </>
                   )}
                 </button>

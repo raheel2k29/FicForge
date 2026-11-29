@@ -145,7 +145,7 @@ FicForge uses a **Unified Consumer Model** (Readers are Creators & Creators are 
     - [x] Misleading / prohibited story tag moderation drawer (correct tags without altering story prose).
     - [x] Official notification dispatch to author explaining policy violations upon unpublishing or rating change.
   - **4.7.2 Comment & Community Interaction Governance**
-    - [ ] Chapter comment moderation queue with inappropriate comment removal action.
+    - [x] Chapter comment moderation queue with inappropriate comment removal action.
     - [ ] Tiered user comment restrictions: 24 Hours, 3 Days, 7 Days, and 30 Days mutes.
     - [ ] Indefinite comment restriction workflow requiring Super Admin sign-off.
     - [ ] Community guideline warning system attached to user moderation history.
