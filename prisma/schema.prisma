@@ -537,3 +537,46 @@ model Notification {
   updatedAt          DateTime         @updatedAt
 }
 
+// ==========================================
+// Immutable Staff Audit Trail & Governance History
+// ==========================================
+
+enum AuditActionType {
+  STORY_UNPUBLISH
+  STORY_PUBLISH
+  RATING_ESCALATION
+  TAG_MODERATION
+  TAKEDOWN_ISSUED
+  TICKET_RESOLVED
+  TICKET_REJECTED
+  USER_ROLE_CHANGE
+  USER_VERIFIED_TOGGLE
+  OFFICIAL_NOTICE_DISPATCHED
+  APPEAL_SUBMITTED
+  APPEAL_REVIEWED
+  SPOTLIGHT_PIN
+  STORY_DELETED
+}
+
+model ModerationAuditLog {
+  id             String          @id @default(cuid())
+  moderatorId    String          // Staff user ID or "SYSTEM"
+  moderatorName  String          // Staff name
+  moderatorEmail String          // Staff email
+  actionType     AuditActionType
+  targetType     String          // "STORY", "USER", "COMPLIANCE_TICKET", "STORY_TAGS"
+  targetId       String          // Target primary key / slug
+  targetTitle    String?         // Human-readable target label
+  details        String          @db.Text // Full audit statement of the state change
+  reason         String?         @db.Text // Policy violated or moderator justification
+  ipAddress      String?
+  timestamp      DateTime        @default(now())
+
+  // Strictly append-only, immutable: no update or delete operations permitted
+  @@index([moderatorId])
+  @@index([targetId])
+  @@index([actionType])
+  @@index([timestamp])
+}
+
+

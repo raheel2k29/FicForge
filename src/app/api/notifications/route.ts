@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/lib/session";
+import { recordAuditLog } from "@/lib/auditLogger";
 
 export async function GET(request: NextRequest) {
   try {
@@ -123,6 +124,19 @@ export async function POST(request: NextRequest) {
           moderatorNotes: `Policy Violated: ${notice.policyViolated || "N/A"}. Original Finding: ${notice.reason || "N/A"}. Submitted: ${new Date().toISOString()}`,
         },
       }).catch((e) => console.error("Could not replicate to TakedownTicket:", e));
+
+      // Record immutable audit log
+      await recordAuditLog({
+        moderatorId: targetUserId,
+        moderatorName: notice.user?.username || session?.username || "Author",
+        moderatorEmail: notice.user?.email || session?.email || "author@ficforge.org",
+        actionType: "APPEAL_SUBMITTED",
+        targetType: "STORY",
+        targetId: notice.storyId || notice.id,
+        targetTitle: notice.storyTitle || "Content Notice",
+        details: `Author submitted formal in-app appeal against [${notice.actionTaken || "Moderation Action"}].`,
+        reason: appealReason.trim(),
+      });
 
       return NextResponse.json({
         success: true,

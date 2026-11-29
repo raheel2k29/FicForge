@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/lib/session";
+import { recordAuditLog } from "@/lib/auditLogger";
 
 export async function GET(request: NextRequest) {
   try {
@@ -148,9 +149,23 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: true, tickets });
     }
 
+    // 3.5 IMMUTABLE STAFF AUDIT LOGS
+    if (tab === "audit_logs") {
+      const logs = await prisma.moderationAuditLog.findMany({
+        orderBy: { timestamp: "desc" },
+        take: 200,
+      });
+
+      return NextResponse.json({
+        success: true,
+        auditLogs: logs,
+        totalLogs: logs.length,
+      });
+    }
+
     // 4. OVERVIEW TELEMETRY & DB HEALTH
     const startPing = Date.now();
-    const [totalStories, totalChapters, totalUsers, activeSpotlights] = await Promise.all([
+    const [totalStories, totalChapters, totalUsers, activeSpotlights, totalAuditLogs] = await Promise.all([
       prisma.story.count(),
       prisma.chapter.count(),
       prisma.user.count(),
@@ -160,6 +175,7 @@ export async function GET(request: NextRequest) {
           endDate: { gt: new Date() },
         },
       }),
+      prisma.moderationAuditLog.count(),
     ]);
     const pingMs = Date.now() - startPing;
 
@@ -173,6 +189,7 @@ export async function GET(request: NextRequest) {
         totalChapters,
         totalUsers,
         activeSpotlights,
+        totalAuditLogs,
       },
     });
   } catch (error: any) {
@@ -252,6 +269,19 @@ export async function POST(request: NextRequest) {
         }).catch((e) => console.error("Failed to create rating notification:", e));
       }
 
+      // Record immutable audit log
+      await recordAuditLog({
+        moderatorId: session?.id || "admin_master",
+        moderatorName: session?.username || session?.name || "Staff Moderator",
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "RATING_ESCALATION",
+        targetType: "STORY",
+        targetId: story.id,
+        targetTitle: story.title,
+        details: `Content rating escalated from ${story.rating} to ${rating}.`,
+        reason: policyViolated ? `${policyViolated}: ${reason || ""}` : (reason || "Rating escalation"),
+      });
+
       return NextResponse.json({
         success: true,
         message: `Content rating for "${updated.title}" updated to ${rating}. Official notification dispatched to author.`,
@@ -314,6 +344,19 @@ export async function POST(request: NextRequest) {
         }).catch((e) => console.error("Failed to create unpublish notification:", e));
       }
 
+      // Record immutable audit log
+      await recordAuditLog({
+        moderatorId: session?.id || "admin_master",
+        moderatorName: session?.username || session?.name || "Staff Moderator",
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: isUnpublishing ? "STORY_UNPUBLISH" : "STORY_PUBLISH",
+        targetType: "STORY",
+        targetId: story.id,
+        targetTitle: story.title,
+        details: `Story publication status changed from ${story.status} to ${status}. (${isUnpublishing ? "Hidden / Unpublished from public discovery" : "Restored to public reader feeds"})`,
+        reason: policyViolated ? `${policyViolated}: ${reason || ""}` : (reason || "Publication status toggle"),
+      });
+
       return NextResponse.json({
         success: true,
         message: `Publication status for "${updated.title}" changed to ${status}. ${notifyAuthor ? "Official notice dispatched to author." : ""}`,
@@ -335,6 +378,19 @@ export async function POST(request: NextRequest) {
         data: { role: targetRole as any },
       });
 
+      // Record immutable audit log
+      await recordAuditLog({
+        moderatorId: session?.id || "admin_master",
+        moderatorName: session?.username || session?.name || "Super Admin",
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "USER_ROLE_CHANGE",
+        targetType: "USER",
+        targetId: updatedUser.id,
+        targetTitle: `@${updatedUser.username}`,
+        details: `Account role modified to ${role}.`,
+        reason: "Super Admin Role Modification",
+      });
+
       return NextResponse.json({
         success: true,
         message: `User ${updatedUser.username} role updated to ${role}.`,
@@ -347,6 +403,18 @@ export async function POST(request: NextRequest) {
       const updatedUser = await prisma.user.update({
         where: { id: userId },
         data: { isVerified: Boolean(isVerified) },
+      });
+
+      // Record immutable audit log
+      await recordAuditLog({
+        moderatorId: session?.id || "admin_master",
+        moderatorName: session?.username || session?.name || "Staff Moderator",
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "USER_VERIFIED_TOGGLE",
+        targetType: "USER",
+        targetId: updatedUser.id,
+        targetTitle: `@${updatedUser.username}`,
+        details: `User verification toggled to ${Boolean(isVerified)}.`,
       });
 
       return NextResponse.json({
@@ -382,6 +450,19 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      // Record immutable audit log
+      await recordAuditLog({
+        moderatorId: session?.id || "admin_master",
+        moderatorName: session?.username || session?.name || "Staff Moderator",
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "SPOTLIGHT_PIN",
+        targetType: "STORY",
+        targetId: story.id,
+        targetTitle: story.title,
+        details: `Complimentary staff pin to homepage spotlight for ${days} days.`,
+        reason: "Staff Manual Spotlight Pin",
+      });
+
       return NextResponse.json({
         success: true,
         message: `Story "${story.title}" pinned to Creator Spotlight for ${days} days by Staff.`,
@@ -399,6 +480,26 @@ export async function POST(request: NextRequest) {
             moderatorNotes: notes || undefined,
             resolvedAt: ticketStatus === "ACCEPTED_REMOVED" || ticketStatus === "REJECTED" ? new Date() : undefined,
           },
+        });
+
+        // Record immutable audit log
+        const auditAction =
+          ticketStatus === "ACCEPTED_REMOVED"
+            ? "TAKEDOWN_ISSUED"
+            : ticketStatus === "REJECTED"
+            ? "TICKET_REJECTED"
+            : "TICKET_RESOLVED";
+
+        await recordAuditLog({
+          moderatorId: session?.id || "admin_master",
+          moderatorName: session?.username || session?.name || "Staff Moderator",
+          moderatorEmail: session?.email || "admin@ficforge.org",
+          actionType: auditAction,
+          targetType: "COMPLIANCE_TICKET",
+          targetId: ticketId,
+          targetTitle: updatedTicket?.claimantName || `Ticket ${ticketId}`,
+          details: `Compliance ticket transitioned to ${ticketStatus}.`,
+          reason: notes || undefined,
         });
 
         return NextResponse.json({
@@ -463,6 +564,19 @@ export async function POST(request: NextRequest) {
       await linkTags(tags.characters || [], "CHARACTER");
       await linkTags(tags.general || [], "GENERAL");
 
+      // Record immutable audit log
+      await recordAuditLog({
+        moderatorId: session?.id || "admin_master",
+        moderatorName: session?.username || session?.name || "Staff Moderator",
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "TAG_MODERATION",
+        targetType: "STORY_TAGS",
+        targetId: story.id,
+        targetTitle: story.title,
+        details: `Story tags moderated across categories without modifying chapter prose. Warnings: ${(tags.warnings || []).join(", ") || "None"}`,
+        reason: "Misleading / Prohibited Story Tag Correction",
+      });
+
       return NextResponse.json({
         success: true,
         message: `Tags for "${story.title}" successfully moderated without modifying chapter prose.`,
@@ -501,6 +615,19 @@ export async function POST(request: NextRequest) {
           moderatorNotes: notes || `Dispatched by ${session?.username || "Staff Moderator"}`,
           isAppealable: Boolean(isAppealable),
         },
+      });
+
+      // Record immutable audit log
+      await recordAuditLog({
+        moderatorId: session?.id || "admin_master",
+        moderatorName: session?.username || session?.name || "Staff Moderator",
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "OFFICIAL_NOTICE_DISPATCHED",
+        targetType: story ? "STORY" : "USER",
+        targetId: story?.id || targetUserId,
+        targetTitle: story?.title || `@User`,
+        details: `Official policy notice dispatched to author: "${notification.title}". Action: ${notification.actionTaken}`,
+        reason: notification.reason || notification.policyViolated || undefined,
       });
 
       return NextResponse.json({

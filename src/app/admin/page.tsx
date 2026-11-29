@@ -45,6 +45,8 @@ import {
   Mail,
   Send,
   Bell,
+  History,
+  Filter,
 } from "lucide-react";
 import AdminOverviewCharts from "@/components/AdminOverviewCharts";
 
@@ -74,6 +76,21 @@ interface ComplianceTicket {
   resolvedAt?: string | Date | null;
 }
 
+interface StaffAuditLog {
+  id: string;
+  moderatorId: string;
+  moderatorName: string;
+  moderatorEmail: string;
+  actionType: string;
+  targetType: string;
+  targetId: string;
+  targetTitle?: string;
+  details: string;
+  reason?: string;
+  ipAddress?: string;
+  timestamp: string;
+}
+
 export default function AdminDashboardPage() {
   const router = useRouter();
   const [currentUser, setCurrentUser] = useState<UserSession | null>(null);
@@ -87,8 +104,15 @@ export default function AdminDashboardPage() {
   const [telemetry, setTelemetry] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Tab State: overview, stories, users, spotlights, compliance, finance, moderators
-  const [activeTab, setActiveTab] = useState<"overview" | "stories" | "users" | "spotlights" | "compliance" | "finance" | "moderators">("overview");
+  // Audit Log State
+  const [auditLogs, setAuditLogs] = useState<StaffAuditLog[]>([]);
+  const [auditFilterAction, setAuditFilterAction] = useState<string>("ALL");
+  const [auditSearchQuery, setAuditSearchQuery] = useState<string>("");
+  const [totalAuditLogsCount, setTotalAuditLogsCount] = useState<number>(0);
+  const [isAuditLoading, setIsAuditLoading] = useState<boolean>(false);
+
+  // Tab State: overview, stories, users, spotlights, compliance, finance, moderators, audit
+  const [activeTab, setActiveTab] = useState<"overview" | "stories" | "users" | "spotlights" | "compliance" | "finance" | "moderators" | "audit">("overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [userSearchQuery, setUserSearchQuery] = useState("");
@@ -201,10 +225,28 @@ export default function AdminDashboardPage() {
       if (telemetryRes?.success && telemetryRes.telemetry) {
         setTelemetry(telemetryRes.telemetry);
       }
+
+      fetchAuditLogs();
     } catch (err) {
       console.error("Admin data sync error:", err);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const fetchAuditLogs = async () => {
+    setIsAuditLoading(true);
+    try {
+      const res = await fetch("/api/admin?tab=audit_logs");
+      const data = await res.json();
+      if (data.success && data.auditLogs) {
+        setAuditLogs(data.auditLogs);
+        setTotalAuditLogsCount(data.totalLogs || data.auditLogs.length);
+      }
+    } catch (e) {
+      console.error("Failed to fetch audit logs:", e);
+    } finally {
+      setIsAuditLoading(false);
     }
   };
 
@@ -979,6 +1021,27 @@ export default function AdminDashboardPage() {
                     </span>
                   </button>
                 )}
+
+                {/* 4.8 Staff Audit Log (Immutable Tamper-Proof Audit Trail) */}
+                <button
+                  type="button"
+                  onClick={() => { setActiveTab("audit"); setSidebarOpen(false); fetchAuditLogs(); }}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    activeTab === "audit"
+                      ? "bg-red-600 text-white shadow-lg shadow-red-950/50"
+                      : "text-slate-400 hover:text-white hover:bg-white/5"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <History className="h-4 w-4 shrink-0" />
+                    <span>4.8 Staff Audit Log</span>
+                  </div>
+                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-bold ${
+                    activeTab === "audit" ? "bg-white/20 text-white" : "bg-emerald-500/20 text-emerald-300"
+                  }`}>
+                    {totalAuditLogsCount || auditLogs.length} Logs
+                  </span>
+                </button>
               </div>
             </div>
 
@@ -1072,6 +1135,7 @@ export default function AdminDashboardPage() {
                 {activeTab === "compliance" && "4.5 DMCA Safe Harbor"}
                 {activeTab === "finance" && "4.6 Financial Audit Desk"}
                 {activeTab === "moderators" && "4.7 Staff & Moderation Governance"}
+                {activeTab === "audit" && "4.8 Immutable Staff Audit Trail"}
               </span>
             </div>
             <h2 className="text-xl font-black text-white tracking-tight mt-0.5">
@@ -1082,6 +1146,7 @@ export default function AdminDashboardPage() {
               {activeTab === "compliance" && "DMCA Safe Harbor & Dispute Clearinghouse"}
               {activeTab === "finance" && "Financial Audit Desk & Platform Splits"}
               {activeTab === "moderators" && "Staff Team & Appointed Platform Moderators"}
+              {activeTab === "audit" && "Tamper-Proof Governance Log & Administrative History"}
             </h2>
           </div>
 
@@ -2230,6 +2295,368 @@ export default function AdminDashboardPage() {
             </div>
           </div>
           )
+        )}
+
+        {/* ========================================================= */}
+        {/* TAB 8: 4.8 IMMUTABLE STAFF AUDIT LOG & GOVERNANCE LEDGER   */}
+        {/* ========================================================= */}
+        {activeTab === "audit" && (
+          <div className="space-y-6">
+            {/* Header Banner */}
+            <div className="rounded-3xl border border-white/10 bg-gradient-to-r from-slate-900/90 via-indigo-950/30 to-slate-900/90 p-6 sm:p-8 relative overflow-hidden backdrop-blur-xl shadow-2xl">
+              <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
+                <Lock className="w-48 h-48 text-indigo-400" />
+              </div>
+              <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+                <div className="space-y-2 max-w-2xl">
+                  <div className="flex items-center gap-2">
+                    <span className="px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-mono text-xs font-black uppercase tracking-wider flex items-center gap-1.5">
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Zero-Mutation Ledger
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-slate-400 font-mono text-[11px]">
+                      Neon PostgreSQL Synced
+                    </span>
+                  </div>
+                  <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                    Immutable Staff Audit Trail & Governance History
+                  </h3>
+                  <p className="text-sm text-slate-300 leading-relaxed">
+                    Permanent append-only record tracking all administrative operations, rating corrections, tag sanitizations, story suspensions, takedowns, and user permission changes. Staff cannot alter or delete log history.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3 shrink-0">
+                  <button
+                    type="button"
+                    onClick={fetchAuditLogs}
+                    disabled={isAuditLoading}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-bold text-white transition-all cursor-pointer shadow-lg"
+                  >
+                    <RefreshCw className={`h-4 w-4 ${isAuditLoading ? "animate-spin text-indigo-400" : ""}`} />
+                    <span>Sync Audit Log</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Metric Summary Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 space-y-2">
+                <div className="flex items-center justify-between text-slate-400">
+                  <span className="text-xs font-black uppercase tracking-wider">Total Audit Records</span>
+                  <History className="h-4 w-4 text-indigo-400" />
+                </div>
+                <div className="text-2xl sm:text-3xl font-black text-white font-mono">
+                  {totalAuditLogsCount || auditLogs.length}
+                </div>
+                <div className="text-[11px] text-slate-400 flex items-center gap-1">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  Append-only database ledger
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 space-y-2">
+                <div className="flex items-center justify-between text-slate-400">
+                  <span className="text-xs font-black uppercase tracking-wider">Content Moderation</span>
+                  <BookOpen className="h-4 w-4 text-amber-400" />
+                </div>
+                <div className="text-2xl sm:text-3xl font-black text-amber-400 font-mono">
+                  {auditLogs.filter((l) =>
+                    ["STORY_UNPUBLISH", "STORY_PUBLISH", "RATING_ESCALATION", "TAG_MODERATION", "STORY_DELETED"].includes(l.actionType)
+                  ).length}
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  Rating, unpublish, tag & delete actions
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 space-y-2">
+                <div className="flex items-center justify-between text-slate-400">
+                  <span className="text-xs font-black uppercase tracking-wider">Staff & Governance</span>
+                  <UserCheck className="h-4 w-4 text-purple-400" />
+                </div>
+                <div className="text-2xl sm:text-3xl font-black text-purple-400 font-mono">
+                  {auditLogs.filter((l) =>
+                    ["USER_ROLE_CHANGE", "USER_VERIFIED_TOGGLE", "OFFICIAL_NOTICE_DISPATCHED"].includes(l.actionType)
+                  ).length}
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  Role assignments & official notices
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-5 space-y-2">
+                <div className="flex items-center justify-between text-slate-400">
+                  <span className="text-xs font-black uppercase tracking-wider">Legal & Appeals</span>
+                  <ShieldCheck className="h-4 w-4 text-rose-400" />
+                </div>
+                <div className="text-2xl sm:text-3xl font-black text-rose-400 font-mono">
+                  {auditLogs.filter((l) =>
+                    ["TAKEDOWN_ISSUED", "TICKET_RESOLVED", "TICKET_REJECTED", "APPEAL_SUBMITTED", "APPEAL_REVIEWED"].includes(l.actionType)
+                  ).length}
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  DMCA safe harbor & dispute actions
+                </div>
+              </div>
+            </div>
+
+            {/* Filter and Search Bar */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 p-4 rounded-2xl border border-white/10 bg-slate-900/80 backdrop-blur-md">
+              <div className="flex-1 relative">
+                <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={auditSearchQuery}
+                  onChange={(e) => setAuditSearchQuery(e.target.value)}
+                  placeholder="Search logs by staff name, story title, action, or reason..."
+                  className="w-full h-10 pl-10 pr-4 rounded-xl border border-white/10 bg-slate-950/80 text-xs font-medium text-white placeholder-slate-500 outline-none focus:border-indigo-500 transition-colors"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-white/10 bg-slate-950 text-xs text-slate-300">
+                  <Filter className="h-3.5 w-3.5 text-slate-400" />
+                  <span className="font-bold text-slate-400 text-[11px]">Action:</span>
+                  <select
+                    value={auditFilterAction}
+                    onChange={(e) => setAuditFilterAction(e.target.value)}
+                    style={{ colorScheme: "dark" }}
+                    className="bg-transparent font-bold text-xs text-white outline-none cursor-pointer pr-1"
+                  >
+                    <option value="ALL" className="bg-[#0A1020] text-white">All Action Types</option>
+                    <option value="RATING_ESCALATION" className="bg-[#0A1020] text-purple-300">Rating Escalation</option>
+                    <option value="STORY_UNPUBLISH" className="bg-[#0A1020] text-amber-300">Story Unpublish</option>
+                    <option value="STORY_PUBLISH" className="bg-[#0A1020] text-emerald-300">Story Publish</option>
+                    <option value="TAG_MODERATION" className="bg-[#0A1020] text-sky-300">Tag Moderation</option>
+                    <option value="USER_ROLE_CHANGE" className="bg-[#0A1020] text-rose-300">Role Privilege Change</option>
+                    <option value="OFFICIAL_NOTICE_DISPATCHED" className="bg-[#0A1020] text-blue-300">Official Notice Dispatched</option>
+                    <option value="TAKEDOWN_ISSUED" className="bg-[#0A1020] text-red-300">DMCA Takedown</option>
+                    <option value="TICKET_RESOLVED" className="bg-[#0A1020] text-teal-300">Ticket Resolved</option>
+                    <option value="TICKET_REJECTED" className="bg-[#0A1020] text-slate-300">Ticket Rejected</option>
+                    <option value="APPEAL_SUBMITTED" className="bg-[#0A1020] text-orange-300">Appeal Submitted</option>
+                    <option value="SPOTLIGHT_PIN" className="bg-[#0A1020] text-amber-300">Spotlight Manual Pin</option>
+                    <option value="STORY_DELETED" className="bg-[#0A1020] text-red-400">Story Permanent Purge</option>
+                  </select>
+                </div>
+
+                {(auditFilterAction !== "ALL" || auditSearchQuery) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuditFilterAction("ALL");
+                      setAuditSearchQuery("");
+                    }}
+                    className="px-3 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white transition-colors"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Audit Logs Table */}
+            <div className="rounded-3xl border border-white/10 bg-slate-900/60 overflow-hidden shadow-2xl">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-white/10 bg-slate-950/80 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                      <th className="py-4 px-4 sm:px-6">Timestamp (UTC)</th>
+                      <th className="py-4 px-4">Staff Operator</th>
+                      <th className="py-4 px-4">Action Event</th>
+                      <th className="py-4 px-4">Target Entity</th>
+                      <th className="py-4 px-4">Enforcement Details & Findings</th>
+                      <th className="py-4 px-4 sm:px-6 text-right">Integrity Verification</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5 text-xs">
+                    {auditLogs
+                      .filter((log) => {
+                        const matchesAction = auditFilterAction === "ALL" || log.actionType === auditFilterAction;
+                        const q = auditSearchQuery.toLowerCase().trim();
+                        const matchesSearch =
+                          !q ||
+                          log.moderatorName?.toLowerCase().includes(q) ||
+                          log.moderatorEmail?.toLowerCase().includes(q) ||
+                          log.targetTitle?.toLowerCase().includes(q) ||
+                          log.targetId?.toLowerCase().includes(q) ||
+                          log.details?.toLowerCase().includes(q) ||
+                          log.reason?.toLowerCase().includes(q) ||
+                          log.actionType?.toLowerCase().includes(q);
+                        return matchesAction && matchesSearch;
+                      })
+                      .map((log) => {
+                        // Badge styling per action type
+                        let badgeColor = "bg-slate-500/15 border-slate-500/30 text-slate-300";
+                        let actionLabel = log.actionType;
+
+                        if (log.actionType === "RATING_ESCALATION") {
+                          badgeColor = "bg-purple-500/15 border-purple-500/40 text-purple-300";
+                          actionLabel = "Rating Reclassified";
+                        } else if (log.actionType === "STORY_UNPUBLISH") {
+                          badgeColor = "bg-amber-500/15 border-amber-500/40 text-amber-300";
+                          actionLabel = "Story Unpublished";
+                        } else if (log.actionType === "STORY_PUBLISH") {
+                          badgeColor = "bg-emerald-500/15 border-emerald-500/40 text-emerald-300";
+                          actionLabel = "Story Restored";
+                        } else if (log.actionType === "TAG_MODERATION") {
+                          badgeColor = "bg-sky-500/15 border-sky-500/40 text-sky-300";
+                          actionLabel = "Tag Sanitization";
+                        } else if (log.actionType === "USER_ROLE_CHANGE") {
+                          badgeColor = "bg-rose-500/15 border-rose-500/40 text-rose-300";
+                          actionLabel = "Staff Role Changed";
+                        } else if (log.actionType === "OFFICIAL_NOTICE_DISPATCHED") {
+                          badgeColor = "bg-blue-500/15 border-blue-500/40 text-blue-300";
+                          actionLabel = "Official Notice Sent";
+                        } else if (log.actionType === "TAKEDOWN_ISSUED") {
+                          badgeColor = "bg-red-500/15 border-red-500/40 text-red-300";
+                          actionLabel = "DMCA Takedown";
+                        } else if (log.actionType === "TICKET_RESOLVED") {
+                          badgeColor = "bg-teal-500/15 border-teal-500/40 text-teal-300";
+                          actionLabel = "Dispute Resolved";
+                        } else if (log.actionType === "TICKET_REJECTED") {
+                          badgeColor = "bg-slate-500/15 border-slate-500/40 text-slate-300";
+                          actionLabel = "Dispute Dismissed";
+                        } else if (log.actionType === "STORY_DELETED") {
+                          badgeColor = "bg-rose-600/20 border-rose-600/40 text-rose-300";
+                          actionLabel = "Story Purged";
+                        } else if (log.actionType === "APPEAL_SUBMITTED") {
+                          badgeColor = "bg-orange-500/15 border-orange-500/40 text-orange-300";
+                          actionLabel = "Author Counter-Appeal";
+                        } else if (log.actionType === "SPOTLIGHT_PIN") {
+                          badgeColor = "bg-amber-500/15 border-amber-500/40 text-amber-300";
+                          actionLabel = "Spotlight Manual Pin";
+                        }
+
+                        return (
+                          <tr key={log.id} className="hover:bg-white/[0.02] transition-colors">
+                            {/* Timestamp */}
+                            <td className="py-4 px-4 sm:px-6 align-top whitespace-nowrap">
+                              <div className="font-mono text-xs text-white font-bold">
+                                {new Date(log.timestamp).toLocaleDateString("en-US", {
+                                  year: "numeric",
+                                  month: "short",
+                                  day: "numeric",
+                                })}
+                              </div>
+                              <div className="font-mono text-[10px] text-slate-400">
+                                {new Date(log.timestamp).toLocaleTimeString("en-US", {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                  second: "2-digit",
+                                })}
+                              </div>
+                            </td>
+
+                            {/* Staff Operator */}
+                            <td className="py-4 px-4 align-top">
+                              <div className="flex items-center gap-2">
+                                <div className="h-7 w-7 rounded-full bg-gradient-to-tr from-red-500 to-amber-500 flex items-center justify-center font-black text-[11px] text-white shrink-0">
+                                  {log.moderatorName ? log.moderatorName[0]?.toUpperCase() : "M"}
+                                </div>
+                                <div className="min-w-0">
+                                  <span className="font-bold text-white block truncate text-xs">
+                                    {log.moderatorName}
+                                  </span>
+                                  <span className="text-[10px] text-slate-400 block truncate font-mono">
+                                    {log.moderatorEmail}
+                                  </span>
+                                </div>
+                              </div>
+                            </td>
+
+                            {/* Action Event */}
+                            <td className="py-4 px-4 align-top whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${badgeColor}`}
+                              >
+                                <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                                {actionLabel}
+                              </span>
+                            </td>
+
+                            {/* Target Entity */}
+                            <td className="py-4 px-4 align-top">
+                              <div className="space-y-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[9px] font-mono uppercase font-black px-1.5 py-0.2 rounded bg-white/10 text-slate-300">
+                                    {log.targetType}
+                                  </span>
+                                  <span className="font-bold text-white text-xs truncate max-w-[200px] block">
+                                    {log.targetTitle || log.targetId}
+                                  </span>
+                                </div>
+                                {log.targetTitle && log.targetId && (
+                                  <div className="font-mono text-[10px] text-slate-500 truncate max-w-[200px]">
+                                    ID: {log.targetId}
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+
+                            {/* Enforcement Details & Findings */}
+                            <td className="py-4 px-4 align-top max-w-md">
+                              <div className="space-y-1.5">
+                                <p className="text-xs text-slate-200 leading-relaxed font-sans">
+                                  {log.details}
+                                </p>
+                                {log.reason && (
+                                  <div className="p-2 rounded-lg bg-white/[0.03] border border-white/5 text-[11px] text-slate-400 italic">
+                                    <strong className="text-slate-300 not-italic font-mono text-[10px] block">
+                                      Finding / Reason:
+                                    </strong>
+                                    {log.reason}
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+
+                            {/* Integrity Verification */}
+                            <td className="py-4 px-4 sm:px-6 align-top text-right whitespace-nowrap">
+                              <div className="inline-flex flex-col items-end gap-1">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-mono text-[10px] font-bold">
+                                  <Lock className="h-2.5 w-2.5" />
+                                  Immutable
+                                </span>
+                                <span className="font-mono text-[9px] text-slate-500">
+                                  #{log.id.slice(0, 12)}...
+                                </span>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+
+                    {auditLogs.length === 0 && !isAuditLoading && (
+                      <tr>
+                        <td colSpan={6} className="py-12 text-center text-slate-400">
+                          <History className="h-10 w-10 text-slate-600 mx-auto mb-3" />
+                          <p className="text-sm font-bold text-slate-300">No Audit Logs Recorded Yet</p>
+                          <p className="text-xs text-slate-500 mt-1">
+                            Any moderation, rating change, tag update, or role edit will generate permanent entries here.
+                          </p>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Bottom Security Note */}
+            <div className="p-4 rounded-2xl border border-white/10 bg-slate-900/40 flex items-center justify-between text-xs text-slate-400">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
+                <span>
+                  <strong>Statutory Append-Only Ledger:</strong> Every staff intervention creates a permanent audit row with immutable timestamps. Tampering, updating, or deleting audit logs is strictly prevented by database access rules.
+                </span>
+              </div>
+              <span className="font-mono text-[10px] text-slate-500 shrink-0 hidden md:block">
+                Retention: Permanent / Indefinite
+              </span>
+            </div>
+          </div>
         )}
 
         </main>

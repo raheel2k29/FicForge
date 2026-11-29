@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { mockStories, StoryData } from "@/data/mockStories";
 import { getServerSession } from "@/lib/session";
+import { recordAuditLog } from "@/lib/auditLogger";
 
 function mapDbChapter(ch: any, isAuthorOrStaff: boolean = false) {
   const now = new Date();
@@ -483,6 +484,19 @@ export async function DELETE(request: Request) {
         });
         await prisma.story.delete({
           where: { id: existing.id },
+        });
+
+        // Record immutable audit log
+        await recordAuditLog({
+          moderatorId: session?.id || "admin_master",
+          moderatorName: session?.username || session?.name || "Super Admin",
+          moderatorEmail: session?.email || "admin@ficforge.org",
+          actionType: "STORY_DELETED",
+          targetType: "STORY",
+          targetId: existing.id,
+          targetTitle: existing.title,
+          details: `Story "${existing.title}" and all its chapters permanently deleted from database by ${session?.role || "Staff"}.`,
+          reason: "Super Admin Permanent Purge",
         });
       }
 

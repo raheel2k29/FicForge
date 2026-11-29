@@ -161,7 +161,7 @@ FicForge uses a **Unified Consumer Model** (Readers are Creators & Creators are 
     - [x] Financial isolation: Moderators restricted from altering balances, earnings splits, or payouts.
   - **4.7.5 Audit Trail, Appeals & Two-Factor Authentication (2FA)**
     - [x] Internal moderator notes attached to takedown tickets and review decisions.
-    - [ ] Immutable staff audit log tracking moderator ID, action type, target ID, and timestamp.
+    - [x] Immutable staff audit log tracking moderator ID, action type, target ID, and timestamp.
     - [x] In-app appeals submission portal within user dashboard (`/account`).
     - [ ] Mandatory TOTP Two-Factor Authentication (2FA) for all moderator and admin logins.
 
