@@ -19,13 +19,143 @@ import {
   Crown,
   Lock,
   PenTool,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Send,
+  Check,
 } from "lucide-react";
+
+interface ModerationNotice {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  storyId?: string;
+  storyTitle?: string;
+  storySlug?: string;
+  policyViolated?: string;
+  actionTaken?: string;
+  reason?: string;
+  moderatorNotes?: string;
+  isAppealable: boolean;
+  appealStatus: "NONE" | "PENDING" | "UNDER_REVIEW" | "ACCEPTED" | "REJECTED";
+  appealReason?: string;
+  appealSubmittedAt?: string;
+  appealDecisionNote?: string;
+  isRead: boolean;
+  createdAt: string;
+}
 
 export default function AccountPage() {
   const [currentUser, setCurrentUser] = useState<UserSession | null>(null);
   const [hasCheckedAuth, setHasCheckedAuth] = useState(false);
   const [bookmarkCount, setBookmarkCount] = useState(0);
   const [userStoryCount, setUserStoryCount] = useState(0);
+
+  // Official Policy Notices & Appeals State
+  const [notifications, setNotifications] = useState<ModerationNotice[]>([]);
+  const [unreadNoticesCount, setUnreadNoticesCount] = useState(0);
+  const [appealingNoticeId, setAppealingNoticeId] = useState<string | null>(null);
+  const [appealText, setAppealText] = useState("");
+  const [appealSubmitting, setAppealSubmitting] = useState(false);
+  const [appealFeedback, setAppealFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
+
+  const fetchUserNotifications = async (userId?: string) => {
+    try {
+      const res = await fetch(`/api/notifications${userId ? `?userId=${encodeURIComponent(userId)}` : ""}`);
+      const data = await res.json();
+      if (data.success && data.notifications) {
+        setNotifications(data.notifications);
+        setUnreadNoticesCount(data.unreadCount || 0);
+      }
+    } catch (e) {
+      console.error("Failed to fetch notices:", e);
+    }
+  };
+
+  const handleMarkNoticeRead = async (noticeId: string) => {
+    try {
+      await fetch("/api/notifications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "MARK_READ", notificationId: noticeId }),
+      });
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === noticeId ? { ...n, isRead: true } : n))
+      );
+      setUnreadNoticesCount((prev) => Math.max(0, prev - 1));
+    } catch {}
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await fetch("/api/notifications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "MARK_ALL_READ", userId: currentUser?.id }),
+      });
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setUnreadNoticesCount(0);
+    } catch {}
+  };
+
+  const handleSubmitAppeal = async (noticeId: string) => {
+    if (!appealText.trim() || appealText.trim().length < 10) {
+      setAppealFeedback({
+        type: "error",
+        message: "Please provide a detailed appeal statement (minimum 10 characters).",
+      });
+      return;
+    }
+
+    setAppealSubmitting(true);
+    try {
+      const res = await fetch("/api/notifications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "SUBMIT_APPEAL",
+          notificationId: noticeId,
+          appealReason: appealText.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setNotifications((prev) =>
+          prev.map((n) =>
+            n.id === noticeId
+              ? {
+                  ...n,
+                  appealStatus: "PENDING",
+                  appealReason: appealText.trim(),
+                  appealSubmittedAt: new Date().toISOString(),
+                }
+              : n
+          )
+        );
+        setAppealFeedback({
+          type: "success",
+          message: data.message,
+        });
+        setAppealingNoticeId(null);
+        setAppealText("");
+      } else {
+        setAppealFeedback({
+          type: "error",
+          message: data.message || "Failed to submit appeal.",
+        });
+      }
+    } catch (err: any) {
+      setAppealFeedback({
+        type: "error",
+        message: err.message || "Network error submitting appeal.",
+      });
+    } finally {
+      setAppealSubmitting(false);
+      setTimeout(() => setAppealFeedback(null), 5000);
+    }
+  };
 
   useEffect(() => {
     const user = getCurrentUser();
@@ -45,6 +175,7 @@ export default function AccountPage() {
           setUserStoryCount(filterStoriesForAuthor(serverStories, user).length);
         }
       });
+      fetchUserNotifications(user.id);
     }
   }, []);
 
@@ -174,6 +305,21 @@ export default function AccountPage() {
                   <BookOpen className="h-3.5 w-3.5" />
                   {userStoryCount} Published Stories
                 </span>
+                {notifications.length > 0 && (
+                  <a
+                    href="#notices"
+                    className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold transition-all ${
+                      unreadNoticesCount > 0
+                        ? "border-rose-500/40 bg-rose-500/10 text-rose-300 animate-pulse hover:bg-rose-500/20"
+                        : "border-slate-500/30 bg-slate-500/10 text-slate-300 hover:bg-slate-500/20"
+                    }`}
+                  >
+                    <AlertTriangle className="h-3.5 w-3.5" />
+                    {unreadNoticesCount > 0
+                      ? `${unreadNoticesCount} Policy Notice${unreadNoticesCount > 1 ? "s" : ""}`
+                      : `${notifications.length} Notices Logged`}
+                  </a>
+                )}
               </div>
             </div>
 
@@ -194,6 +340,257 @@ export default function AccountPage() {
             </div>
           </div>
         </div>
+
+        {/* Global Feedback Banner */}
+        {appealFeedback && (
+          <div
+            className={`p-4 rounded-2xl border text-xs font-bold flex items-center justify-between animate-in fade-in ${
+              appealFeedback.type === "success"
+                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                : "border-red-500/40 bg-red-500/15 text-red-300"
+            }`}
+          >
+            <span>{appealFeedback.message}</span>
+            <button
+              onClick={() => setAppealFeedback(null)}
+              className="text-slate-400 hover:text-white ml-2"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        {/* Official Trust & Safety Policy Notices & In-App Appeals */}
+        {notifications.length > 0 && (
+          <div id="notices" className="rounded-3xl border border-white/10 bg-slate-900/90 p-6 sm:p-8 space-y-6 shadow-2xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
+              <div className="flex items-center gap-3">
+                <div
+                  className={`p-2.5 rounded-2xl ${
+                    unreadNoticesCount > 0
+                      ? "bg-rose-500/15 border border-rose-500/30 text-rose-400"
+                      : "bg-white/5 border border-white/10 text-slate-300"
+                  }`}
+                >
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-black text-white flex items-center gap-2">
+                    Official Moderation & Policy Notices
+                    {unreadNoticesCount > 0 && (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 animate-pulse">
+                        {unreadNoticesCount} Unread
+                      </span>
+                    )}
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Official determinations issued by the FicForge Trust & Safety desk explaining policy violations and corrective actions.
+                  </p>
+                </div>
+              </div>
+
+              {unreadNoticesCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleMarkAllRead}
+                  className="px-3 py-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-300 transition-all cursor-pointer self-start sm:self-auto"
+                >
+                  Mark All as Read
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-4">
+              {notifications.map((notice) => (
+                <div
+                  key={notice.id}
+                  className={`rounded-2xl border p-5 sm:p-6 transition-all ${
+                    !notice.isRead
+                      ? "border-rose-500/40 bg-slate-950/90 shadow-xl shadow-rose-950/10"
+                      : "border-white/10 bg-slate-950/40"
+                  }`}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                    <div className="space-y-1.5 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-black uppercase tracking-wider bg-red-500/20 border border-red-500/30 text-red-300">
+                          {notice.actionTaken || "Policy Notice"}
+                        </span>
+                        {notice.policyViolated && (
+                          <span className="text-[11px] font-mono font-bold text-slate-300 bg-white/5 border border-white/10 px-2 py-0.5 rounded-md">
+                            {notice.policyViolated}
+                          </span>
+                        )}
+                        <span className="text-[10px] font-mono text-slate-500">
+                          {new Date(notice.createdAt).toLocaleString()}
+                        </span>
+                      </div>
+
+                      <h3 className="text-base font-black text-white">
+                        {notice.title}
+                      </h3>
+
+                      {notice.storyTitle && (
+                        <p className="text-xs text-slate-400">
+                          Target Story: <strong className="text-slate-200">{notice.storyTitle}</strong>
+                        </p>
+                      )}
+
+                      <div className="rounded-xl border border-white/10 bg-slate-900/80 p-3.5 text-xs text-slate-300 leading-relaxed space-y-1">
+                        <strong className="text-[11px] font-mono text-amber-300 uppercase tracking-wider block">
+                          Official Moderation Finding:
+                        </strong>
+                        <p className="whitespace-pre-line">{notice.message || notice.reason}</p>
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-1 text-[11px] font-mono text-emerald-400">
+                        <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                        <span>Author Written Prose Integrity: Chapter prose remains 100% untouched and preserved in your account.</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center sm:flex-col gap-2 shrink-0">
+                      {!notice.isRead && (
+                        <button
+                          type="button"
+                          onClick={() => handleMarkNoticeRead(notice.id)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-300 transition-all cursor-pointer"
+                          title="Mark this notice as read"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          <span>Mark Read</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Appeal Status Section */}
+                  <div className="mt-4 pt-4 border-t border-white/10">
+                    {notice.appealStatus === "NONE" ? (
+                      notice.isAppealable ? (
+                        appealingNoticeId === notice.id ? (
+                          <div className="rounded-2xl border border-indigo-500/30 bg-indigo-950/20 p-4 space-y-3">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-black uppercase tracking-wider text-indigo-300">
+                                Submit Formal Appeal to Trust & Safety
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAppealingNoticeId(null);
+                                  setAppealText("");
+                                }}
+                                className="text-xs text-slate-400 hover:text-white"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-slate-300">
+                              Please explain why this policy determination was in error, or describe the corrective changes you have made to your manuscript tags/ratings.
+                            </p>
+                            <textarea
+                              value={appealText}
+                              onChange={(e) => setAppealText(e.target.value)}
+                              rows={3}
+                              placeholder="State your appeal case with relevant details..."
+                              className="w-full rounded-xl border border-white/15 bg-slate-900 p-3 text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500"
+                            />
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAppealingNoticeId(null);
+                                  setAppealText("");
+                                }}
+                                className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-400 hover:text-white"
+                              >
+                                Discard
+                              </button>
+                              <button
+                                type="button"
+                                disabled={appealSubmitting || appealText.trim().length < 10}
+                                onClick={() => handleSubmitAppeal(notice.id)}
+                                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white shadow-md hover:opacity-95 disabled:opacity-40 transition-all cursor-pointer"
+                              >
+                                {appealSubmitting ? (
+                                  <>
+                                    <div className="h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                                    <span>Submitting...</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Send className="h-3 w-3" />
+                                    <span>Submit Formal Appeal</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between flex-wrap gap-2">
+                            <span className="text-xs text-slate-400">
+                              Believe this action was taken in error or have you made corrections?
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAppealingNoticeId(notice.id);
+                                setAppealText("");
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-500/40 bg-indigo-500/10 hover:bg-indigo-500/20 text-xs font-bold text-indigo-300 transition-all cursor-pointer"
+                            >
+                              <span>Submit Formal In-App Appeal</span>
+                              <ArrowRight className="h-3 w-3" />
+                            </button>
+                          </div>
+                        )
+                      ) : (
+                        <span className="text-[11px] font-mono text-slate-500">
+                          This administrative determination is final and non-appealable.
+                        </span>
+                      )
+                    ) : notice.appealStatus === "PENDING" || notice.appealStatus === "UNDER_REVIEW" ? (
+                      <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 space-y-1.5">
+                        <div className="flex items-center gap-2 text-xs font-black text-amber-300">
+                          <Clock className="h-4 w-4" />
+                          <span>Appeal Under Administrative Review (10-14 Day Statutory Review Window)</span>
+                        </div>
+                        <p className="text-[11px] text-amber-200/80">
+                          Your appeal has been registered in the Dispute Clearinghouse. An independent moderator will review your case.
+                        </p>
+                        {notice.appealReason && (
+                          <div className="text-[11px] text-slate-300 bg-slate-950/60 p-2.5 rounded-lg border border-white/5 font-mono">
+                            Your statement: "{notice.appealReason}"
+                          </div>
+                        )}
+                      </div>
+                    ) : notice.appealStatus === "ACCEPTED" ? (
+                      <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 flex items-center gap-2.5 text-xs text-emerald-300">
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                        <div>
+                          <strong className="block font-black">Appeal Accepted & Approved</strong>
+                          <span className="text-[11px] text-emerald-200/80">
+                            The moderation determination has been overturned. Your content has been restored.
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 flex items-center gap-2.5 text-xs text-red-300">
+                        <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
+                        <div>
+                          <strong className="block font-black">Appeal Reviewed & Decision Upheld</strong>
+                          <span className="text-[11px] text-red-200/80">
+                            Trust & Safety staff has reviewed the case and determined the enforcement must stand.
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Feature Hub Cards Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">

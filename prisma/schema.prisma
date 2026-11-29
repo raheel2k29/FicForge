@@ -41,6 +41,7 @@ model User {
   vault         CreatorVault?
   refundRequests RefundRequest[]
   spotlights    SpotlightPromotion[]
+  notifications Notification[]
 }
 
 model Profile {
@@ -489,3 +490,50 @@ model SpotlightPromotion {
   clicks        Int             @default(0)
   createdAt     DateTime        @default(now())
 }
+
+// ==========================================
+// Official Moderation Notices & Appeals
+// ==========================================
+
+enum NotificationType {
+  SYSTEM
+  POLICY_VIOLATION
+  STORY_UNPUBLISHED
+  RATING_ESCALATION
+  TAG_MODERATION
+  TAKEDOWN_NOTICE
+}
+
+enum AppealStatus {
+  NONE
+  PENDING
+  UNDER_REVIEW
+  ACCEPTED
+  REJECTED
+}
+
+model Notification {
+  id                 String           @id @default(cuid())
+  userId             String
+  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type               NotificationType @default(POLICY_VIOLATION)
+  title              String
+  message            String           @db.Text
+  storyId            String?
+  storyTitle         String?
+  storySlug          String?
+  policyViolated     String?          // e.g. "FicForge TOS §3.1 — Inaccurate Age Rating"
+  actionTaken        String?          // e.g. "Story Unpublished", "Rating Escalated to EXPLICIT"
+  reason             String?          @db.Text // Full explanation written or selected by moderator
+  moderatorNotes     String?          @db.Text
+  isAppealable       Boolean          @default(true)
+  appealStatus       AppealStatus     @default(NONE)
+  appealReason       String?          @db.Text
+  appealSubmittedAt  DateTime?
+  appealReviewedBy   String?
+  appealDecisionNote String?          @db.Text
+  isRead             Boolean          @default(false)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+}
+

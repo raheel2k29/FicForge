@@ -42,6 +42,9 @@ import {
   Layers,
   Menu,
   ChevronRight,
+  Mail,
+  Send,
+  Bell,
 } from "lucide-react";
 import AdminOverviewCharts from "@/components/AdminOverviewCharts";
 
@@ -108,6 +111,33 @@ export default function AdminDashboardPage() {
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pinStorySlug, setPinStorySlug] = useState("");
   const [pinDurationDays, setPinDurationDays] = useState(3);
+
+  // Official Policy Enforcement & Notice Modal State
+  const [enforcementModal, setEnforcementModal] = useState<{
+    isOpen: boolean;
+    storySlug: string;
+    storyTitle: string;
+    authorName: string;
+    authorUsername: string;
+    actionType: "UNPUBLISH" | "RATING_CHANGE" | "POLICY_WARNING";
+    targetRating: string;
+    policyViolated: string;
+    reason: string;
+    isAppealable: boolean;
+    isLoading: boolean;
+  }>({
+    isOpen: false,
+    storySlug: "",
+    storyTitle: "",
+    authorName: "",
+    authorUsername: "",
+    actionType: "POLICY_WARNING",
+    targetRating: "GENERAL",
+    policyViolated: "FicForge TOS §3.1 — Inaccurate / Misleading Age Rating",
+    reason: "",
+    isAppealable: true,
+    isLoading: false,
+  });
 
   useEffect(() => {
     const user = getCurrentUser();
@@ -252,6 +282,106 @@ export default function AdminDashboardPage() {
       setFeedback({ type: "error", message: err.message });
     }
     setTimeout(() => setFeedback(null), 4000);
+  };
+
+  // 3.5 OFFICIAL ENFORCEMENT & NOTICE DISPATCH HANDLERS
+  const openEnforcementModal = (
+    story: any,
+    actionType: "UNPUBLISH" | "RATING_CHANGE" | "POLICY_WARNING",
+    targetRating?: string
+  ) => {
+    let defaultPolicy = "FicForge TOS §3.1 — Inaccurate / Misleading Age Rating";
+    let defaultReason = "";
+
+    if (actionType === "UNPUBLISH") {
+      defaultPolicy = "FicForge Community Guidelines §2.4 — Temporary Content Suspension";
+      defaultReason = `Your story "${story.title}" has been temporarily unpublished and hidden from public discovery pending safety review. Your original written chapter text remains 100% intact and preserved in your account.`;
+    } else if (actionType === "RATING_CHANGE") {
+      const r = targetRating || "EXPLICIT";
+      defaultPolicy = "FicForge TOS §3.1 — Inaccurate / Misleading Age Rating";
+      defaultReason = `Following content inspection and reader reports, the content rating for "${story.title}" has been updated to ${r} to ensure proper safety labeling for mature themes. Chapter prose remains untouched.`;
+    } else {
+      defaultPolicy = "FicForge Community Guidelines §2.0 — Content Compliance Advisory";
+      defaultReason = `An official Trust & Safety policy advisory has been issued regarding "${story.title}". Please review your manuscript and tags to ensure compliance with FicForge publishing standards.`;
+    }
+
+    setEnforcementModal({
+      isOpen: true,
+      storySlug: story.slug,
+      storyTitle: story.title,
+      authorName: story.author?.name || "Author",
+      authorUsername: story.author?.username || "creator",
+      actionType,
+      targetRating: targetRating || story.rating || "GENERAL",
+      policyViolated: defaultPolicy,
+      reason: defaultReason,
+      isAppealable: true,
+      isLoading: false,
+    });
+  };
+
+  const handleExecuteEnforcement = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!enforcementModal.storySlug) return;
+
+    setEnforcementModal((prev) => ({ ...prev, isLoading: true }));
+    try {
+      let action = "DISPATCH_OFFICIAL_NOTICE";
+      let payload: any = {
+        storySlug: enforcementModal.storySlug,
+        policyViolated: enforcementModal.policyViolated,
+        reason: enforcementModal.reason,
+        isAppealable: enforcementModal.isAppealable,
+        notifyAuthor: true,
+      };
+
+      if (enforcementModal.actionType === "UNPUBLISH") {
+        action = "UPDATE_STORY_STATUS";
+        payload.action = action;
+        payload.status = "DRAFT";
+      } else if (enforcementModal.actionType === "RATING_CHANGE") {
+        action = "UPDATE_STORY_RATING";
+        payload.action = action;
+        payload.rating = enforcementModal.targetRating;
+      } else {
+        payload.action = "DISPATCH_OFFICIAL_NOTICE";
+        payload.actionTaken = "Official Policy Warning & Remediation Notice";
+        payload.title = `Official Trust & Safety Notice: "${enforcementModal.storyTitle}"`;
+      }
+
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json();
+      if (data.success) {
+        if (enforcementModal.actionType === "UNPUBLISH") {
+          setStories((prev) =>
+            prev.map((s) => (s.slug === enforcementModal.storySlug ? { ...s, status: "DRAFT" as any } : s))
+          );
+        } else if (enforcementModal.actionType === "RATING_CHANGE") {
+          setStories((prev) =>
+            prev.map((s) =>
+              s.slug === enforcementModal.storySlug ? { ...s, rating: enforcementModal.targetRating as any } : s
+            )
+          );
+        }
+        setFeedback({
+          type: "success",
+          message: `Official policy violation notice dispatched to author (@${enforcementModal.authorUsername}). Enforcement applied.`,
+        });
+        setEnforcementModal((prev) => ({ ...prev, isOpen: false, isLoading: false }));
+      } else {
+        setFeedback({ type: "error", message: data.message || "Failed to dispatch official notice." });
+        setEnforcementModal((prev) => ({ ...prev, isLoading: false }));
+      }
+    } catch (err: any) {
+      setFeedback({ type: "error", message: err.message || "Network error" });
+      setEnforcementModal((prev) => ({ ...prev, isLoading: false }));
+    }
+    setTimeout(() => setFeedback(null), 5000);
   };
 
   // 4. DEEP CHAPTER INSPECTION
@@ -1227,7 +1357,14 @@ export default function AdminDashboardPage() {
                         <td className="py-3.5 px-4">
                           <select
                             value={story.rating}
-                            onChange={(e) => handleUpdateRating(story.slug, e.target.value)}
+                            onChange={(e) => {
+                              const nextVal = e.target.value;
+                              if (nextVal !== story.rating && (nextVal === "MATURE" || nextVal === "EXPLICIT")) {
+                                openEnforcementModal(story, "RATING_CHANGE", nextVal);
+                              } else {
+                                handleUpdateRating(story.slug, nextVal);
+                              }
+                            }}
                             style={{ colorScheme: "dark" }}
                             className={`h-7 rounded-lg border text-[11px] font-bold px-2 outline-none cursor-pointer transition-all ${
                               story.rating === "EXPLICIT"
@@ -1248,7 +1385,13 @@ export default function AdminDashboardPage() {
                         <td className="py-3.5 px-4">
                           <button
                             type="button"
-                            onClick={() => handleToggleStoryStatus(story.slug, story.status)}
+                            onClick={() => {
+                              if (story.status !== "DRAFT") {
+                                openEnforcementModal(story, "UNPUBLISH");
+                              } else {
+                                handleToggleStoryStatus(story.slug, story.status);
+                              }
+                            }}
                             className={`px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider border cursor-pointer transition-all inline-flex items-center gap-1.5 ${
                               story.status === "DRAFT"
                                 ? "bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25"
@@ -1270,13 +1413,19 @@ export default function AdminDashboardPage() {
                             {/* Explicit Unpublish / Publish Action Button */}
                             <button
                               type="button"
-                              onClick={() => handleToggleStoryStatus(story.slug, story.status)}
+                              onClick={() => {
+                                if (story.status !== "DRAFT") {
+                                  openEnforcementModal(story, "UNPUBLISH");
+                                } else {
+                                  handleToggleStoryStatus(story.slug, story.status);
+                                }
+                              }}
                               className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer inline-flex items-center gap-1 ${
                                 story.status === "DRAFT"
                                   ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
                                   : "border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20"
                               }`}
-                              title={story.status === "DRAFT" ? "Publish Story (Restore to Public)" : "Temporarily Hide / Unpublish Story from Public View"}
+                              title={story.status === "DRAFT" ? "Publish Story (Restore to Public)" : "Temporarily Hide / Unpublish Story with Official Author Notice"}
                             >
                               {story.status === "DRAFT" ? (
                                 <>
@@ -1291,12 +1440,22 @@ export default function AdminDashboardPage() {
                               )}
                             </button>
 
+                            {/* Dispatch Official Policy Notice Button */}
+                            <button
+                              type="button"
+                              onClick={() => openEnforcementModal(story, "POLICY_WARNING")}
+                              className="p-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 cursor-pointer transition-colors"
+                              title="Dispatch Official Policy Violation Notice to Author"
+                            >
+                              <Mail className="h-3.5 w-3.5" />
+                            </button>
+
                             {/* Inspect Chapters Drawer Button */}
                             <button
                               type="button"
                               onClick={() => handleInspectStory(story.slug)}
                               className="p-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20 cursor-pointer transition-colors"
-                              title="Deep Chapter Inspection"
+                              title="Deep Chapter Inspection & Tag Moderation"
                             >
                               <Eye className="h-3.5 w-3.5" />
                             </button>
@@ -2095,13 +2254,27 @@ export default function AdminDashboardPage() {
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setInspectedStory(null)}
-                className="p-2 rounded-xl border border-white/10 bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const localStory = stories.find((s) => s.slug === inspectedStory.slug) || inspectedStory;
+                    openEnforcementModal(localStory, "POLICY_WARNING");
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-xs font-bold transition-all cursor-pointer"
+                  title="Dispatch Official Policy Violation Notice to Author"
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  <span>Dispatch Notice</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInspectedStory(null)}
+                  className="p-2 rounded-xl border border-white/10 bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
             </div>
 
             {/* TAG MODERATION PANEL (CORRECT TAGS WITHOUT ALTERING AUTHOR TEXT) */}
@@ -2472,6 +2645,183 @@ export default function AdminDashboardPage() {
                   className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 text-xs font-black text-slate-950 shadow-lg shadow-orange-950/40 hover:opacity-95 disabled:opacity-40 transition-all cursor-pointer"
                 >
                   Pin Story
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* MODAL 3: OFFICIAL POLICY ENFORCEMENT & NOTICE DISPATCH    */}
+      {/* ========================================================= */}
+      {enforcementModal.isOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="w-full max-w-xl rounded-3xl border border-white/15 bg-slate-950 p-6 sm:p-8 space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={`p-2 rounded-xl ${
+                    enforcementModal.actionType === "UNPUBLISH"
+                      ? "bg-amber-500/10 text-amber-400 border border-amber-500/30"
+                      : enforcementModal.actionType === "RATING_CHANGE"
+                      ? "bg-rose-500/10 text-rose-400 border border-rose-500/30"
+                      : "bg-indigo-500/10 text-indigo-400 border border-indigo-500/30"
+                  }`}
+                >
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-black text-white">
+                    Official Policy Enforcement & Notice Dispatch
+                  </h3>
+                  <p className="text-[11px] text-slate-400 font-mono">
+                    Target Story: <span className="text-white font-bold">{enforcementModal.storyTitle}</span> (Author: @{enforcementModal.authorUsername})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEnforcementModal((prev) => ({ ...prev, isOpen: false }))}
+                className="text-slate-400 hover:text-white p-1 rounded-lg"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleExecuteEnforcement} className="space-y-4">
+              {/* Action Preview Banner */}
+              <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-3.5 flex items-center justify-between gap-3 text-xs">
+                <div>
+                  <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider block">Action to Apply:</span>
+                  <span className="font-bold text-white flex items-center gap-1.5 mt-0.5">
+                    {enforcementModal.actionType === "UNPUBLISH" && (
+                      <span className="text-amber-400">⚠️ Temporarily Unpublish / Hide Story</span>
+                    )}
+                    {enforcementModal.actionType === "RATING_CHANGE" && (
+                      <span className="text-rose-400">🏷️ Escalate Content Rating to {enforcementModal.targetRating}</span>
+                    )}
+                    {enforcementModal.actionType === "POLICY_WARNING" && (
+                      <span className="text-indigo-400">📢 Issue Official Policy Warning & Remediation Advisory</span>
+                    )}
+                  </span>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-mono font-bold text-emerald-400 shrink-0">
+                  Prose Untouched
+                </span>
+              </div>
+
+              {/* Policy Category Preset */}
+              <div>
+                <label className="block text-xs font-black uppercase tracking-wider text-slate-300 mb-1.5">
+                  FicForge Policy Violation Reference
+                </label>
+                <select
+                  value={enforcementModal.policyViolated}
+                  onChange={(e) => {
+                    const selected = e.target.value;
+                    let newReason = enforcementModal.reason;
+                    if (selected.includes("3.1")) {
+                      newReason = `Following content inspection and reader reports, the content rating for "${enforcementModal.storyTitle}" has been reclassified to ${enforcementModal.targetRating || "EXPLICIT"} to ensure proper safety labeling for mature themes. Chapter prose remains untouched.`;
+                    } else if (selected.includes("4.2")) {
+                      newReason = `This manuscript contains graphic violence or sensitive themes that violate guidelines without mandatory warning labels. Content has been restricted pending rectification.`;
+                    } else if (selected.includes("5.1")) {
+                      newReason = `Fanfiction works must remain 100% free under FicForge Safe Harbor terms. Placing fanfiction chapters behind monetary paywalls is strictly prohibited.`;
+                    } else if (selected.includes("6.3")) {
+                      newReason = `A formal complaint has been filed regarding suspected unauthorized reproduction or plagiarism. Story is temporarily suspended while claims are investigated.`;
+                    } else if (selected.includes("7.0")) {
+                      newReason = `Story tags have been modified by moderation staff to ensure accurate catalog discovery and compliance with community safety standards.`;
+                    } else if (selected.includes("2.4")) {
+                      newReason = `Your story "${enforcementModal.storyTitle}" has been temporarily unpublished and hidden from public discovery pending safety review. Your original written chapter text remains 100% intact and preserved in your account.`;
+                    }
+                    setEnforcementModal((prev) => ({
+                      ...prev,
+                      policyViolated: selected,
+                      reason: newReason,
+                    }));
+                  }}
+                  style={{ colorScheme: "dark" }}
+                  className="w-full h-11 rounded-xl border border-white/15 bg-slate-900 px-3 text-xs font-bold text-white outline-none focus:border-indigo-500"
+                >
+                  <option value="FicForge TOS §3.1 — Inaccurate / Misleading Age Rating" className="bg-[#0A1020] text-slate-200">
+                    FicForge TOS §3.1 — Inaccurate / Misleading Age Rating
+                  </option>
+                  <option value="FicForge Community Guidelines §2.4 — Temporary Content Suspension" className="bg-[#0A1020] text-slate-200">
+                    FicForge Community Guidelines §2.4 — Temporary Content Suspension
+                  </option>
+                  <option value="FicForge TOS §4.2 — Graphic Violence / Unlabeled Sensitive Themes" className="bg-[#0A1020] text-slate-200">
+                    FicForge TOS §4.2 — Graphic Violence / Unlabeled Sensitive Themes
+                  </option>
+                  <option value="FicForge TOS §5.1 — Prohibited Commercialization / Paid Fanfiction Lock" className="bg-[#0A1020] text-slate-200">
+                    FicForge TOS §5.1 — Prohibited Commercialization / Paid Fanfiction Lock
+                  </option>
+                  <option value="FicForge TOS §6.3 — Plagiarism / Suspected Stolen Content" className="bg-[#0A1020] text-slate-200">
+                    FicForge TOS §6.3 — Plagiarism / Suspected Stolen Content
+                  </option>
+                  <option value="FicForge TOS §7.0 — Misleading / Prohibited Content Tags" className="bg-[#0A1020] text-slate-200">
+                    FicForge TOS §7.0 — Misleading / Prohibited Content Tags
+                  </option>
+                  <option value="Custom Policy Violation Notice" className="bg-[#0A1020] text-slate-200">
+                    Custom Policy Violation Notice
+                  </option>
+                </select>
+              </div>
+
+              {/* Notice Explanation to Author */}
+              <div>
+                <label className="block text-xs font-black uppercase tracking-wider text-slate-300 mb-1.5 flex items-center justify-between">
+                  <span>Official Notice & Finding Explanation (Dispatched to Author)</span>
+                  <span className="text-[10px] font-mono text-slate-400 lowercase">editable markdown</span>
+                </label>
+                <textarea
+                  value={enforcementModal.reason}
+                  onChange={(e) => setEnforcementModal((prev) => ({ ...prev, reason: e.target.value }))}
+                  required
+                  rows={4}
+                  className="w-full rounded-xl border border-white/15 bg-slate-900 p-3 text-xs text-slate-200 outline-none focus:border-indigo-500 leading-relaxed font-sans"
+                  placeholder="Enter detailed explanation of the policy violation and required author action..."
+                />
+              </div>
+
+              {/* Appeal Eligibility Toggle */}
+              <label className="flex items-center gap-3 p-3 rounded-xl border border-white/10 bg-slate-900/60 cursor-pointer hover:bg-slate-900 transition-colors">
+                <input
+                  type="checkbox"
+                  checked={enforcementModal.isAppealable}
+                  onChange={(e) => setEnforcementModal((prev) => ({ ...prev, isAppealable: e.target.checked }))}
+                  className="h-4 w-4 rounded border-white/20 text-indigo-600 focus:ring-0 bg-slate-800"
+                />
+                <div className="text-xs">
+                  <span className="font-bold text-white block">Allow In-App Author Appeal</span>
+                  <span className="text-[11px] text-slate-400">Author can submit a formal counter-explanation from their account dashboard.</span>
+                </div>
+              </label>
+
+              {/* Actions */}
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEnforcementModal((prev) => ({ ...prev, isOpen: false }))}
+                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-400 hover:text-white"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={enforcementModal.isLoading || !enforcementModal.reason.trim()}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 text-xs font-black text-white shadow-lg shadow-red-950/50 hover:opacity-95 disabled:opacity-40 transition-all cursor-pointer"
+                >
+                  {enforcementModal.isLoading ? (
+                    <>
+                      <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                      <span>Dispatching Notice...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="h-3.5 w-3.5" />
+                      <span>Dispatch Notice & Apply Enforcement</span>
+                    </>
+                  )}
                 </button>
               </div>
             </form>

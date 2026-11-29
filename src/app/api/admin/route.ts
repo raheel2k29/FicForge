@@ -185,11 +185,40 @@ export async function POST(request: NextRequest) {
   try {
     const session = await getServerSession();
     const body = await request.json().catch(() => ({}));
-    const { action, storySlug, rating, status, userId, role, isVerified, ticketId, ticketStatus, notes, pinDays, tags } = body;
+    const {
+      action,
+      storySlug,
+      rating,
+      status,
+      userId,
+      role,
+      isVerified,
+      ticketId,
+      ticketStatus,
+      notes,
+      pinDays,
+      tags,
+      reason,
+      policyViolated,
+      notifyAuthor = true,
+      isAppealable = true,
+      title,
+      message,
+      actionTaken,
+    } = body;
 
-    // 1. UPDATE STORY RATING (Escalation)
+    // 1. UPDATE STORY RATING (Escalation with Official Author Notification)
     if (action === "UPDATE_STORY_RATING" && storySlug) {
       const isExplicit = rating === "EXPLICIT";
+      const story = await prisma.story.findUnique({
+        where: { slug: storySlug },
+        include: { author: true },
+      });
+
+      if (!story) {
+        return NextResponse.json({ success: false, message: "Story not found." }, { status: 404 });
+      }
+
       const updated = await prisma.story.update({
         where: { slug: storySlug },
         data: {
@@ -198,15 +227,49 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      // Dispatch official notification to author
+      if (notifyAuthor && story.authorId) {
+        const policyTitle = policyViolated || "FicForge TOS §3.1 — Accurate Age Rating Classification";
+        const explanation =
+          reason ||
+          `Following safety inspection or reader reports, the content rating for your story "${story.title}" has been updated to ${rating} to reflect mature or explicit themes. Chapter prose remains untouched.`;
+
+        await prisma.notification.create({
+          data: {
+            userId: story.authorId,
+            type: "RATING_ESCALATION",
+            title: `Content Rating Notice: "${story.title}"`,
+            message: explanation,
+            storyId: story.id,
+            storyTitle: story.title,
+            storySlug: story.slug,
+            policyViolated: policyTitle,
+            actionTaken: `Content Rating Changed to ${rating}`,
+            reason: explanation,
+            moderatorNotes: notes || `Moderated by ${session?.username || "Staff Moderator"}`,
+            isAppealable: Boolean(isAppealable),
+          },
+        }).catch((e) => console.error("Failed to create rating notification:", e));
+      }
+
       return NextResponse.json({
         success: true,
-        message: `Content rating for "${updated.title}" updated to ${rating}.`,
+        message: `Content rating for "${updated.title}" updated to ${rating}. Official notification dispatched to author.`,
         story: updated,
       });
     }
 
-    // 2. FORCE UNPUBLISH / PUBLISH STORY
+    // 2. FORCE UNPUBLISH / PUBLISH STORY (With Official Author Notification)
     if (action === "UPDATE_STORY_STATUS" && storySlug) {
+      const story = await prisma.story.findUnique({
+        where: { slug: storySlug },
+        include: { author: true },
+      });
+
+      if (!story) {
+        return NextResponse.json({ success: false, message: "Story not found." }, { status: 404 });
+      }
+
       const updated = await prisma.story.update({
         where: { slug: storySlug },
         data: {
@@ -214,9 +277,46 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      // Dispatch official notification to author upon unpublishing / status change
+      const isUnpublishing = status === "DRAFT";
+      if (notifyAuthor && story.authorId) {
+        const policyTitle =
+          policyViolated ||
+          (isUnpublishing
+            ? "FicForge Community Guidelines §2.4 — Temporary Content Suspension"
+            : "FicForge Publishing Guidelines §1.0 — Content Restoration");
+        const actionText = isUnpublishing
+          ? "Story Temporarily Unpublished / Hidden"
+          : "Story Publication Restored";
+        const explanation =
+          reason ||
+          (isUnpublishing
+            ? `Your story "${story.title}" has been temporarily unpublished and hidden from public reader feeds pending safety review. Your original written manuscript and chapter prose remain 100% intact and preserved in your account.`
+            : `Your story "${story.title}" has been successfully restored to public visibility. Readers can now access all published chapters.`);
+
+        await prisma.notification.create({
+          data: {
+            userId: story.authorId,
+            type: isUnpublishing ? "STORY_UNPUBLISHED" : "POLICY_VIOLATION",
+            title: isUnpublishing
+              ? `Enforcement Notice: "${story.title}" Temporarily Unpublished`
+              : `Restoration Notice: "${story.title}" Restored to Public Discovery`,
+            message: explanation,
+            storyId: story.id,
+            storyTitle: story.title,
+            storySlug: story.slug,
+            policyViolated: policyTitle,
+            actionTaken: actionText,
+            reason: explanation,
+            moderatorNotes: notes || `Logged by ${session?.username || "Staff Moderator"}`,
+            isAppealable: Boolean(isAppealable),
+          },
+        }).catch((e) => console.error("Failed to create unpublish notification:", e));
+      }
+
       return NextResponse.json({
         success: true,
-        message: `Publication status for "${updated.title}" changed to ${status}.`,
+        message: `Publication status for "${updated.title}" changed to ${status}. ${notifyAuthor ? "Official notice dispatched to author." : ""}`,
         story: updated,
       });
     }
@@ -367,6 +467,46 @@ export async function POST(request: NextRequest) {
         success: true,
         message: `Tags for "${story.title}" successfully moderated without modifying chapter prose.`,
         tags,
+      });
+    }
+
+    // 8. DISPATCH OFFICIAL MODERATION NOTICE TO AUTHOR
+    if (action === "DISPATCH_OFFICIAL_NOTICE" && (storySlug || userId)) {
+      let targetUserId = userId;
+      let story = null;
+      if (storySlug) {
+        story = await prisma.story.findUnique({
+          where: { slug: storySlug },
+          include: { author: true },
+        });
+        if (story) targetUserId = story.authorId;
+      }
+
+      if (!targetUserId) {
+        return NextResponse.json({ success: false, message: "Target author not found." }, { status: 404 });
+      }
+
+      const notification = await prisma.notification.create({
+        data: {
+          userId: targetUserId,
+          type: "POLICY_VIOLATION",
+          title: title || `Official Trust & Safety Notice${story ? `: "${story.title}"` : ""}`,
+          message: message || reason || "An official policy determination has been issued regarding your FicForge content.",
+          storyId: story?.id,
+          storyTitle: story?.title,
+          storySlug: story?.slug,
+          policyViolated: policyViolated || "FicForge Community Guidelines §2.0 — Content Compliance",
+          actionTaken: actionTaken || "Official Policy Warning & Remediation Notice",
+          reason: reason || message || "Safety inspection completed by moderation staff.",
+          moderatorNotes: notes || `Dispatched by ${session?.username || "Staff Moderator"}`,
+          isAppealable: Boolean(isAppealable),
+        },
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `Official policy violation notice dispatched to author successfully.`,
+        notification,
       });
     }
 

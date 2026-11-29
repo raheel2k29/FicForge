@@ -5,19 +5,31 @@ import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
 import { getCurrentUser, logoutUser, UserSession, isUserAdmin } from "@/lib/authStore";
 import { getBookmarkCount } from "@/lib/bookmarkStore";
-import { Menu, X, Sparkles, User, LogOut, PenTool, Bookmark, ShieldCheck } from "lucide-react";
+import { Menu, X, Sparkles, User, LogOut, PenTool, Bookmark, ShieldCheck, Bell } from "lucide-react";
 
 export default function Navbar() {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserSession | null>(null);
   const [bookmarkCount, setBookmarkCount] = useState(0);
+  const [unreadNoticeCount, setUnreadNoticeCount] = useState(0);
 
   useEffect(() => {
     const check = () => {
       const user = getCurrentUser();
       setCurrentUser(user);
       setBookmarkCount(getBookmarkCount());
+
+      if (user) {
+        fetch(`/api/notifications?userId=${encodeURIComponent(user.id)}`)
+          .then((res) => res.json())
+          .then((data) => {
+            if (data.success) {
+              setUnreadNoticeCount(data.unreadCount || 0);
+            }
+          })
+          .catch(() => {});
+      }
 
       // Always proactively verify server HTTP-only session cookie and re-sync live role from DB
       fetch("/api/auth/session")
@@ -122,6 +134,22 @@ export default function Navbar() {
               </span>
             )}
           </Link>
+
+          {/* Official Trust & Safety Policy Notices Shortcut */}
+          {currentUser && (
+            <Link
+              href="/account#notices"
+              className="relative flex items-center justify-center p-2 rounded-xl border border-white/10 bg-slate-900/80 hover:border-white/30 text-slate-300 hover:text-white transition-all"
+              title={unreadNoticeCount > 0 ? `${unreadNoticeCount} Unread Policy Notice(s)` : "Official Policy Notices & Appeals"}
+            >
+              <Bell className={`h-4 w-4 ${unreadNoticeCount > 0 ? "text-rose-400" : ""}`} />
+              {unreadNoticeCount > 0 && (
+                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-600 text-[9px] font-black text-white ring-2 ring-[#050B16] animate-pulse">
+                  {unreadNoticeCount}
+                </span>
+              )}
+            </Link>
+          )}
 
           {currentUser ? (
             <div className="flex items-center gap-3">

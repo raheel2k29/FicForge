@@ -143,7 +143,7 @@ FicForge uses a **Unified Consumer Model** (Readers are Creators & Creators are 
     - [x] Temporary hide / unpublish toggle for stories under review (without altering author text).
     - [x] Deep chapter inspection drawer (read-only inspection of chapter text & author notes).
     - [x] Misleading / prohibited story tag moderation drawer (correct tags without altering story prose).
-    - [ ] Official notification dispatch to author explaining policy violations upon unpublishing or rating change.
+    - [x] Official notification dispatch to author explaining policy violations upon unpublishing or rating change.
   - **4.7.2 Comment & Community Interaction Governance**
     - [ ] Chapter comment moderation queue with inappropriate comment removal action.
     - [ ] Tiered user comment restrictions: 24 Hours, 3 Days, 7 Days, and 30 Days mutes.
@@ -162,7 +162,7 @@ FicForge uses a **Unified Consumer Model** (Readers are Creators & Creators are 
   - **4.7.5 Audit Trail, Appeals & Two-Factor Authentication (2FA)**
     - [x] Internal moderator notes attached to takedown tickets and review decisions.
     - [ ] Immutable staff audit log tracking moderator ID, action type, target ID, and timestamp.
-    - [ ] In-app appeals submission portal within user dashboard (`/account`).
+    - [x] In-app appeals submission portal within user dashboard (`/account`).
     - [ ] Mandatory TOTP Two-Factor Authentication (2FA) for all moderator and admin logins.
 
 ---
