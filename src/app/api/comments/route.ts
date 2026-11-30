@@ -389,7 +389,7 @@ export async function PATCH(request: NextRequest) {
               policyViolated: removalReason,
               actionTaken: "Comment Removed from Chapter Discussion",
               reason: removalReason,
-              isAppealable: true,
+              isAppealable: false,
             },
           });
         } catch (notifErr) {

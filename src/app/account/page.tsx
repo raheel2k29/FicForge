@@ -506,7 +506,17 @@ export default function AccountPage() {
 
                   {/* Appeal Status Section */}
                   <div className="mt-4 pt-4 border-t border-white/10">
-                    {notice.appealStatus === "NONE" ? (
+                    {notice.type === "COMMENT_REMOVED" ? (
+                      <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400 bg-white/[0.02] p-2.5 rounded-xl border border-white/5">
+                        <span className="h-1.5 w-1.5 rounded-full bg-rose-400 shrink-0" />
+                        <span>Community Moderation Final: Comment removals for safety, harassment, or conduct standards are final and not eligible for DMCA / Safe Harbor appeal.</span>
+                      </div>
+                    ) : notice.type?.startsWith("REPORT_") ? (
+                      <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400 bg-white/[0.02] p-2.5 rounded-xl border border-white/5">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
+                        <span>Trust & Safety Record: Reader report status logged to user trust & safety history.</span>
+                      </div>
+                    ) : notice.appealStatus === "NONE" ? (
                       notice.isAppealable ? (
                         appealingNoticeId === notice.id ? (
                           <div className="rounded-2xl border border-indigo-500/30 bg-indigo-950/20 p-4 space-y-3">
