@@ -96,6 +96,7 @@ export async function GET(request: NextRequest) {
       mutedUntil: string;
       reason: string;
     } | null = null;
+    let currentUserId: string | null = null;
 
     if (readerRawId) {
       try {
@@ -103,22 +104,25 @@ export async function GET(request: NextRequest) {
           where: {
             OR: [{ id: readerRawId }, { username: readerRawId }, { email: readerRawId }],
           },
-          select: { commentMutedUntil: true, commentMuteReason: true, commentMutedIndefinite: true },
+          select: { id: true, commentMutedUntil: true, commentMuteReason: true, commentMutedIndefinite: true },
         });
-        if (reader?.commentMutedIndefinite) {
-          currentUserMuteStatus = {
-            isMuted: true,
-            isIndefinite: true,
-            mutedUntil: "INDEFINITE",
-            reason: reader.commentMuteReason || "Indefinite Community Suspension (Super Admin Sign-Off)",
-          };
-        } else if (reader?.commentMutedUntil && reader.commentMutedUntil > new Date()) {
-          currentUserMuteStatus = {
-            isMuted: true,
-            isIndefinite: false,
-            mutedUntil: reader.commentMutedUntil.toISOString(),
-            reason: reader.commentMuteReason || "Community Conduct Standards",
-          };
+        if (reader) {
+          currentUserId = reader.id;
+          if (reader.commentMutedIndefinite) {
+            currentUserMuteStatus = {
+              isMuted: true,
+              isIndefinite: true,
+              mutedUntil: "INDEFINITE",
+              reason: reader.commentMuteReason || "Indefinite Community Suspension (Super Admin Sign-Off)",
+            };
+          } else if (reader.commentMutedUntil && reader.commentMutedUntil > new Date()) {
+            currentUserMuteStatus = {
+              isMuted: true,
+              isIndefinite: false,
+              mutedUntil: reader.commentMutedUntil.toISOString(),
+              reason: reader.commentMuteReason || "Community Conduct Standards",
+            };
+          }
         }
       } catch (err) {
         console.warn("Could not check reader mute status:", err);
@@ -126,7 +130,10 @@ export async function GET(request: NextRequest) {
     }
 
     const comments = await prisma.comment.findMany({
-      where: { chapterId: targetChapterId },
+      where: {
+        chapterId: targetChapterId,
+        parentId: null, // Root top-level comments
+      },
       include: {
         user: {
           select: {
@@ -141,16 +148,50 @@ export async function GET(request: NextRequest) {
             },
           },
         },
+        likes: currentUserId
+          ? {
+              where: { userId: currentUserId },
+              select: { id: true },
+            }
+          : false,
+        replies: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                username: true,
+                role: true,
+                profile: {
+                  select: {
+                    displayName: true,
+                    avatarUrl: true,
+                  },
+                },
+              },
+            },
+            likes: currentUserId
+              ? {
+                  where: { userId: currentUserId },
+                  select: { id: true },
+                }
+              : false,
+          },
+          orderBy: { createdAt: "asc" },
+        },
       },
       orderBy: { createdAt: "desc" },
       take: 100,
     });
 
-    const formatted = comments.map((c) => {
+    const formatComment = (c: any): any => {
+      const isLiked = Array.isArray(c.likes) && c.likes.length > 0;
+      const likesCount = typeof c.likesCount === "number" ? Math.max(0, c.likesCount) : 0;
+
       if (c.isRemoved && !isStaff) {
         return {
           id: c.id,
           userId: c.userId,
+          parentId: c.parentId || null,
           user: {
             username: "moderated",
             displayName: "Community Member",
@@ -162,13 +203,17 @@ export async function GET(request: NextRequest) {
           isRemoved: true,
           removalReason: null,
           isFlagged: false,
+          likesCount,
+          isLiked,
           createdAt: c.createdAt,
+          replies: Array.isArray(c.replies) ? c.replies.map(formatComment) : [],
         };
       }
 
       return {
         id: c.id,
         userId: c.userId,
+        parentId: c.parentId || null,
         user: {
           username: c.user?.username || "reader",
           displayName: c.user?.profile?.displayName || `@${c.user?.username || "reader"}`,
@@ -180,9 +225,14 @@ export async function GET(request: NextRequest) {
         isRemoved: c.isRemoved,
         removalReason: isStaff ? c.removalReason : null,
         isFlagged: c.isFlagged,
+        likesCount,
+        isLiked,
         createdAt: c.createdAt,
+        replies: Array.isArray(c.replies) ? c.replies.map(formatComment) : [],
       };
-    });
+    };
+
+    const formatted = comments.map(formatComment);
 
     return NextResponse.json({ success: true, comments: formatted, currentUserMuteStatus });
   } catch (error: any) {
@@ -198,7 +248,75 @@ export async function POST(request: NextRequest) {
   try {
     const session = await getServerSession();
     const body = await request.json().catch(() => ({}));
-    const { chapterSlug, storySlug, chapterId, content, isSpoiler, userId } = body;
+    const { action, commentId, chapterSlug, storySlug, chapterId, content, isSpoiler, userId, parentId } = body;
+
+    // ==========================================
+    // ACTION: TOGGLE_LIKE (Like / Reaction)
+    // ==========================================
+    if (action === "TOGGLE_LIKE") {
+      const targetCommentId = commentId || body.targetCommentId;
+      if (!targetCommentId) {
+        return NextResponse.json({ success: false, message: "Missing required commentId." }, { status: 400 });
+      }
+
+      const readerRawId = session?.id || userId;
+      if (!readerRawId) {
+        return NextResponse.json(
+          { success: false, message: "Authentication required to react to comments." },
+          { status: 401 }
+        );
+      }
+
+      const readerUser = await prisma.user.findFirst({
+        where: { OR: [{ id: readerRawId }, { username: readerRawId }, { email: readerRawId }] },
+        select: { id: true },
+      });
+      if (!readerUser) {
+        return NextResponse.json({ success: false, message: "User not found." }, { status: 404 });
+      }
+
+      const existingLike = await prisma.commentLike.findUnique({
+        where: {
+          commentId_userId: {
+            commentId: targetCommentId,
+            userId: readerUser.id,
+          },
+        },
+      });
+
+      if (existingLike) {
+        await prisma.commentLike.delete({
+          where: { id: existingLike.id },
+        });
+        const updated = await prisma.comment.update({
+          where: { id: targetCommentId },
+          data: { likesCount: { decrement: 1 } },
+          select: { id: true, likesCount: true },
+        });
+        return NextResponse.json({
+          success: true,
+          liked: false,
+          likesCount: Math.max(0, updated.likesCount),
+        });
+      } else {
+        await prisma.commentLike.create({
+          data: {
+            commentId: targetCommentId,
+            userId: readerUser.id,
+          },
+        });
+        const updated = await prisma.comment.update({
+          where: { id: targetCommentId },
+          data: { likesCount: { increment: 1 } },
+          select: { id: true, likesCount: true },
+        });
+        return NextResponse.json({
+          success: true,
+          liked: true,
+          likesCount: Math.max(1, updated.likesCount),
+        });
+      }
+    }
 
     const authorId = session?.id || userId;
     if (!authorId) {
@@ -209,8 +327,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Tiered & Indefinite Comment Mute Enforcement: Check if user is currently restricted
+    let authorUser: any = null;
     try {
-      const authorUser = await prisma.user.findFirst({
+      authorUser = await prisma.user.findFirst({
         where: {
           OR: [{ id: authorId }, { email: authorId }, { username: authorId }],
         },
@@ -279,6 +398,24 @@ export async function POST(request: NextRequest) {
     }
 
     let targetChapterId = chapterId;
+
+    // Verify parent comment if replying
+    if (parentId) {
+      const parentComment = await prisma.comment.findUnique({
+        where: { id: parentId },
+        select: { id: true, chapterId: true },
+      });
+      if (!parentComment) {
+        return NextResponse.json(
+          { success: false, message: "The comment you are replying to no longer exists." },
+          { status: 404 }
+        );
+      }
+      if (!targetChapterId) {
+        targetChapterId = parentComment.chapterId;
+      }
+    }
+
     if (!targetChapterId && chapterSlug && storySlug) {
       const chapter = await prisma.chapter.findFirst({
         where: {
@@ -299,10 +436,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const effectiveUserId = authorUser?.id || authorId;
+
     const newComment = await prisma.comment.create({
       data: {
-        userId: authorId,
+        userId: effectiveUserId,
         chapterId: targetChapterId,
+        parentId: parentId || null,
         content: content.trim(),
         isSpoiler: !!isSpoiler,
       },
@@ -325,10 +465,11 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: "Comment published successfully.",
+      message: parentId ? "Reply published successfully." : "Comment published successfully.",
       comment: {
         id: newComment.id,
         userId: newComment.userId,
+        parentId: newComment.parentId || null,
         user: {
           username: newComment.user?.username || "reader",
           displayName: newComment.user?.profile?.displayName || `@${newComment.user?.username || "reader"}`,
@@ -339,6 +480,9 @@ export async function POST(request: NextRequest) {
         isSpoiler: newComment.isSpoiler,
         isRemoved: false,
         isFlagged: false,
+        likesCount: 0,
+        isLiked: false,
+        replies: [],
         createdAt: newComment.createdAt,
       },
     });
@@ -379,6 +523,69 @@ export async function PATCH(request: NextRequest) {
         { success: false, message: "Comment not found." },
         { status: 404 }
       );
+    }
+
+    // ==========================================
+    // ACTION: TOGGLE_LIKE (Reaction)
+    // ==========================================
+    if (action === "TOGGLE_LIKE" || action === "LIKE") {
+      const readerRawId = session?.id || body.userId;
+      if (!readerRawId) {
+        return NextResponse.json(
+          { success: false, message: "Authentication required to react to comments." },
+          { status: 401 }
+        );
+      }
+
+      const readerUser = await prisma.user.findFirst({
+        where: { OR: [{ id: readerRawId }, { username: readerRawId }, { email: readerRawId }] },
+        select: { id: true },
+      });
+      if (!readerUser) {
+        return NextResponse.json({ success: false, message: "User not found." }, { status: 404 });
+      }
+
+      const existingLike = await prisma.commentLike.findUnique({
+        where: {
+          commentId_userId: {
+            commentId,
+            userId: readerUser.id,
+          },
+        },
+      });
+
+      if (existingLike) {
+        await prisma.commentLike.delete({
+          where: { id: existingLike.id },
+        });
+        const updated = await prisma.comment.update({
+          where: { id: commentId },
+          data: { likesCount: { decrement: 1 } },
+          select: { id: true, likesCount: true },
+        });
+        return NextResponse.json({
+          success: true,
+          liked: false,
+          likesCount: Math.max(0, updated.likesCount),
+        });
+      } else {
+        await prisma.commentLike.create({
+          data: {
+            commentId,
+            userId: readerUser.id,
+          },
+        });
+        const updated = await prisma.comment.update({
+          where: { id: commentId },
+          data: { likesCount: { increment: 1 } },
+          select: { id: true, likesCount: true },
+        });
+        return NextResponse.json({
+          success: true,
+          liked: true,
+          likesCount: Math.max(1, updated.likesCount),
+        });
+      }
     }
 
     const modName = session?.name || moderatorName || "Staff Moderator";

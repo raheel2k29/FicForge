@@ -12,6 +12,9 @@ import {
   Settings,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
+  CornerDownRight,
   Bookmark,
   Share2,
   Heart,
@@ -151,6 +154,13 @@ function ChapterReaderContent() {
     isSubmitting: false,
   });
 
+  // Reply and Reaction State
+  const [replyingToCommentId, setReplyingToCommentId] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState("");
+  const [isReplySpoiler, setIsReplySpoiler] = useState(false);
+  const [isSubmittingReply, setIsSubmittingReply] = useState(false);
+  const [expandedReplies, setExpandedReplies] = useState<Record<string, boolean>>({});
+
   const [commentsList, setCommentsList] = useState<any[]>([
     {
       id: "c1",
@@ -161,6 +171,9 @@ function ChapterReaderContent() {
       isSpoiler: false,
       isRemoved: false,
       isFlagged: false,
+      likesCount: 5,
+      isLiked: false,
+      replies: [],
     },
     {
       id: "c2",
@@ -171,6 +184,9 @@ function ChapterReaderContent() {
       isSpoiler: true,
       isRemoved: false,
       isFlagged: false,
+      likesCount: 2,
+      isLiked: false,
+      replies: [],
     },
   ]);
 
@@ -192,11 +208,12 @@ function ChapterReaderContent() {
         if (data.currentUserMuteStatus) {
           setUserMuteStatus(data.currentUserMuteStatus);
         }
-        if (data.success && Array.isArray(data.comments) && data.comments.length > 0) {
+        if (data.success && Array.isArray(data.comments)) {
           setCommentsList(
             data.comments.map((c: any) => ({
               id: c.id,
               userId: c.userId,
+              parentId: c.parentId || null,
               username: c.user?.username,
               user: c.user?.displayName || `@${c.user?.username || "reader"}`,
               avatar: c.user?.avatarUrl || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80",
@@ -206,6 +223,26 @@ function ChapterReaderContent() {
               isRemoved: c.isRemoved,
               removalReason: c.removalReason,
               isFlagged: c.isFlagged,
+              likesCount: typeof c.likesCount === "number" ? c.likesCount : 0,
+              isLiked: Boolean(c.isLiked),
+              replies: Array.isArray(c.replies)
+                ? c.replies.map((r: any) => ({
+                    id: r.id,
+                    userId: r.userId,
+                    parentId: r.parentId,
+                    username: r.user?.username,
+                    user: r.user?.displayName || `@${r.user?.username || "reader"}`,
+                    avatar: r.user?.avatarUrl || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80",
+                    content: r.content,
+                    createdAt: new Date(r.createdAt).toLocaleDateString(),
+                    isSpoiler: r.isSpoiler,
+                    isRemoved: r.isRemoved,
+                    removalReason: r.removalReason,
+                    isFlagged: r.isFlagged,
+                    likesCount: typeof r.likesCount === "number" ? r.likesCount : 0,
+                    isLiked: Boolean(r.isLiked),
+                  }))
+                : [],
             }))
           );
         }
@@ -323,6 +360,7 @@ function ChapterReaderContent() {
           {
             id: data.comment.id,
             userId: data.comment.userId || currentUser.id,
+            parentId: null,
             username: currentUser.username,
             user: currentUser.name || `@${currentUser.username}`,
             avatar: currentUser.avatarUrl || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80",
@@ -331,6 +369,9 @@ function ChapterReaderContent() {
             isSpoiler,
             isRemoved: false,
             isFlagged: false,
+            likesCount: 0,
+            isLiked: false,
+            replies: [],
           },
           ...prev,
         ]);
@@ -357,6 +398,7 @@ function ChapterReaderContent() {
         {
           id: "c-" + Date.now(),
           userId: currentUser.id,
+          parentId: null,
           username: currentUser.username,
           user: currentUser.name || `@${currentUser.username}`,
           avatar: currentUser.avatarUrl || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80",
@@ -365,6 +407,9 @@ function ChapterReaderContent() {
           isSpoiler,
           isRemoved: false,
           isFlagged: false,
+          likesCount: 0,
+          isLiked: false,
+          replies: [],
         },
         ...prev,
       ]);
@@ -379,12 +424,199 @@ function ChapterReaderContent() {
     }
   };
 
+  // Like / Heart Reaction Toggle Handler
+  const handleToggleLike = async (commentId: string, parentCommentId?: string) => {
+    if (!currentUser) {
+      setAuthModalType("comment");
+      setAuthModalOpen(true);
+      return;
+    }
+
+    // Optimistic UI update
+    setCommentsList((prev) =>
+      prev.map((c) => {
+        if (c.id === commentId) {
+          const nextLiked = !c.isLiked;
+          const nextCount = nextLiked ? c.likesCount + 1 : Math.max(0, c.likesCount - 1);
+          return { ...c, isLiked: nextLiked, likesCount: nextCount };
+        }
+        if (c.replies && c.replies.some((r: any) => r.id === commentId)) {
+          return {
+            ...c,
+            replies: c.replies.map((r: any) => {
+              if (r.id === commentId) {
+                const nextLiked = !r.isLiked;
+                const nextCount = nextLiked ? r.likesCount + 1 : Math.max(0, r.likesCount - 1);
+                return { ...r, isLiked: nextLiked, likesCount: nextCount };
+              }
+              return r;
+            }),
+          };
+        }
+        return c;
+      })
+    );
+
+    try {
+      const res = await fetch("/api/comments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "TOGGLE_LIKE",
+          commentId,
+          userId: currentUser.id,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCommentsList((prev) =>
+          prev.map((c) => {
+            if (c.id === commentId) {
+              return { ...c, isLiked: data.liked, likesCount: data.likesCount };
+            }
+            if (c.replies && c.replies.some((r: any) => r.id === commentId)) {
+              return {
+                ...c,
+                replies: c.replies.map((r: any) =>
+                  r.id === commentId ? { ...r, isLiked: data.liked, likesCount: data.likesCount } : r
+                ),
+              };
+            }
+            return c;
+          })
+        );
+      } else {
+        setCommentFeedback({ type: "error", message: data.message || "Failed to update reaction." });
+      }
+    } catch (err) {
+      console.error("Like toggle error:", err);
+    }
+  };
+
+  // Threaded Reply Handlers
+  const toggleRepliesExpansion = (commentId: string) => {
+    setExpandedReplies((prev) => ({
+      ...prev,
+      [commentId]: !prev[commentId],
+    }));
+  };
+
+  const handleOpenReplyBox = (commentId: string, replyToUsername?: string) => {
+    if (!currentUser) {
+      setAuthModalType("comment");
+      setAuthModalOpen(true);
+      return;
+    }
+    const isMuted = Boolean(
+      userMuteStatus?.isMuted ||
+      currentUser?.commentMutedIndefinite ||
+      (currentUser?.commentMutedUntil && new Date(currentUser.commentMutedUntil) > new Date())
+    );
+    if (isMuted) {
+      setCommentFeedback({ type: "error", message: "Commenting privileges are restricted on your account." });
+      return;
+    }
+
+    setReplyingToCommentId(commentId);
+    if (replyToUsername && !replyText.startsWith(`@${replyToUsername}`)) {
+      setReplyText(`@${replyToUsername} `);
+    }
+    setExpandedReplies((prev) => ({ ...prev, [commentId]: true }));
+  };
+
+  const handleSubmitReply = async (parentCommentId: string) => {
+    if (!currentUser) {
+      setAuthModalType("comment");
+      setAuthModalOpen(true);
+      return;
+    }
+    if (!replyText.trim() || isSubmittingReply) return;
+
+    setIsSubmittingReply(true);
+    try {
+      const res = await fetch("/api/comments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chapterSlug,
+          storySlug: slug,
+          content: replyText.trim(),
+          isSpoiler: isReplySpoiler,
+          userId: currentUser.id,
+          parentId: parentCommentId,
+        }),
+      });
+      const data = await res.json();
+      if (data.success && data.comment) {
+        const newReplyItem = {
+          id: data.comment.id,
+          userId: data.comment.userId || currentUser.id,
+          parentId: parentCommentId,
+          username: currentUser.username,
+          user: currentUser.name || `@${currentUser.username}`,
+          avatar: currentUser.avatarUrl || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80",
+          content: replyText.trim(),
+          createdAt: "Just now",
+          isSpoiler: isReplySpoiler,
+          isRemoved: false,
+          isFlagged: false,
+          likesCount: 0,
+          isLiked: false,
+        };
+
+        setCommentsList((prev) =>
+          prev.map((c) => {
+            if (c.id === parentCommentId) {
+              const existingReplies = Array.isArray(c.replies) ? c.replies : [];
+              return {
+                ...c,
+                replies: [...existingReplies, newReplyItem],
+              };
+            }
+            return c;
+          })
+        );
+        setReplyText("");
+        setIsReplySpoiler(false);
+        setReplyingToCommentId(null);
+        setExpandedReplies((prev) => ({ ...prev, [parentCommentId]: true }));
+        setCommentFeedback({ type: "success", message: "Reply published!" });
+      } else {
+        if (data.isMuted) {
+          setUserMuteStatus({
+            isMuted: true,
+            isIndefinite: Boolean(data.isIndefinite),
+            mutedUntil: data.mutedUntil,
+            reason: data.reason,
+          });
+        }
+        setCommentFeedback({ type: "error", message: data.message || "Unable to post reply." });
+      }
+    } catch (err: any) {
+      console.error("Reply error:", err);
+      setCommentFeedback({ type: "error", message: "Failed to submit reply." });
+    } finally {
+      setIsSubmittingReply(false);
+      setTimeout(() => setCommentFeedback(null), 3500);
+    }
+  };
+
   const handleReportCommentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reportCommentModal.commentId) return;
 
-    // Guard: Prevent self-report on client side
-    const targetComment = commentsList.find((c) => c.id === reportCommentModal.commentId);
+    // Guard: Prevent self-report on client side (check root comments and nested replies)
+    let targetComment = commentsList.find((c) => c.id === reportCommentModal.commentId);
+    if (!targetComment) {
+      for (const c of commentsList) {
+        const found = c.replies?.find((r: any) => r.id === reportCommentModal.commentId);
+        if (found) {
+          targetComment = found;
+          break;
+        }
+      }
+    }
+
     if (targetComment) {
       const isTargetOwnComment = Boolean(
         currentUser && (
@@ -424,7 +656,18 @@ function ChapterReaderContent() {
       const data = await res.json();
       if (data.success) {
         setCommentsList((prev) =>
-          prev.map((c) => (c.id === reportCommentModal.commentId ? { ...c, isFlagged: true } : c))
+          prev.map((c) => {
+            if (c.id === reportCommentModal.commentId) return { ...c, isFlagged: true };
+            if (c.replies && c.replies.some((r: any) => r.id === reportCommentModal.commentId)) {
+              return {
+                ...c,
+                replies: c.replies.map((r: any) =>
+                  r.id === reportCommentModal.commentId ? { ...r, isFlagged: true } : r
+                ),
+              };
+            }
+            return c;
+          })
         );
         setCommentFeedback({ type: "success", message: "Comment flagged for moderation review." });
       } else {
@@ -445,7 +688,7 @@ function ChapterReaderContent() {
     }
   };
 
-  const handleStaffQuickRemove = async (commentId: string) => {
+  const handleStaffQuickRemove = async (commentId: string, parentCommentId?: string) => {
     if (!window.confirm("Remove this comment from public chapter discussion?")) return;
     try {
       const res = await fetch("/api/comments", {
@@ -463,16 +706,32 @@ function ChapterReaderContent() {
       const data = await res.json();
       if (data.success) {
         setCommentsList((prev) =>
-          prev.map((c) =>
-            c.id === commentId
-              ? {
-                  ...c,
-                  isRemoved: true,
-                  removalReason: "Violates FicForge Community Standards",
-                  content: "[This comment was removed by moderation staff for violating community guidelines]",
-                }
-              : c
-          )
+          prev.map((c) => {
+            if (c.id === commentId) {
+              return {
+                ...c,
+                isRemoved: true,
+                removalReason: "Violates FicForge Community Standards",
+                content: "[This comment was removed by moderation staff for violating community guidelines]",
+              };
+            }
+            if (c.replies && c.replies.some((r: any) => r.id === commentId)) {
+              return {
+                ...c,
+                replies: c.replies.map((r: any) =>
+                  r.id === commentId
+                    ? {
+                        ...r,
+                        isRemoved: true,
+                        removalReason: "Violates FicForge Community Standards",
+                        content: "[This reply was removed by moderation staff for violating community guidelines]",
+                      }
+                    : r
+                ),
+              };
+            }
+            return c;
+          })
         );
         setCommentFeedback({ type: "success", message: "Comment removed by moderation override." });
       }
@@ -1159,6 +1418,257 @@ function ChapterReaderContent() {
                         </div>
                       </div>
                       <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-wrap">{c.content}</p>
+
+                      {/* Comment Action Toolbar: Like, Reply, Toggle Threaded Replies */}
+                      <div className="flex items-center gap-2 sm:gap-3 mt-3 pt-2.5 border-t border-current/10 text-xs">
+                        {/* Like Reaction Button */}
+                        <button
+                          type="button"
+                          onClick={() => handleToggleLike(c.id)}
+                          className={`inline-flex items-center gap-1.5 py-1 px-2.5 rounded-lg transition-all cursor-pointer ${
+                            c.isLiked
+                              ? "text-rose-500 bg-rose-500/10 font-bold"
+                              : "text-slate-400 hover:text-rose-400 hover:bg-white/5"
+                          }`}
+                          title={c.isLiked ? "Unlike comment" : "Like comment"}
+                        >
+                          <Heart className={`h-3.5 w-3.5 transition-transform ${c.isLiked ? "fill-rose-500 text-rose-500 scale-110" : ""}`} />
+                          <span>{c.likesCount > 0 ? c.likesCount : "Like"}</span>
+                        </button>
+
+                        {/* Reply Button */}
+                        <button
+                          type="button"
+                          onClick={() => handleOpenReplyBox(c.id, c.username || c.user)}
+                          className="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-lg text-slate-400 hover:text-purple-400 hover:bg-white/5 transition-all cursor-pointer font-medium"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" />
+                          <span>Reply</span>
+                        </button>
+
+                        {/* Toggle Threaded Replies Button */}
+                        {c.replies && c.replies.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => toggleRepliesExpansion(c.id)}
+                            className="inline-flex items-center gap-1 py-1 px-2.5 rounded-lg text-purple-400 hover:text-purple-300 hover:bg-purple-500/10 transition-all cursor-pointer font-bold ml-auto text-xs"
+                          >
+                            <CornerDownRight className="h-3.5 w-3.5" />
+                            <span>
+                              {expandedReplies[c.id]
+                                ? `Hide ${c.replies.length === 1 ? "1 Reply" : `${c.replies.length} Replies`}`
+                                : `View ${c.replies.length === 1 ? "1 Reply" : `${c.replies.length} Replies`}`}
+                            </span>
+                            {expandedReplies[c.id] ? (
+                              <ChevronUp className="h-3.5 w-3.5" />
+                            ) : (
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Inline Reply Box for Parent Comment */}
+                  {replyingToCommentId === c.id && (
+                    <div className="mt-2.5 ml-3 sm:ml-6 pl-3 sm:pl-4 border-l-2 border-purple-500/40 animate-in fade-in duration-150">
+                      <div className={`p-3.5 rounded-2xl border ${cardStyles[theme]} shadow-lg space-y-2.5 bg-purple-950/15`}>
+                        <div className="flex items-center justify-between text-xs text-purple-300 font-semibold">
+                          <span className="flex items-center gap-1.5">
+                            <CornerDownRight className="h-3.5 w-3.5" />
+                            Replying to <strong className="text-white">@{c.username || c.user}</strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReplyingToCommentId(null);
+                              setReplyText("");
+                            }}
+                            className="text-slate-400 hover:text-white p-1 rounded cursor-pointer"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+
+                        <textarea
+                          rows={2}
+                          value={replyText}
+                          onChange={(e) => setReplyText(e.target.value)}
+                          placeholder={`Write a reply to @${c.username || c.user}...`}
+                          className="w-full bg-slate-950/80 rounded-xl p-2.5 text-xs text-white border border-white/10 outline-none focus:border-purple-500 resize-none font-sans"
+                          autoFocus
+                        />
+
+                        <div className="flex items-center justify-between pt-1">
+                          <label className="flex items-center gap-1.5 text-[11px] text-slate-400 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={isReplySpoiler}
+                              onChange={(e) => setIsReplySpoiler(e.target.checked)}
+                              className="rounded accent-[#F97316]"
+                            />
+                            <span>Spoiler</span>
+                          </label>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReplyingToCommentId(null);
+                                setReplyText("");
+                              }}
+                              className="px-3 py-1.5 text-xs text-slate-400 hover:text-white rounded-lg cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSubmitReply(c.id)}
+                              disabled={isSubmittingReply || !replyText.trim()}
+                              className="px-4 py-1.5 bg-[#6D5DFB] hover:bg-[#5B4BE0] disabled:opacity-40 text-xs font-bold text-white rounded-lg shadow-md transition-all cursor-pointer flex items-center gap-1.5"
+                            >
+                              {isSubmittingReply ? (
+                                <>
+                                  <div className="h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                                  <span>Posting...</span>
+                                </>
+                              ) : (
+                                <span>Post Reply</span>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Threaded Nested Replies List */}
+                  {expandedReplies[c.id] && c.replies && c.replies.length > 0 && (
+                    <div className="mt-2.5 ml-3 sm:ml-6 pl-3 sm:pl-4 border-l-2 border-purple-500/25 space-y-2.5">
+                      {c.replies.map((reply: any) => {
+                        const isOwnReply = Boolean(
+                          currentUser && (
+                            (reply.userId && currentUser.id && reply.userId === currentUser.id) ||
+                            (reply.username && currentUser.username && reply.username.toLowerCase() === currentUser.username.toLowerCase()) ||
+                            (currentUser.username && (reply.user === `@${currentUser.username}` || reply.user?.toLowerCase() === currentUser.username.toLowerCase())) ||
+                            (currentUser.name && reply.user === currentUser.name)
+                          )
+                        );
+
+                        return (
+                          <div key={reply.id}>
+                            {reply.isRemoved ? (
+                              <div className="rounded-xl border border-rose-500/25 bg-rose-950/20 p-3 space-y-1">
+                                <div className="flex items-center justify-between text-xs text-rose-400 font-bold">
+                                  <span className="flex items-center gap-1.5">
+                                    <ShieldAlert className="h-3.5 w-3.5" />
+                                    [Reply Removed by Moderator]
+                                  </span>
+                                  <span className="text-[10px] text-slate-400">{reply.createdAt}</span>
+                                </div>
+                                <p className="text-[11px] text-rose-300/80 italic">
+                                  This reply was removed by moderation staff for violating community guidelines.
+                                </p>
+                              </div>
+                            ) : (
+                              <div className={`rounded-xl border p-3.5 ${cardStyles[theme]} bg-black/25`}>
+                                <div className="flex items-center justify-between mb-1.5">
+                                  <div className="flex items-center gap-2">
+                                    <img src={reply.avatar} alt={reply.user} className="h-6 w-6 rounded-full object-cover" />
+                                    <span className="text-xs font-bold text-slate-200">{reply.user}</span>
+                                    {reply.isSpoiler && (
+                                      <span className="rounded bg-red-500/20 text-red-400 border border-red-500/40 px-1.5 py-0.2 text-[9px] font-black uppercase tracking-wider">
+                                        Spoiler
+                                      </span>
+                                    )}
+                                    {reply.isFlagged && (
+                                      <span className="rounded bg-amber-500/20 text-amber-400 border border-amber-500/40 px-1.5 py-0.2 text-[9px] font-mono font-bold">
+                                        Under Review
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-[10px] opacity-60">{reply.createdAt}</span>
+
+                                    {isOwnReply ? (
+                                      <span className="text-[9px] font-semibold text-slate-400 bg-white/5 border border-white/10 px-1.5 py-0.2 rounded-full">
+                                        You
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (!currentUser) {
+                                            setAuthModalType("comment");
+                                            setAuthModalOpen(true);
+                                            return;
+                                          }
+                                          setReportCommentModal({
+                                            isOpen: true,
+                                            commentId: reply.id,
+                                            commentAuthor: reply.user,
+                                            reason: "Harassment, Bullying or Abusive Language",
+                                            isSubmitting: false,
+                                          });
+                                        }}
+                                        className="text-slate-400 hover:text-rose-400 transition-colors p-0.5 cursor-pointer"
+                                        title="Report this reply"
+                                      >
+                                        <Flag className="h-3 w-3" />
+                                      </button>
+                                    )}
+
+                                    {(currentUser?.role === "MODERATOR" || currentUser?.role === "SUPER_ADMIN") && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleStaffQuickRemove(reply.id, c.id)}
+                                        className="text-[9px] font-bold text-rose-400 hover:text-rose-200 bg-rose-500/15 border border-rose-500/30 rounded px-1.5 py-0.2 transition-colors cursor-pointer"
+                                        title="Moderator Quick Remove"
+                                      >
+                                        Mod Remove
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-wrap text-slate-300">
+                                  {reply.content}
+                                </p>
+
+                                {/* Reply Toolbar */}
+                                <div className="flex items-center gap-3 mt-2 pt-1.5 border-t border-current/10 text-xs">
+                                  {/* Like Button on Reply */}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleLike(reply.id, c.id)}
+                                    className={`inline-flex items-center gap-1.5 py-0.5 px-2 rounded-lg transition-all cursor-pointer ${
+                                      reply.isLiked
+                                        ? "text-rose-500 bg-rose-500/10 font-bold"
+                                        : "text-slate-400 hover:text-rose-400 hover:bg-white/5"
+                                    }`}
+                                    title={reply.isLiked ? "Unlike reply" : "Like reply"}
+                                  >
+                                    <Heart className={`h-3 w-3 transition-transform ${reply.isLiked ? "fill-rose-500 text-rose-500 scale-110" : ""}`} />
+                                    <span className="text-[11px]">{reply.likesCount > 0 ? reply.likesCount : "Like"}</span>
+                                  </button>
+
+                                  {/* Reply to reply */}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenReplyBox(c.id, reply.username || reply.user)}
+                                    className="inline-flex items-center gap-1 py-0.5 px-2 rounded-lg text-slate-400 hover:text-purple-400 hover:bg-white/5 transition-all cursor-pointer text-[11px] font-medium"
+                                  >
+                                    <CornerDownRight className="h-3 w-3" />
+                                    <span>Reply</span>
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

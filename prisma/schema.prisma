@@ -45,6 +45,7 @@ model User {
   bookmarks     Bookmark[]
   readingHistory ReadingHistory[]
   comments      Comment[]
+  commentLikes  CommentLike[]
   vault         CreatorVault?
   refundRequests RefundRequest[]
   spotlights    SpotlightPromotion[]
@@ -347,30 +348,46 @@ model ReadingHistory {
 }
 
 model Comment {
-  id            String    @id @default(cuid())
+  id            String        @id @default(cuid())
   userId        String
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   chapterId     String
-  chapter       Chapter   @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  chapter       Chapter       @relation(fields: [chapterId], references: [id], onDelete: Cascade)
   parentId      String?
-  parent        Comment?  @relation("ThreadedComments", fields: [parentId], references: [id], onDelete: Cascade)
-  replies       Comment[] @relation("ThreadedComments")
-  content       String    @db.Text
-  isSpoiler     Boolean   @default(false)
-  isFlagged     Boolean   @default(false)
+  parent        Comment?      @relation("ThreadedComments", fields: [parentId], references: [id], onDelete: Cascade)
+  replies       Comment[]     @relation("ThreadedComments")
+  content       String        @db.Text
+  isSpoiler     Boolean       @default(false)
+  likesCount    Int           @default(0)
+  likes         CommentLike[]
+  isFlagged     Boolean       @default(false)
   flagReason    String?
-  flaggedBy     String?   // User ID or "ANONYMOUS"
-  isRemoved     Boolean   @default(false)
-  removalReason String?   @db.Text
+  flaggedBy     String?       // User ID or "ANONYMOUS"
+  isRemoved     Boolean       @default(false)
+  removalReason String?       @db.Text
   removedAt     DateTime?
-  removedBy     String?   // Moderator name/email
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  removedBy     String?       // Moderator name/email
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
 
   @@index([chapterId])
   @@index([userId])
+  @@index([parentId])
   @@index([isFlagged])
   @@index([isRemoved])
+}
+
+model CommentLike {
+  id        String   @id @default(cuid())
+  commentId String
+  comment   Comment  @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([commentId, userId])
+  @@index([commentId])
+  @@index([userId])
 }
 
 // ==========================================
