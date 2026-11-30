@@ -67,8 +67,36 @@ interface AdminUserItem {
   sparksBalance: number;
   commentMutedUntil?: string | null;
   commentMuteReason?: string | null;
+  commentMutedIndefinite?: boolean;
+  indefiniteMuteApprovedBy?: string | null;
   isCommentMuted?: boolean;
   createdAt: string;
+}
+
+interface IndefiniteMuteRequestItem {
+  id: string;
+  targetUserId: string;
+  targetUser?: {
+    id: string;
+    username: string;
+    email: string;
+    role: string;
+    commentMutedIndefinite: boolean;
+    commentMuteReason?: string | null;
+    profile?: { displayName?: string | null; avatarUrl?: string | null };
+  };
+  requestedBy: string;
+  requestedByName: string;
+  requestedByRole: string;
+  reason: string;
+  notes?: string | null;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  reviewedById?: string | null;
+  reviewedByName?: string | null;
+  decisionNotes?: string | null;
+  resolvedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 interface ComplianceTicket {
@@ -121,10 +149,30 @@ export default function AdminDashboardPage() {
 
   // Comment Moderation Queue State
   const [commentsQueue, setCommentsQueue] = useState<any[]>([]);
-  const [commentsFilter, setCommentsFilter] = useState<"ALL" | "FLAGGED" | "REMOVED">("FLAGGED");
+  const [commentsFilter, setCommentsFilter] = useState<"ALL" | "FLAGGED" | "REMOVED" | "SIGN_OFF_QUEUE">("FLAGGED");
   const [commentSearchQuery, setCommentSearchQuery] = useState<string>("");
   const [commentCounts, setCommentCounts] = useState({ total: 0, flagged: 0, removed: 0, clean: 0 });
   const [isCommentsLoading, setIsCommentsLoading] = useState<boolean>(false);
+
+  // Indefinite Comment Mute Requests & Super Admin Sign-off State
+  const [indefiniteMuteRequests, setIndefiniteMuteRequests] = useState<IndefiniteMuteRequestItem[]>([]);
+  const [pendingIndefiniteCount, setPendingIndefiniteCount] = useState<number>(0);
+  const [isIndefiniteRequestsLoading, setIsIndefiniteRequestsLoading] = useState<boolean>(false);
+  const [signOffModal, setSignOffModal] = useState<{
+    isOpen: boolean;
+    request: IndefiniteMuteRequestItem | null;
+    action: "APPROVE" | "REJECT";
+    decisionNotes: string;
+    downgradeHours: number;
+    isLoading: boolean;
+  }>({
+    isOpen: false,
+    request: null,
+    action: "APPROVE",
+    decisionNotes: "",
+    downgradeHours: 0,
+    isLoading: false,
+  });
   const [removeCommentModal, setRemoveCommentModal] = useState<{
     isOpen: boolean;
     commentId: string;
@@ -283,6 +331,7 @@ export default function AdminDashboardPage() {
 
       fetchAuditLogs();
       fetchCommentsQueue();
+      fetchIndefiniteMuteRequests();
     } catch (err) {
       console.error("Admin data sync error:", err);
     } finally {
@@ -320,6 +369,22 @@ export default function AdminDashboardPage() {
       console.error("Failed to fetch comment queue:", e);
     } finally {
       setIsCommentsLoading(false);
+    }
+  };
+
+  const fetchIndefiniteMuteRequests = async () => {
+    setIsIndefiniteRequestsLoading(true);
+    try {
+      const res = await fetch("/api/admin?tab=indefinite_mutes");
+      const data = await res.json();
+      if (data.success) {
+        setIndefiniteMuteRequests(data.requests || []);
+        setPendingIndefiniteCount(data.pendingCount || 0);
+      }
+    } catch (err) {
+      console.error("Failed to fetch indefinite mute requests:", err);
+    } finally {
+      setIsIndefiniteRequestsLoading(false);
     }
   };
 
@@ -492,12 +557,20 @@ export default function AdminDashboardPage() {
       });
       const data = await res.json();
       if (data.success) {
-        setFeedback({
-          type: "success",
-          message: data.message || `Commenting privileges suspended for @${muteUserModal.username}.`,
-        });
+        if (data.isPendingSuperAdmin) {
+          setFeedback({
+            type: "success",
+            message: `Indefinite mute request for @${muteUserModal.username} escalated to Super Admin Sign-off Queue.`,
+          });
+        } else {
+          setFeedback({
+            type: "success",
+            message: data.message || `Commenting privileges suspended for @${muteUserModal.username}.`,
+          });
+        }
         setMuteUserModal((prev) => ({ ...prev, isOpen: false }));
         fetchAdminData();
+        fetchIndefiniteMuteRequests();
         fetchCommentsQueue();
         fetchAuditLogs();
       } else {
@@ -530,10 +603,111 @@ export default function AdminDashboardPage() {
           message: `Commenting privileges restored for @${username}.`,
         });
         fetchAdminData();
+        fetchIndefiniteMuteRequests();
         fetchCommentsQueue();
         fetchAuditLogs();
       } else {
         setFeedback({ type: "error", message: data.message || "Failed to lift comment restriction." });
+      }
+    } catch (err: any) {
+      setFeedback({ type: "error", message: err.message || "Network error" });
+    } finally {
+      setTimeout(() => setFeedback(null), 4000);
+    }
+  };
+
+  const handleOpenSignOffModal = (request: IndefiniteMuteRequestItem, action: "APPROVE" | "REJECT") => {
+    setSignOffModal({
+      isOpen: true,
+      request,
+      action,
+      decisionNotes:
+        action === "APPROVE"
+          ? "Approved permanent commenting restriction following Super Admin review."
+          : "Rejected indefinite restriction; dismissed or downgraded.",
+      downgradeHours: 0,
+      isLoading: false,
+    });
+  };
+
+  const handleConfirmSignOff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!signOffModal.request) return;
+
+    setSignOffModal((prev) => ({ ...prev, isLoading: true }));
+    try {
+      const endpointAction =
+        signOffModal.action === "APPROVE" ? "APPROVE_INDEFINITE_MUTE" : "REJECT_INDEFINITE_MUTE";
+      const payload: any = {
+        action: endpointAction,
+        requestId: signOffModal.request.id,
+        decisionNotes: signOffModal.decisionNotes,
+      };
+      if (signOffModal.action === "REJECT" && signOffModal.downgradeHours > 0) {
+        payload.downgradeHours = signOffModal.downgradeHours;
+      }
+
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setFeedback({
+          type: "success",
+          message:
+            data.message ||
+            (signOffModal.action === "APPROVE"
+              ? "Indefinite restriction signed off and applied."
+              : "Indefinite restriction rejected."),
+        });
+        setSignOffModal((prev) => ({ ...prev, isOpen: false }));
+        fetchAdminData();
+        fetchIndefiniteMuteRequests();
+        fetchCommentsQueue();
+        fetchAuditLogs();
+      } else {
+        setFeedback({ type: "error", message: data.message || "Sign-off action failed." });
+      }
+    } catch (err: any) {
+      setFeedback({ type: "error", message: err.message || "Network error" });
+    } finally {
+      setSignOffModal((prev) => ({ ...prev, isLoading: false }));
+      setTimeout(() => setFeedback(null), 4000);
+    }
+  };
+
+  const handleRevokeIndefiniteMute = async (userId: string, username: string) => {
+    if (
+      !window.confirm(
+        `[SUPER ADMIN OVERRIDE] Permanently revoke indefinite commenting restriction for @${username}? This will restore their commenting privileges immediately.`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "REVOKE_INDEFINITE_MUTE",
+          targetUserId: userId,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setFeedback({
+          type: "success",
+          message: data.message || `Indefinite comment restriction revoked for @${username}.`,
+        });
+        fetchAdminData();
+        fetchIndefiniteMuteRequests();
+        fetchCommentsQueue();
+        fetchAuditLogs();
+      } else {
+        setFeedback({ type: "error", message: data.message || "Failed to revoke indefinite restriction." });
       }
     } catch (err: any) {
       setFeedback({ type: "error", message: err.message || "Network error" });
@@ -1999,7 +2173,35 @@ export default function AdminDashboardPage() {
 
                         {/* Comment Privileges / Tiered Mute */}
                         <td className="py-3.5 px-4">
-                          {u.commentMutedUntil && new Date(u.commentMutedUntil) > new Date() ? (
+                          {u.commentMutedIndefinite ? (
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-red-500/20 text-red-300 border border-red-500/40"
+                                title={
+                                  u.indefiniteMuteApprovedBy
+                                    ? `Signed off by Super Admin @${u.indefiniteMuteApprovedBy}`
+                                    : "Indefinite Comment Mute"
+                                }
+                              >
+                                <VolumeX className="h-3 w-3 text-red-400" />
+                                <span>Indefinite</span>
+                              </span>
+                              {currentUser?.role === "SUPER_ADMIN" ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRevokeIndefiniteMute(u.id, u.username)}
+                                  className="text-[10px] text-red-300 hover:text-white underline cursor-pointer font-bold"
+                                  title="Revoke indefinite comment restriction (Super Admin)"
+                                >
+                                  Revoke
+                                </button>
+                              ) : (
+                                <span className="text-[9px] text-slate-500 font-mono" title="Requires Super Admin to revoke">
+                                  (Locked)
+                                </span>
+                              )}
+                            </div>
+                          ) : u.commentMutedUntil && new Date(u.commentMutedUntil) > new Date() ? (
                             <div className="flex items-center gap-1.5">
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">
                                 <VolumeX className="h-3 w-3" />
@@ -2019,7 +2221,7 @@ export default function AdminDashboardPage() {
                               type="button"
                               onClick={() => handleOpenMuteUserModal(u)}
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold border border-white/10 bg-white/5 hover:bg-purple-500/10 hover:border-purple-500/30 hover:text-purple-300 text-slate-400 transition-all cursor-pointer"
-                              title="Apply Tiered Comment Mute (24h, 3d, 7d, 30d)"
+                              title="Apply Comment Mute (24h, 3d, 7d, 30d, Indefinite)"
                             >
                               <VolumeX className="h-3 w-3" />
                               <span>Mute</span>
@@ -3053,7 +3255,7 @@ export default function AdminDashboardPage() {
             </div>
 
             {/* Metric Summary Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               <div className="rounded-2xl border border-rose-500/30 bg-rose-950/20 p-5 space-y-2">
                 <div className="flex items-center justify-between text-rose-300">
                   <span className="text-xs font-black uppercase tracking-wider">Flagged & Needs Review</span>
@@ -3065,6 +3267,38 @@ export default function AdminDashboardPage() {
                 <div className="text-[11px] text-slate-400 flex items-center gap-1">
                   <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
                   Reported by readers or policy flags
+                </div>
+              </div>
+
+              <div
+                onClick={() => {
+                  setCommentsFilter("SIGN_OFF_QUEUE");
+                  fetchIndefiniteMuteRequests();
+                }}
+                className={`rounded-2xl border p-5 space-y-2 cursor-pointer transition-all ${
+                  commentsFilter === "SIGN_OFF_QUEUE"
+                    ? "border-amber-500 bg-amber-950/40 shadow-lg shadow-amber-950/50"
+                    : pendingIndefiniteCount > 0
+                    ? "border-amber-500/40 bg-amber-950/20 hover:border-amber-500/60"
+                    : "border-white/10 bg-slate-900/60 hover:border-white/20"
+                }`}
+              >
+                <div className="flex items-center justify-between text-amber-300">
+                  <span className="text-xs font-black uppercase tracking-wider">Sign-Off Queue</span>
+                  <ShieldAlert className="h-4 w-4 text-amber-400" />
+                </div>
+                <div className="text-2xl sm:text-3xl font-black text-amber-400 font-mono">
+                  {pendingIndefiniteCount}
+                </div>
+                <div className="text-[11px] text-slate-400 flex items-center gap-1">
+                  {pendingIndefiniteCount > 0 ? (
+                    <>
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
+                      <span className="text-amber-300 font-medium">Pending Super Admin Sign-off</span>
+                    </>
+                  ) : (
+                    "0 pending indefinite mutes"
+                  )}
                 </div>
               </div>
 
@@ -3147,6 +3381,27 @@ export default function AdminDashboardPage() {
                   <button
                     type="button"
                     onClick={() => {
+                      setCommentsFilter("SIGN_OFF_QUEUE");
+                      fetchIndefiniteMuteRequests();
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                      commentsFilter === "SIGN_OFF_QUEUE"
+                        ? "bg-amber-600 text-white shadow-md shadow-amber-950/40"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    <ShieldAlert className="h-3 w-3" />
+                    <span>Sign-Off Queue</span>
+                    {pendingIndefiniteCount > 0 && (
+                      <span className="px-1.5 py-0.2 rounded-full bg-white/20 text-[10px] font-mono font-bold">
+                        {pendingIndefiniteCount}
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
                       setCommentsFilter("ALL");
                       fetchCommentsQueue("ALL");
                     }}
@@ -3177,219 +3432,439 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
-            {/* Comments Stream List */}
-            <div className="space-y-4">
-              {commentsQueue
-                .filter((c) => {
-                  const q = commentSearchQuery.toLowerCase().trim();
-                  if (!q) return true;
-                  return (
-                    c.content?.toLowerCase().includes(q) ||
-                    c.user?.username?.toLowerCase().includes(q) ||
-                    c.user?.profile?.displayName?.toLowerCase().includes(q) ||
-                    c.user?.email?.toLowerCase().includes(q) ||
-                    c.chapter?.story?.title?.toLowerCase().includes(q) ||
-                    c.flagReason?.toLowerCase().includes(q) ||
-                    c.removalReason?.toLowerCase().includes(q)
-                  );
-                })
-                .map((c) => (
-                  <div
-                    key={c.id}
-                    className={`rounded-2xl border p-5 sm:p-6 transition-all ${
-                      c.isFlagged
-                        ? "border-rose-500/40 bg-rose-950/15 shadow-lg shadow-rose-950/20"
-                        : c.isRemoved
-                        ? "border-amber-500/30 bg-amber-950/10 opacity-75"
-                        : "border-white/10 bg-slate-900/60"
-                    }`}
+            {/* Conditionally Render Super Admin Sign-Off Queue OR Normal Comments Stream */}
+            {commentsFilter === "SIGN_OFF_QUEUE" ? (
+              <div className="space-y-4">
+                {/* Executive Pipeline Banner */}
+                <div className="rounded-2xl border border-amber-500/30 bg-amber-950/20 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 font-mono text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
+                        <ShieldAlert className="h-3 w-3" />
+                        Executive Sign-Off Desk
+                      </span>
+                      <span className="text-xs text-slate-400 font-mono">
+                        {pendingIndefiniteCount} Pending Requests
+                      </span>
+                    </div>
+                    <p className="text-xs text-amber-200/90 leading-relaxed max-w-2xl">
+                      Standard moderators cannot unilaterally impose permanent comment bans. Escalation requests remain pending in this queue until a Super Admin executes sign-off or downgrades the restriction to a temporary tier.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => fetchIndefiniteMuteRequests()}
+                    disabled={isIndefiniteRequestsLoading}
+                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-xs font-bold text-amber-300 transition-all shrink-0 cursor-pointer"
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                      {/* User Info & Target Metadata */}
-                      <div className="flex items-start gap-3">
-                        <div className="h-10 w-10 rounded-full bg-gradient-to-tr from-purple-500 to-indigo-500 flex items-center justify-center font-black text-sm text-white shrink-0 overflow-hidden">
-                          {c.user?.profile?.avatarUrl ? (
-                            <img
-                              src={c.user.profile.avatarUrl}
-                              alt={c.user?.username || "Reader"}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <span>{c.user?.username?.[0]?.toUpperCase() || "R"}</span>
-                          )}
-                        </div>
+                    <RefreshCw className={`h-3.5 w-3.5 ${isIndefiniteRequestsLoading ? "animate-spin text-amber-400" : ""}`} />
+                    <span>Refresh Queue</span>
+                  </button>
+                </div>
 
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-white text-sm">
-                              {c.user?.profile?.displayName || `@${c.user?.username || "reader"}`}
-                            </span>
-                            <span className="text-[10px] font-mono text-slate-400">
-                              @{c.user?.username || "reader"}
-                            </span>
-                            <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-white/10 text-slate-300">
-                              {c.user?.role || "READER"}
-                            </span>
+                {/* Requests Stream */}
+                {indefiniteMuteRequests
+                  .filter((req) => {
+                    const q = commentSearchQuery.toLowerCase().trim();
+                    if (!q) return true;
+                    return (
+                      req.targetUser?.username?.toLowerCase().includes(q) ||
+                      req.targetUser?.email?.toLowerCase().includes(q) ||
+                      req.requestedByName?.toLowerCase().includes(q) ||
+                      req.reason?.toLowerCase().includes(q) ||
+                      req.notes?.toLowerCase().includes(q) ||
+                      req.status?.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((req) => (
+                    <div
+                      key={req.id}
+                      className={`rounded-2xl border p-5 sm:p-6 transition-all ${
+                        req.status === "PENDING"
+                          ? "border-amber-500/40 bg-amber-950/15 shadow-lg shadow-amber-950/20"
+                          : req.status === "APPROVED"
+                          ? "border-rose-500/30 bg-rose-950/10"
+                          : "border-white/10 bg-slate-900/60 opacity-80"
+                      }`}
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                        {/* User Info & Escalation Metadata */}
+                        <div className="flex items-start gap-3">
+                          <div className="h-10 w-10 rounded-full bg-gradient-to-tr from-rose-500 to-amber-500 flex items-center justify-center font-black text-sm text-white shrink-0 overflow-hidden">
+                            {req.targetUser?.profile?.avatarUrl ? (
+                              <img
+                                src={req.targetUser.profile.avatarUrl}
+                                alt={req.targetUser?.username || "Reader"}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <span>{req.targetUser?.username?.[0]?.toUpperCase() || "U"}</span>
+                            )}
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                            <span>Posted on:</span>
-                            <strong className="text-indigo-300">
-                              {c.chapter?.story?.title || "Story"}
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-white text-sm">
+                                {req.targetUser?.profile?.displayName || `@${req.targetUser?.username || "reader"}`}
+                              </span>
+                              <span className="text-[10px] font-mono text-purple-300">
+                                @{req.targetUser?.username || "reader"}
+                              </span>
+                              <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-white/10 text-slate-300">
+                                {req.targetUser?.role || "READER"}
+                              </span>
+                              <span className="text-[11px] text-slate-500 font-mono">
+                                ({req.targetUser?.email})
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                              <span>Escalated by:</span>
+                              <strong className="text-amber-300 font-medium">{req.requestedByName}</strong>
+                              <span className="px-1.5 py-0.2 rounded bg-white/10 text-[9px] font-mono text-slate-300">
+                                {req.requestedByRole}
+                              </span>
+                              <span>·</span>
+                              <span className="font-mono text-[11px] text-slate-500">
+                                {new Date(req.createdAt).toLocaleString()}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Status Badge */}
+                        <div className="flex items-center gap-2 shrink-0">
+                          {req.status === "PENDING" && (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 animate-pulse">
+                              <span className="h-2 w-2 rounded-full bg-amber-400" />
+                              <span>Awaiting Super Admin Review</span>
+                            </span>
+                          )}
+                          {req.status === "APPROVED" && (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">
+                              <ShieldAlert className="h-3.5 w-3.5 text-rose-400" />
+                              <span>Approved & Signed Off</span>
+                            </span>
+                          )}
+                          {req.status === "REJECTED" && (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-500/20 text-slate-300 border border-slate-500/40">
+                              <X className="h-3.5 w-3.5 text-slate-400" />
+                              <span>Rejected / Downgraded</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Finding Details */}
+                      <div className="mt-4 p-4 rounded-xl bg-slate-950/80 border border-white/5 space-y-2">
+                        <div className="text-xs font-bold text-rose-300 flex items-center gap-1.5">
+                          <AlertTriangle className="h-3.5 w-3.5 text-rose-400" />
+                          <span>Alleged Conduct Violation: {req.reason}</span>
+                        </div>
+                        {req.notes && (
+                          <p className="text-xs text-slate-300 font-sans leading-relaxed whitespace-pre-wrap pl-4 border-l-2 border-rose-500/30">
+                            "{req.notes}"
+                          </p>
+                        )}
+
+                        {/* Resolution Trail */}
+                        {req.status !== "PENDING" && (
+                          <div className="mt-3 pt-3 border-t border-white/5 space-y-1 text-xs">
+                            <div className="text-slate-400 font-mono text-[11px]">
+                              Reviewed by Super Admin <strong className="text-white">@{req.reviewedByName}</strong> on{" "}
+                              {req.resolvedAt ? new Date(req.resolvedAt).toLocaleString() : "recently"}:
+                            </div>
+                            {req.decisionNotes && (
+                              <p className="text-slate-300 italic pl-3 border-l-2 border-white/20">
+                                "{req.decisionNotes}"
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Super Admin Action Toolbar */}
+                      <div className="mt-4 pt-3 border-t border-white/5 flex flex-wrap items-center justify-between gap-3">
+                        <div className="text-[11px] font-mono text-slate-500">
+                          Request ID: <span className="text-slate-400">#{req.id.slice(0, 14)}...</span>
+                        </div>
+
+                        {req.status === "PENDING" && (
+                          <div className="flex items-center gap-2">
+                            {currentUser?.role === "SUPER_ADMIN" ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenSignOffModal(req, "APPROVE")}
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-xs font-bold text-white shadow-md shadow-red-950/40 transition-all cursor-pointer"
+                                >
+                                  <ShieldAlert className="h-3.5 w-3.5" />
+                                  <span>Approve & Sign-Off Indefinite Mute</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenSignOffModal(req, "REJECT")}
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-xs font-bold text-amber-300 transition-all cursor-pointer"
+                                >
+                                  <Check className="h-3.5 w-3.5" />
+                                  <span>Reject / Downgrade</span>
+                                </button>
+                              </>
+                            ) : (
+                              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-400 text-xs font-mono">
+                                <ShieldAlert className="h-3.5 w-3.5 text-amber-400" />
+                                <span>Super Admin Sign-Off Required (Read-Only)</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+
+                {indefiniteMuteRequests.length === 0 && !isIndefiniteRequestsLoading && (
+                  <div className="py-16 text-center text-slate-400 rounded-3xl border border-white/10 bg-slate-900/40 p-8 space-y-3">
+                    <CheckCircle2 className="h-12 w-12 text-emerald-400 mx-auto" />
+                    <h4 className="text-base font-bold text-white">
+                      Zero Pending Escalation Requests
+                    </h4>
+                    <p className="text-xs text-slate-400 max-w-md mx-auto">
+                      No indefinite comment mute requests are currently pending Super Admin review. When staff moderators escalate permanent bans, they will queue here.
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              /* Comments Stream List */
+              <div className="space-y-4">
+                {commentsQueue
+                  .filter((c) => {
+                    const q = commentSearchQuery.toLowerCase().trim();
+                    if (!q) return true;
+                    return (
+                      c.content?.toLowerCase().includes(q) ||
+                      c.user?.username?.toLowerCase().includes(q) ||
+                      c.user?.profile?.displayName?.toLowerCase().includes(q) ||
+                      c.user?.email?.toLowerCase().includes(q) ||
+                      c.chapter?.story?.title?.toLowerCase().includes(q) ||
+                      c.flagReason?.toLowerCase().includes(q) ||
+                      c.removalReason?.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((c) => (
+                    <div
+                      key={c.id}
+                      className={`rounded-2xl border p-5 sm:p-6 transition-all ${
+                        c.isFlagged
+                          ? "border-rose-500/40 bg-rose-950/15 shadow-lg shadow-rose-950/20"
+                          : c.isRemoved
+                          ? "border-amber-500/30 bg-amber-950/10 opacity-75"
+                          : "border-white/10 bg-slate-900/60"
+                      }`}
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                        {/* User Info & Target Metadata */}
+                        <div className="flex items-start gap-3">
+                          <div className="h-10 w-10 rounded-full bg-gradient-to-tr from-purple-500 to-indigo-500 flex items-center justify-center font-black text-sm text-white shrink-0 overflow-hidden">
+                            {c.user?.profile?.avatarUrl ? (
+                              <img
+                                src={c.user.profile.avatarUrl}
+                                alt={c.user?.username || "Reader"}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <span>{c.user?.username?.[0]?.toUpperCase() || "R"}</span>
+                            )}
+                          </div>
+
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-white text-sm">
+                                {c.user?.profile?.displayName || `@${c.user?.username || "reader"}`}
+                              </span>
+                              <span className="text-[10px] font-mono text-slate-400">
+                                @{c.user?.username || "reader"}
+                              </span>
+                              <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-white/10 text-slate-300">
+                                {c.user?.role || "READER"}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                              <span>Posted on:</span>
+                              <strong className="text-indigo-300">
+                                {c.chapter?.story?.title || "Story"}
+                              </strong>
+                              <span>·</span>
+                              <span className="font-mono text-slate-300">
+                                Chapter {c.chapter?.chapterNumber || 1}: {c.chapter?.title || "Chapter"}
+                              </span>
+                              <span>·</span>
+                              <span className="font-mono text-[11px] text-slate-500">
+                                {new Date(c.createdAt).toLocaleString()}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Status Badges */}
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {c.isFlagged && (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse">
+                              <AlertTriangle className="h-3.5 w-3.5 text-rose-400" />
+                              <span>Reported: {c.flagReason || "Policy Violation"}</span>
+                            </span>
+                          )}
+
+                          {c.isRemoved && (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                              <ShieldAlert className="h-3.5 w-3.5 text-amber-400" />
+                              <span>Removed</span>
+                            </span>
+                          )}
+
+                          {c.isSpoiler && (
+                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/10 text-slate-300">
+                              Spoiler
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Comment Body */}
+                      <div className="mt-4 p-4 rounded-xl bg-slate-950/80 border border-white/5 space-y-2">
+                        <p className="text-xs sm:text-sm text-slate-200 leading-relaxed font-sans whitespace-pre-wrap">
+                          {c.content}
+                        </p>
+
+                        {c.isRemoved && c.removalReason && (
+                          <div className="p-2.5 rounded-lg bg-rose-950/20 border border-rose-500/20 text-xs text-rose-300 mt-2">
+                            <strong className="block font-mono text-[10px] uppercase text-rose-400">
+                              Moderator Removal Finding:
                             </strong>
-                            <span>·</span>
-                            <span className="font-mono text-slate-300">
-                              Chapter {c.chapter?.chapterNumber || 1}: {c.chapter?.title || "Chapter"}
-                            </span>
-                            <span>·</span>
-                            <span className="font-mono text-[11px] text-slate-500">
-                              {new Date(c.createdAt).toLocaleString()}
-                            </span>
+                            {c.removalReason}
+                            {c.removedBy && (
+                              <span className="block text-[10px] text-slate-400 font-mono mt-0.5">
+                                Actioned by {c.removedBy} on {c.removedAt ? new Date(c.removedAt).toLocaleString() : "recently"}
+                              </span>
+                            )}
                           </div>
+                        )}
+                      </div>
+
+                      {/* Moderator Action Toolbar */}
+                      <div className="mt-4 pt-3 border-t border-white/5 flex flex-wrap items-center justify-between gap-3">
+                        <div className="text-[11px] font-mono text-slate-500">
+                          Comment ID: <span className="text-slate-400">#{c.id.slice(0, 14)}...</span>
                         </div>
-                      </div>
 
-                      {/* Status Badges */}
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        {c.isFlagged && (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse">
-                            <AlertTriangle className="h-3.5 w-3.5 text-rose-400" />
-                            <span>Reported: {c.flagReason || "Policy Violation"}</span>
-                          </span>
-                        )}
-
-                        {c.isRemoved && (
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                            <ShieldAlert className="h-3.5 w-3.5 text-amber-400" />
-                            <span>Removed</span>
-                          </span>
-                        )}
-
-                        {c.isSpoiler && (
-                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/10 text-slate-300">
-                            Spoiler
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Comment Body */}
-                    <div className="mt-4 p-4 rounded-xl bg-slate-950/80 border border-white/5 space-y-2">
-                      <p className="text-xs sm:text-sm text-slate-200 leading-relaxed font-sans whitespace-pre-wrap">
-                        {c.content}
-                      </p>
-
-                      {c.isRemoved && c.removalReason && (
-                        <div className="p-2.5 rounded-lg bg-rose-950/20 border border-rose-500/20 text-xs text-rose-300 mt-2">
-                          <strong className="block font-mono text-[10px] uppercase text-rose-400">
-                            Moderator Removal Finding:
-                          </strong>
-                          {c.removalReason}
-                          {c.removedBy && (
-                            <span className="block text-[10px] text-slate-400 font-mono mt-0.5">
-                              Actioned by {c.removedBy} on {c.removedAt ? new Date(c.removedAt).toLocaleString() : "recently"}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Moderator Action Toolbar */}
-                    <div className="mt-4 pt-3 border-t border-white/5 flex flex-wrap items-center justify-between gap-3">
-                      <div className="text-[11px] font-mono text-slate-500">
-                        Comment ID: <span className="text-slate-400">#{c.id.slice(0, 14)}...</span>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        {/* Remove Action */}
-                        {!c.isRemoved ? (
-                          <button
-                            type="button"
-                            onClick={() => handleOpenRemoveCommentModal(c)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-xs font-bold text-white shadow-md shadow-red-950/40 transition-all cursor-pointer"
-                          >
-                            <ShieldAlert className="h-3.5 w-3.5" />
-                            <span>Remove Comment</span>
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleRestoreComment(c.id)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-bold text-emerald-300 transition-all cursor-pointer"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            <span>Restore Comment</span>
-                          </button>
-                        )}
-
-                        {/* Tiered Comment Mute Action */}
-                        {c.user?.commentMutedUntil && new Date(c.user.commentMutedUntil) > new Date() ? (
-                          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-mono">
-                            <VolumeX className="h-3.5 w-3.5" />
-                            <span>Muted ({new Date(c.user.commentMutedUntil).toLocaleDateString()})</span>
+                        <div className="flex items-center gap-2">
+                          {/* Remove Action */}
+                          {!c.isRemoved ? (
                             <button
                               type="button"
-                              onClick={() => handleUnmuteUser(c.userId, c.user?.username)}
-                              className="ml-1 text-[10px] text-white underline hover:text-rose-200 cursor-pointer"
-                              title="Lift comment restriction early"
+                              onClick={() => handleOpenRemoveCommentModal(c)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-xs font-bold text-white shadow-md shadow-red-950/40 transition-all cursor-pointer"
                             >
-                              Lift
+                              <ShieldAlert className="h-3.5 w-3.5" />
+                              <span>Remove Comment</span>
                             </button>
-                          </div>
-                        ) : (
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleRestoreComment(c.id)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-bold text-emerald-300 transition-all cursor-pointer"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              <span>Restore Comment</span>
+                            </button>
+                          )}
+
+                          {/* Comment Mute Action */}
+                          {c.user?.commentMutedIndefinite ? (
+                            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-950/40 border border-red-500/50 text-red-300 text-xs font-mono">
+                              <VolumeX className="h-3.5 w-3.5 text-red-400" />
+                              <span>Indefinitely Muted</span>
+                              {currentUser?.role === "SUPER_ADMIN" && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRevokeIndefiniteMute(c.userId, c.user?.username)}
+                                  className="ml-1 text-[10px] text-white underline hover:text-red-200 cursor-pointer font-bold"
+                                  title="Revoke indefinite comment restriction (Super Admin)"
+                                >
+                                  Revoke
+                                </button>
+                              )}
+                            </div>
+                          ) : c.user?.commentMutedUntil && new Date(c.user.commentMutedUntil) > new Date() ? (
+                            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-mono">
+                              <VolumeX className="h-3.5 w-3.5" />
+                              <span>Muted ({new Date(c.user.commentMutedUntil).toLocaleDateString()})</span>
+                              <button
+                                type="button"
+                                onClick={() => handleUnmuteUser(c.userId, c.user?.username)}
+                                className="ml-1 text-[10px] text-white underline hover:text-rose-200 cursor-pointer"
+                                title="Lift comment restriction early"
+                              >
+                                Lift
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenMuteUserModal({ id: c.userId, username: c.user?.username, name: c.user?.profile?.displayName })}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-purple-500/30 bg-purple-500/10 hover:bg-purple-500/20 text-xs font-bold text-purple-300 transition-all cursor-pointer"
+                              title="Apply Comment Mute (24h, 3d, 7d, 30d, Indefinite)"
+                            >
+                              <VolumeX className="h-3.5 w-3.5" />
+                              <span>Mute User</span>
+                            </button>
+                          )}
+
+                          {/* Dismiss Flag Action */}
+                          {c.isFlagged && (
+                            <button
+                              type="button"
+                              onClick={() => handleApproveComment(c.id)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-300 hover:text-white transition-all cursor-pointer"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              <span>Dismiss Flag</span>
+                            </button>
+                          )}
+
+                          {/* Permanent Purge */}
                           <button
                             type="button"
-                            onClick={() => handleOpenMuteUserModal({ id: c.userId, username: c.user?.username, name: c.user?.profile?.displayName })}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-purple-500/30 bg-purple-500/10 hover:bg-purple-500/20 text-xs font-bold text-purple-300 transition-all cursor-pointer"
-                            title="Apply Tiered Comment Mute (24h, 3d, 7d, 30d)"
+                            onClick={() => handleDeleteComment(c.id)}
+                            className="p-2 rounded-xl border border-rose-500/20 bg-rose-500/5 hover:bg-rose-500/15 text-rose-400 transition-colors cursor-pointer"
+                            title="Permanently Purge from Neon PostgreSQL"
                           >
-                            <VolumeX className="h-3.5 w-3.5" />
-                            <span>Mute User</span>
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
-                        )}
-
-                        {/* Dismiss Flag Action */}
-                        {c.isFlagged && (
-                          <button
-                            type="button"
-                            onClick={() => handleApproveComment(c.id)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-300 hover:text-white transition-all cursor-pointer"
-                          >
-                            <Check className="h-3.5 w-3.5" />
-                            <span>Dismiss Flag</span>
-                          </button>
-                        )}
-
-                        {/* Permanent Purge */}
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteComment(c.id)}
-                          className="p-2 rounded-xl border border-rose-500/20 bg-rose-500/5 hover:bg-rose-500/15 text-rose-400 transition-colors cursor-pointer"
-                          title="Permanently Purge from Neon PostgreSQL"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
 
-              {commentsQueue.length === 0 && !isCommentsLoading && (
-                <div className="py-16 text-center text-slate-400 rounded-3xl border border-white/10 bg-slate-900/40 p-8 space-y-3">
-                  <CheckCircle2 className="h-12 w-12 text-emerald-400 mx-auto" />
-                  <h4 className="text-base font-bold text-white">
-                    {commentsFilter === "FLAGGED"
-                      ? "Zero Pending Flags in Comment Queue"
-                      : "No Comments Logged in Queue"}
-                  </h4>
-                  <p className="text-xs text-slate-400 max-w-md mx-auto">
-                    {commentsFilter === "FLAGGED"
-                      ? "All reader comments are currently clean and compliant with community safety standards. New reports will appear here automatically."
-                      : "Reader comments posted across published chapters will appear here for staff moderation."}
-                  </p>
-                </div>
-              )}
-            </div>
+                {commentsQueue.length === 0 && !isCommentsLoading && (
+                  <div className="py-16 text-center text-slate-400 rounded-3xl border border-white/10 bg-slate-900/40 p-8 space-y-3">
+                    <CheckCircle2 className="h-12 w-12 text-emerald-400 mx-auto" />
+                    <h4 className="text-base font-bold text-white">
+                      {commentsFilter === "FLAGGED"
+                        ? "Zero Pending Flags in Comment Queue"
+                        : "No Comments Logged in Queue"}
+                    </h4>
+                    <p className="text-xs text-slate-400 max-w-md mx-auto">
+                      {commentsFilter === "FLAGGED"
+                        ? "All reader comments are currently clean and compliant with community safety standards. New reports will appear here automatically."
+                        : "Reader comments posted across published chapters will appear here for staff moderation."}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -4149,20 +4624,41 @@ export default function AdminDashboardPage() {
                     { hours: 72, label: "3 Days", tag: "⏱️ Short Mute", desc: "Repeat disruption / flame wars" },
                     { hours: 168, label: "7 Days", tag: "📅 1 Week", desc: "Targeted harassment / slurs" },
                     { hours: 720, label: "30 Days", tag: "🛑 1 Month", desc: "Severe toxicity / persistent abuse" },
+                    {
+                      hours: -1,
+                      label: "Indefinite Mute",
+                      tag: "🛑 Super Admin Sign-Off",
+                      desc:
+                        currentUser?.role === "SUPER_ADMIN"
+                          ? "Permanent restriction across all chapters (Direct Super Admin Executive Sign-off)"
+                          : "Permanent restriction across all chapters (Escalates to Super Admin Review)",
+                    },
                   ].map((tier) => (
                     <button
                       key={tier.hours}
                       type="button"
                       onClick={() => setMuteUserModal((prev) => ({ ...prev, durationHours: tier.hours }))}
                       className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                        tier.hours === -1 ? "col-span-2" : ""
+                      } ${
                         muteUserModal.durationHours === tier.hours
-                          ? "border-purple-500 bg-purple-950/40 shadow-lg shadow-purple-950/50"
+                          ? tier.hours === -1
+                            ? "border-red-500 bg-red-950/40 shadow-lg shadow-red-950/50"
+                            : "border-purple-500 bg-purple-950/40 shadow-lg shadow-purple-950/50"
+                          : tier.hours === -1
+                          ? "border-red-500/30 bg-red-950/15 hover:bg-red-950/30 hover:border-red-500/50"
                           : "border-white/10 bg-slate-900/60 hover:bg-slate-900 hover:border-white/20"
                       }`}
                     >
                       <div className="flex items-center justify-between">
                         <strong className="text-xs font-black text-white">{tier.label}</strong>
-                        <span className="text-[10px] font-mono font-bold text-purple-300 bg-purple-500/20 px-2 py-0.5 rounded-full">
+                        <span
+                          className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
+                            tier.hours === -1
+                              ? "text-red-300 bg-red-500/20 border border-red-500/40"
+                              : "text-purple-300 bg-purple-500/20"
+                          }`}
+                        >
                           {tier.tag}
                         </span>
                       </div>
@@ -4220,10 +4716,34 @@ export default function AdminDashboardPage() {
                 />
               </div>
 
-              {/* Informational Guidance Notice */}
-              <div className="p-3 rounded-xl bg-purple-950/20 border border-purple-500/20 text-[11px] text-purple-200/90 leading-relaxed">
-                ℹ️ User will be blocked from posting comments on any chapter for the selected duration. Reading progress, library bookmarks, and author studio access remain completely unaffected.
-              </div>
+              {/* Dynamic Informational Guidance Notice */}
+              {muteUserModal.durationHours === -1 ? (
+                <div
+                  className={`p-3.5 rounded-2xl border text-xs leading-relaxed space-y-1 ${
+                    currentUser?.role === "SUPER_ADMIN"
+                      ? "bg-amber-950/30 border-amber-500/40 text-amber-200"
+                      : "bg-purple-950/30 border-purple-500/40 text-purple-200"
+                  }`}
+                >
+                  <div className="font-bold flex items-center gap-1.5">
+                    <ShieldAlert className="h-4 w-4 shrink-0 text-amber-400" />
+                    <span>
+                      {currentUser?.role === "SUPER_ADMIN"
+                        ? "⚡ Direct Super Admin Executive Sign-Off"
+                        : "🔒 Escalation to Super Admin Sign-Off Queue"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] opacity-90">
+                    {currentUser?.role === "SUPER_ADMIN"
+                      ? "As a Super Administrator, submitting this will immediately lock commenting privileges permanently and record executive sign-off in the immutable staff audit log."
+                      : "As a Moderator, indefinite comment mutes require Super Admin approval. Submitting this will create a formal escalation request in the Super Admin Sign-Off Queue."}
+                  </p>
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-purple-950/20 border border-purple-500/20 text-[11px] text-purple-200/90 leading-relaxed">
+                  ℹ️ User will be blocked from posting comments on any chapter for the selected duration. Reading progress, library bookmarks, and author studio access remain completely unaffected.
+                </div>
+              )}
 
               {/* Actions */}
               <div className="flex items-center justify-end gap-3 pt-2">
@@ -4237,17 +4757,178 @@ export default function AdminDashboardPage() {
                 <button
                   type="submit"
                   disabled={muteUserModal.isLoading || !muteUserModal.reason.trim()}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-xs font-black text-white shadow-lg shadow-purple-950/50 hover:opacity-95 disabled:opacity-40 transition-all cursor-pointer"
+                  className={`inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-black text-white shadow-lg transition-all cursor-pointer disabled:opacity-40 ${
+                    muteUserModal.durationHours === -1
+                      ? "bg-gradient-to-r from-red-600 to-rose-600 shadow-red-950/50 hover:opacity-95"
+                      : "bg-gradient-to-r from-purple-600 to-indigo-600 shadow-purple-950/50 hover:opacity-95"
+                  }`}
                 >
                   {muteUserModal.isLoading ? (
                     <>
                       <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                      <span>Applying Mute...</span>
+                      <span>Processing Restriction...</span>
                     </>
                   ) : (
                     <>
                       <VolumeX className="h-3.5 w-3.5" />
-                      <span>Confirm Mute & Log Audit</span>
+                      <span>
+                        {muteUserModal.durationHours === -1
+                          ? currentUser?.role === "SUPER_ADMIN"
+                            ? "Sign-Off & Apply Indefinite Mute"
+                            : "Escalate to Super Admin Queue"
+                          : "Confirm Mute & Log Audit"}
+                      </span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* MODAL 6: SUPER ADMIN INDEFINITE MUTE SIGN-OFF MODAL        */}
+      {/* ========================================================= */}
+      {signOffModal.isOpen && signOffModal.request && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="w-full max-w-lg rounded-3xl border border-white/15 bg-slate-950 p-6 sm:p-8 space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/10 pb-4">
+              <div className="flex items-center gap-2">
+                {signOffModal.action === "APPROVE" ? (
+                  <div className="p-2 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/30">
+                    <ShieldAlert className="h-5 w-5" />
+                  </div>
+                ) : (
+                  <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30">
+                    <Check className="h-5 w-5" />
+                  </div>
+                )}
+                <div>
+                  <h3 className="text-base sm:text-lg font-black text-white">
+                    {signOffModal.action === "APPROVE"
+                      ? "Super Admin Sign-Off: Approve Indefinite Mute"
+                      : "Super Admin Sign-Off: Reject / Downgrade Mute"}
+                  </h3>
+                  <p className="text-[11px] text-slate-400 font-mono">
+                    Request ID: #{signOffModal.request.id.slice(0, 10)}...
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSignOffModal((prev) => ({ ...prev, isOpen: false }))}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Request Details Card */}
+            <div className="p-4 rounded-2xl bg-slate-900 border border-white/10 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] text-slate-400 font-mono uppercase">Target User</span>
+                  <div className="text-sm font-bold text-white">
+                    {signOffModal.request.targetUser?.profile?.displayName || `@${signOffModal.request.targetUser?.username}`}
+                    <span className="text-xs font-mono text-purple-300 ml-1.5 font-normal">
+                      (@{signOffModal.request.targetUser?.username})
+                    </span>
+                  </div>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-[10px] font-mono text-amber-300 font-bold">
+                  ESCALATED BY {signOffModal.request.requestedByName.toUpperCase()} ({signOffModal.request.requestedByRole})
+                </span>
+              </div>
+
+              <div className="text-xs text-slate-300 pt-2 border-t border-white/5 space-y-1">
+                <div className="text-[11px] font-bold text-rose-300">
+                  Policy Violated: {signOffModal.request.reason}
+                </div>
+                {signOffModal.request.notes && (
+                  <p className="text-[11px] text-slate-400 italic">
+                    Moderator Findings: "{signOffModal.request.notes}"
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <form onSubmit={handleConfirmSignOff} className="space-y-4">
+              {signOffModal.action === "REJECT" && (
+                <div>
+                  <label className="block text-xs font-black uppercase tracking-wider text-slate-300 mb-1.5">
+                    Select Alternate Disposition
+                  </label>
+                  <select
+                    value={signOffModal.downgradeHours}
+                    onChange={(e) =>
+                      setSignOffModal((prev) => ({ ...prev, downgradeHours: Number(e.target.value) }))
+                    }
+                    style={{ colorScheme: "dark" }}
+                    className="w-full h-11 rounded-xl border border-white/15 bg-slate-900 px-3 text-xs font-bold text-white outline-none focus:border-amber-500"
+                  >
+                    <option value={0} className="bg-[#0A1020] text-slate-200">
+                      Dismiss Completely (No Comment Restrictions)
+                    </option>
+                    <option value={72} className="bg-[#0A1020] text-slate-200">
+                      Downgrade to 3 Days Temporary Mute (72 Hours)
+                    </option>
+                    <option value={168} className="bg-[#0A1020] text-slate-200">
+                      Downgrade to 7 Days Temporary Mute (168 Hours)
+                    </option>
+                    <option value={720} className="bg-[#0A1020] text-slate-200">
+                      Downgrade to 30 Days Temporary Mute (720 Hours)
+                    </option>
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-black uppercase tracking-wider text-slate-300 mb-1.5 flex items-center justify-between">
+                  <span>Super Admin Sign-Off Finding & Notes</span>
+                  <span className="text-[10px] font-mono text-purple-400">audit trail logged</span>
+                </label>
+                <textarea
+                  value={signOffModal.decisionNotes}
+                  onChange={(e) => setSignOffModal((prev) => ({ ...prev, decisionNotes: e.target.value }))}
+                  required
+                  rows={3}
+                  className="w-full rounded-xl border border-white/15 bg-slate-900 p-3 text-xs text-slate-200 outline-none focus:border-purple-500 font-sans leading-relaxed"
+                  placeholder="Document Super Admin findings and justification for this final sign-off decision..."
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSignOffModal((prev) => ({ ...prev, isOpen: false }))}
+                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-400 hover:text-white cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={signOffModal.isLoading || !signOffModal.decisionNotes.trim()}
+                  className={`inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-black text-white shadow-lg transition-all cursor-pointer disabled:opacity-40 ${
+                    signOffModal.action === "APPROVE"
+                      ? "bg-gradient-to-r from-red-600 to-rose-600 shadow-red-950/50 hover:opacity-95"
+                      : "bg-gradient-to-r from-amber-600 to-orange-600 shadow-amber-950/50 hover:opacity-95"
+                  }`}
+                >
+                  {signOffModal.isLoading ? (
+                    <>
+                      <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                      <span>Recording Sign-Off...</span>
+                    </>
+                  ) : signOffModal.action === "APPROVE" ? (
+                    <>
+                      <ShieldAlert className="h-3.5 w-3.5" />
+                      <span>Approve & Sign-Off Indefinite Mute</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      <span>Reject / Downgrade Request</span>
                     </>
                   )}
                 </button>

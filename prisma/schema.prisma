@@ -30,6 +30,9 @@ model User {
   commentMuteReason String?
   commentMutedAt    DateTime?
   commentMutedBy    String?
+  commentMutedIndefinite Boolean @default(false)
+  indefiniteMuteApprovedBy String?
+  indefiniteMuteApprovedAt DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -46,6 +49,7 @@ model User {
   refundRequests RefundRequest[]
   spotlights    SpotlightPromotion[]
   notifications Notification[]
+  indefiniteMuteRequests IndefiniteMuteRequest[] @relation("TargetIndefiniteMute")
 }
 
 model Profile {
@@ -523,6 +527,7 @@ enum NotificationType {
   REPORT_DISMISSED
   COMMENT_MUTED
   COMMENT_UNMUTED
+  COMMENT_MUTED_INDEFINITE
 }
 
 enum AppealStatus {
@@ -582,6 +587,10 @@ enum AuditActionType {
   COMMENT_FLAGGED
   USER_COMMENT_MUTED
   USER_COMMENT_UNMUTED
+  INDEFINITE_MUTE_REQUESTED
+  INDEFINITE_MUTE_APPROVED
+  INDEFINITE_MUTE_REJECTED
+  INDEFINITE_MUTE_REVOKED
 }
 
 model ModerationAuditLog {
@@ -603,6 +612,37 @@ model ModerationAuditLog {
   @@index([targetId])
   @@index([actionType])
   @@index([timestamp])
+}
+
+// ==========================================
+// Indefinite Comment Mute Super Admin Queue
+// ==========================================
+
+enum MuteRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model IndefiniteMuteRequest {
+  id               String            @id @default(cuid())
+  targetUserId     String
+  targetUser       User              @relation("TargetIndefiniteMute", fields: [targetUserId], references: [id], onDelete: Cascade)
+  requestedById    String
+  requestedByName  String
+  requestedByEmail String
+  reason           String            @db.Text
+  evidence         String?           @db.Text
+  status           MuteRequestStatus @default(PENDING)
+  reviewedById     String?
+  reviewedByName   String?
+  decisionNotes    String?           @db.Text
+  createdAt        DateTime          @default(now())
+  resolvedAt       DateTime?
+
+  @@index([targetUserId])
+  @@index([status])
+  @@index([createdAt])
 }
 
 

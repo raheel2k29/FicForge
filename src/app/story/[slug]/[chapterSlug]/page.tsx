@@ -133,6 +133,7 @@ function ChapterReaderContent() {
   const [commentFeedback, setCommentFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [userMuteStatus, setUserMuteStatus] = useState<{
     isMuted: boolean;
+    isIndefinite?: boolean;
     mutedUntil: string;
     reason: string;
   } | null>(null);
@@ -343,6 +344,7 @@ function ChapterReaderContent() {
         if (data.isMuted) {
           setUserMuteStatus({
             isMuted: true,
+            isIndefinite: Boolean(data.isIndefinite),
             mutedUntil: data.mutedUntil,
             reason: data.reason,
           });
@@ -947,7 +949,12 @@ function ChapterReaderContent() {
 
           {/* Comment Restriction Banner for Muted User */}
           {(() => {
+            const isIndefinitelyMuted = Boolean(
+              userMuteStatus?.isIndefinite ||
+              currentUser?.commentMutedIndefinite
+            );
             const isUserMuted = Boolean(
+              isIndefinitelyMuted ||
               (userMuteStatus && userMuteStatus.isMuted) ||
               (currentUser?.commentMutedUntil && new Date(currentUser.commentMutedUntil) > new Date())
             );
@@ -960,14 +967,28 @@ function ChapterReaderContent() {
               <div className="rounded-2xl border border-rose-500/30 bg-rose-950/25 p-5 mb-6 space-y-2.5 shadow-xl animate-in fade-in">
                 <div className="flex items-center gap-2 text-rose-400 font-bold text-sm">
                   <VolumeX className="h-5 w-5 shrink-0" />
-                  <span>Commenting Privileges Temporarily Suspended</span>
+                  <span>
+                    {isIndefinitelyMuted
+                      ? "Commenting Privileges Indefinitely Restricted (Super Admin Review)"
+                      : "Commenting Privileges Temporarily Suspended"}
+                  </span>
                 </div>
                 <p className="text-xs text-rose-200/90 leading-relaxed">
-                  Your account is currently restricted from posting chapter comments until{" "}
-                  <strong className="text-white font-mono">
-                    {activeMuteExpiry ? new Date(activeMuteExpiry).toLocaleString() : "further notice"}
-                  </strong>{" "}
-                  due to an enforced community guidelines violation.
+                  {isIndefinitelyMuted ? (
+                    <>
+                      Your account has been placed under an{" "}
+                      <strong className="text-white font-mono">Indefinite Commenting Restriction</strong> following
+                      executive Super Admin review due to severe or persistent violations of community conduct guidelines.
+                    </>
+                  ) : (
+                    <>
+                      Your account is currently restricted from posting chapter comments until{" "}
+                      <strong className="text-white font-mono">
+                        {activeMuteExpiry ? new Date(activeMuteExpiry).toLocaleString() : "further notice"}
+                      </strong>{" "}
+                      due to an enforced community guidelines violation.
+                    </>
+                  )}
                 </p>
                 {activeMuteReason && (
                   <div className="text-[11px] font-mono text-rose-300 bg-black/40 p-2.5 rounded-xl border border-rose-500/20">
@@ -983,7 +1004,12 @@ function ChapterReaderContent() {
 
           {/* Comment Form */}
           {(() => {
+            const isIndefinitelyMuted = Boolean(
+              userMuteStatus?.isIndefinite ||
+              currentUser?.commentMutedIndefinite
+            );
             const isUserMuted = Boolean(
+              isIndefinitelyMuted ||
               (userMuteStatus && userMuteStatus.isMuted) ||
               (currentUser?.commentMutedUntil && new Date(currentUser.commentMutedUntil) > new Date())
             );
@@ -1001,7 +1027,13 @@ function ChapterReaderContent() {
                       sessionStorage.setItem(`ficforge_comment_draft_${slug}_${chapterSlug}`, e.target.value);
                     }
                   }}
-                  placeholder={isUserMuted ? "Commenting privileges temporarily suspended on this account." : "Leave a comment on this chapter... (keep it constructive and respectful)"}
+                  placeholder={
+                    isIndefinitelyMuted
+                      ? "Commenting privileges indefinitely restricted following Super Admin review."
+                      : isUserMuted
+                      ? "Commenting privileges temporarily suspended on this account."
+                      : "Leave a comment on this chapter... (keep it constructive and respectful)"
+                  }
                   className="w-full bg-transparent border-none text-sm outline-none resize-none placeholder-current/40 disabled:cursor-not-allowed"
                 />
                 <div className="flex items-center justify-between pt-3 border-t border-current/10 mt-2">

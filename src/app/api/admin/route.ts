@@ -106,11 +106,37 @@ export async function GET(request: NextRequest) {
         sparksBalance: (u.wallet?.purchasedSparks || 0) + (u.wallet?.bonusSparks || 0),
         commentMutedUntil: u.commentMutedUntil?.toISOString() || null,
         commentMuteReason: u.commentMuteReason || null,
-        isCommentMuted: Boolean(u.commentMutedUntil && u.commentMutedUntil > new Date()),
+        commentMutedIndefinite: Boolean(u.commentMutedIndefinite),
+        indefiniteMuteApprovedBy: u.indefiniteMuteApprovedBy || null,
+        isCommentMuted: Boolean(u.commentMutedIndefinite || (u.commentMutedUntil && u.commentMutedUntil > new Date())),
         createdAt: u.createdAt.toISOString(),
       }));
 
       return NextResponse.json({ success: true, users: formatted });
+    }
+
+    // 2.5 INDEFINITE COMMENT MUTE SUPER ADMIN QUEUE
+    if (tab === "indefinite_mutes") {
+      const requests = await prisma.indefiniteMuteRequest.findMany({
+        include: {
+          targetUser: {
+            select: {
+              id: true,
+              username: true,
+              email: true,
+              role: true,
+              commentMutedIndefinite: true,
+              commentMuteReason: true,
+              profile: {
+                select: { displayName: true, avatarUrl: true },
+              },
+            },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      const pendingCount = await prisma.indefiniteMuteRequest.count({ where: { status: "PENDING" } });
+      return NextResponse.json({ success: true, requests, pendingCount });
     }
 
     // 3. COMPLIANCE & DMCA TICKETS
@@ -641,13 +667,14 @@ export async function POST(request: NextRequest) {
     }
 
     // ==========================================
-    // ACTION: MUTE_USER_COMMENTS (Tiered Restrictions)
+    // ACTION: MUTE_USER_COMMENTS (Tiered & Indefinite Workflow)
     // ==========================================
     if (action === "MUTE_USER_COMMENTS") {
       const targetUserId = body.userId || body.targetUserId;
-      const durationHours = Number(body.durationHours) || 24;
+      const durationHours = Number(body.durationHours);
       const muteReason = body.reason || "Violating Community Conduct: Harassment in Chapter Discussions";
       const modNotes = body.notes || "";
+      const evidence = body.evidence || "";
 
       if (!targetUserId) {
         return NextResponse.json({ success: false, message: "Target user ID is required." }, { status: 400 });
@@ -664,14 +691,121 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: false, message: "User not found." }, { status: 404 });
       }
 
-      // Calculate expiry timestamp
-      const mutedUntil = new Date(Date.now() + durationHours * 3600 * 1000);
-      let durationLabel = `${durationHours} Hours`;
-      if (durationHours === 72) durationLabel = "3 Days";
-      else if (durationHours === 168) durationLabel = "7 Days";
-      else if (durationHours === 720) durationLabel = "30 Days";
-
       const staffName = session?.username || session?.name || "Staff Moderator";
+      const staffRole = session?.role || "MODERATOR";
+
+      // Case A: INDEFINITE MUTE (-1)
+      if (durationHours === -1) {
+        // If not Super Admin: Must enter escalation workflow requiring Super Admin sign-off!
+        if (staffRole !== "SUPER_ADMIN") {
+          const newRequest = await prisma.indefiniteMuteRequest.create({
+            data: {
+              targetUserId: user.id,
+              requestedById: session?.id || "moderator_staff",
+              requestedByName: staffName,
+              requestedByEmail: session?.email || "moderator@ficforge.org",
+              reason: muteReason,
+              evidence: evidence || modNotes || "Chapter comment harassment & community conduct violations",
+              status: "PENDING",
+            },
+          });
+
+          await recordAuditLog({
+            moderatorId: session?.id || "moderator_staff",
+            moderatorName: staffName,
+            moderatorEmail: session?.email || "moderator@ficforge.org",
+            actionType: "INDEFINITE_MUTE_REQUESTED",
+            targetType: "USER",
+            targetId: user.id,
+            targetTitle: `@${user.username}`,
+            details: `Moderator ${staffName} escalated an Indefinite Comment Mute request for @${user.username} to the Super Admin Sign-off queue. Request ID: #${newRequest.id.slice(0, 10)}`,
+            reason: muteReason,
+          });
+
+          return NextResponse.json({
+            success: true,
+            isPendingSuperAdmin: true,
+            message: `Indefinite restriction request for @${user.username} has been submitted to the Super Admin Sign-off queue. Standard moderators cannot apply permanent restrictions unilaterally.`,
+            request: newRequest,
+          });
+        }
+
+        // If user IS Super Admin: Direct sign-off & immediate execution
+        const updatedUser = await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            commentMutedIndefinite: true,
+            commentMuteReason: muteReason,
+            indefiniteMuteApprovedBy: staffName,
+            indefiniteMuteApprovedAt: new Date(),
+            commentMutedAt: new Date(),
+            commentMutedBy: staffName,
+          },
+        });
+
+        // Record request as automatically approved by Super Admin
+        await prisma.indefiniteMuteRequest.create({
+          data: {
+            targetUserId: user.id,
+            requestedById: session?.id || "admin_master",
+            requestedByName: staffName,
+            requestedByEmail: session?.email || "admin@ficforge.org",
+            reason: muteReason,
+            evidence: evidence || modNotes || "Direct Super Admin Enforcement",
+            status: "APPROVED",
+            reviewedById: session?.id || "admin_master",
+            reviewedByName: staffName,
+            decisionNotes: modNotes || "Direct Super Admin Executive Sign-off",
+            resolvedAt: new Date(),
+          },
+        });
+
+        const notification = await prisma.notification.create({
+          data: {
+            userId: user.id,
+            type: "COMMENT_MUTED_INDEFINITE",
+            title: "Account Notice: Comment Privileges Permanently Suspended",
+            message: `Following Super Admin review, your commenting privileges on FicForge have been indefinitely suspended due to severe or persistent violations of community conduct guidelines (${muteReason}). Reading and personal library access remain active.`,
+            policyViolated: muteReason,
+            actionTaken: "Commenting Privileges Indefinitely Suspended (Super Admin Sign-off)",
+            reason: muteReason,
+            moderatorNotes: modNotes || `Direct Super Admin Sign-off by ${staffName}`,
+            isAppealable: false,
+          },
+        });
+
+        await recordAuditLog({
+          moderatorId: session?.id || "admin_master",
+          moderatorName: staffName,
+          moderatorEmail: session?.email || "admin@ficforge.org",
+          actionType: "INDEFINITE_MUTE_APPROVED",
+          targetType: "USER",
+          targetId: user.id,
+          targetTitle: `@${user.username}`,
+          details: `Super Admin ${staffName} directly signed off and applied Indefinite Comment Mute on user @${user.username}. Reason: ${muteReason}`,
+          reason: muteReason,
+        });
+
+        return NextResponse.json({
+          success: true,
+          message: `Indefinite commenting restriction signed off and applied to @${user.username}.`,
+          user: {
+            id: updatedUser.id,
+            username: updatedUser.username,
+            commentMutedIndefinite: true,
+            commentMuteReason: updatedUser.commentMuteReason,
+          },
+          notification,
+        });
+      }
+
+      // Case B: TEMPORARY TIERS (24 Hours, 3 Days, 7 Days, 30 Days)
+      const hours = durationHours > 0 ? durationHours : 24;
+      const mutedUntil = new Date(Date.now() + hours * 3600 * 1000);
+      let durationLabel = `${hours} Hours`;
+      if (hours === 72) durationLabel = "3 Days";
+      else if (hours === 168) durationLabel = "7 Days";
+      else if (hours === 720) durationLabel = "30 Days";
 
       const updatedUser = await prisma.user.update({
         where: { id: user.id },
@@ -721,6 +855,255 @@ export async function POST(request: NextRequest) {
           commentMuteReason: updatedUser.commentMuteReason,
         },
         notification,
+      });
+    }
+
+    // ==========================================
+    // ACTION: APPROVE_INDEFINITE_MUTE (Super Admin Sign-off)
+    // ==========================================
+    if (action === "APPROVE_INDEFINITE_MUTE") {
+      if (session?.role !== "SUPER_ADMIN") {
+        return NextResponse.json(
+          { success: false, message: "Super Admin privileges required to sign off on indefinite comment restrictions." },
+          { status: 403 }
+        );
+      }
+
+      const { requestId, decisionNotes } = body;
+      if (!requestId) {
+        return NextResponse.json({ success: false, message: "Missing required requestId." }, { status: 400 });
+      }
+
+      const request = await prisma.indefiniteMuteRequest.findUnique({
+        where: { id: requestId },
+        include: { targetUser: true },
+      });
+
+      if (!request || !request.targetUser) {
+        return NextResponse.json({ success: false, message: "Mute request not found." }, { status: 404 });
+      }
+
+      const superAdminName = session?.username || session?.name || "Super Admin";
+
+      // 1. Update Request to APPROVED
+      const updatedRequest = await prisma.indefiniteMuteRequest.update({
+        where: { id: requestId },
+        data: {
+          status: "APPROVED",
+          reviewedById: session?.id || "super_admin",
+          reviewedByName: superAdminName,
+          decisionNotes: decisionNotes || "Approved after Super Admin compliance review.",
+          resolvedAt: new Date(),
+        },
+      });
+
+      // 2. Lock User Indefinitely
+      const updatedUser = await prisma.user.update({
+        where: { id: request.targetUserId },
+        data: {
+          commentMutedIndefinite: true,
+          commentMuteReason: request.reason,
+          indefiniteMuteApprovedBy: superAdminName,
+          indefiniteMuteApprovedAt: new Date(),
+          commentMutedAt: new Date(),
+          commentMutedBy: superAdminName,
+        },
+      });
+
+      // 3. Dispatch Notification
+      await prisma.notification.create({
+        data: {
+          userId: request.targetUserId,
+          type: "COMMENT_MUTED_INDEFINITE",
+          title: "Account Notice: Comment Privileges Permanently Suspended",
+          message: `Following executive review by Super Admin ${superAdminName}, your commenting privileges on FicForge have been indefinitely suspended due to severe or persistent violations of community conduct guidelines (${request.reason}). Reading and personal library access remain unaffected.`,
+          policyViolated: request.reason,
+          actionTaken: "Commenting Privileges Indefinitely Suspended (Super Admin Sign-off)",
+          reason: request.reason,
+          moderatorNotes: decisionNotes || `Approved by ${superAdminName}`,
+          isAppealable: false,
+        },
+      });
+
+      // 4. Log Audit
+      await recordAuditLog({
+        moderatorId: session?.id || "super_admin",
+        moderatorName: superAdminName,
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "INDEFINITE_MUTE_APPROVED",
+        targetType: "USER",
+        targetId: request.targetUserId,
+        targetTitle: `@${request.targetUser.username}`,
+        details: `Super Admin ${superAdminName} signed off and APPROVED indefinite comment mute for @${request.targetUser.username}. Request ID: #${requestId}. Reason: ${request.reason}`,
+        reason: request.reason,
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `Indefinite comment restriction approved and signed off for @${request.targetUser.username}.`,
+        request: updatedRequest,
+        user: updatedUser,
+      });
+    }
+
+    // ==========================================
+    // ACTION: REJECT_INDEFINITE_MUTE (Super Admin Sign-off)
+    // ==========================================
+    if (action === "REJECT_INDEFINITE_MUTE") {
+      if (session?.role !== "SUPER_ADMIN") {
+        return NextResponse.json(
+          { success: false, message: "Super Admin privileges required to review indefinite comment restrictions." },
+          { status: 403 }
+        );
+      }
+
+      const { requestId, decisionNotes, downgradeHours } = body;
+      if (!requestId) {
+        return NextResponse.json({ success: false, message: "Missing required requestId." }, { status: 400 });
+      }
+
+      const request = await prisma.indefiniteMuteRequest.findUnique({
+        where: { id: requestId },
+        include: { targetUser: true },
+      });
+
+      if (!request || !request.targetUser) {
+        return NextResponse.json({ success: false, message: "Mute request not found." }, { status: 404 });
+      }
+
+      const superAdminName = session?.username || session?.name || "Super Admin";
+
+      // 1. Update Request to REJECTED
+      const updatedRequest = await prisma.indefiniteMuteRequest.update({
+        where: { id: requestId },
+        data: {
+          status: "REJECTED",
+          reviewedById: session?.id || "super_admin",
+          reviewedByName: superAdminName,
+          decisionNotes: decisionNotes || "Super Admin rejected indefinite restriction; downgraded or dismissed.",
+          resolvedAt: new Date(),
+        },
+      });
+
+      // 2. If Super Admin chose to downgrade to temporary mute instead of outright dismissal
+      if (downgradeHours && Number(downgradeHours) > 0) {
+        const hours = Number(downgradeHours);
+        const mutedUntil = new Date(Date.now() + hours * 3600 * 1000);
+        let durationLabel = `${hours} Hours`;
+        if (hours === 72) durationLabel = "3 Days";
+        else if (hours === 168) durationLabel = "7 Days";
+        else if (hours === 720) durationLabel = "30 Days";
+
+        await prisma.user.update({
+          where: { id: request.targetUserId },
+          data: {
+            commentMutedUntil: mutedUntil,
+            commentMuteReason: request.reason,
+            commentMutedAt: new Date(),
+            commentMutedBy: superAdminName,
+          },
+        });
+
+        await prisma.notification.create({
+          data: {
+            userId: request.targetUserId,
+            type: "COMMENT_MUTED",
+            title: `Account Notice: Comment Privileges Suspended (${durationLabel})`,
+            message: `Following Super Admin review, your commenting privileges have been temporarily set to ${durationLabel} (until ${mutedUntil.toLocaleString()}). Reason: ${request.reason}.`,
+            policyViolated: request.reason,
+            actionTaken: `Commenting Privileges Muted (${durationLabel})`,
+            reason: request.reason,
+            isAppealable: false,
+          },
+        });
+      }
+
+      // 3. Log Audit
+      await recordAuditLog({
+        moderatorId: session?.id || "super_admin",
+        moderatorName: superAdminName,
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "INDEFINITE_MUTE_REJECTED",
+        targetType: "USER",
+        targetId: request.targetUserId,
+        targetTitle: `@${request.targetUser.username}`,
+        details: `Super Admin ${superAdminName} REJECTED indefinite comment mute request #${requestId} for @${request.targetUser.username}.${downgradeHours ? ` Downgraded to ${downgradeHours}h temporary mute.` : " Restriction dismissed."}`,
+        reason: decisionNotes || "Super Admin Discretion",
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `Indefinite restriction request rejected for @${request.targetUser.username}.${downgradeHours ? ` Downgraded to ${downgradeHours}h temporary mute.` : ""}`,
+        request: updatedRequest,
+      });
+    }
+
+    // ==========================================
+    // ACTION: REVOKE_INDEFINITE_MUTE (Super Admin Sign-off)
+    // ==========================================
+    if (action === "REVOKE_INDEFINITE_MUTE") {
+      if (session?.role !== "SUPER_ADMIN") {
+        return NextResponse.json(
+          { success: false, message: "Only Super Administrators can lift an indefinite comment restriction." },
+          { status: 403 }
+        );
+      }
+
+      const targetUserId = body.userId || body.targetUserId;
+      if (!targetUserId) {
+        return NextResponse.json({ success: false, message: "Target user ID is required." }, { status: 400 });
+      }
+
+      const user = await prisma.user.findFirst({
+        where: {
+          OR: [{ id: targetUserId }, { username: targetUserId }, { email: targetUserId }],
+        },
+      });
+
+      if (!user) {
+        return NextResponse.json({ success: false, message: "User not found." }, { status: 404 });
+      }
+
+      const superAdminName = session?.username || session?.name || "Super Admin";
+
+      const updatedUser = await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          commentMutedIndefinite: false,
+          commentMutedUntil: null,
+          commentMuteReason: null,
+          indefiniteMuteApprovedBy: null,
+          indefiniteMuteApprovedAt: null,
+        },
+      });
+
+      await prisma.notification.create({
+        data: {
+          userId: user.id,
+          type: "COMMENT_UNMUTED",
+          title: "Comment Privileges Restored by Super Admin",
+          message: "Your permanent commenting suspension on FicForge has been officially revoked by Super Admin review. You are welcome to participate in chapter discussions again in accordance with our community guidelines.",
+          actionTaken: "Indefinite Comment Restriction Revoked",
+          isAppealable: false,
+        },
+      });
+
+      await recordAuditLog({
+        moderatorId: session?.id || "super_admin",
+        moderatorName: superAdminName,
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "INDEFINITE_MUTE_REVOKED",
+        targetType: "USER",
+        targetId: user.id,
+        targetTitle: `@${user.username}`,
+        details: `Super Admin ${superAdminName} revoked indefinite comment restriction for @${user.username}.`,
+        reason: "Super Admin Executive Clemency / Good standing",
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `Indefinite restriction revoked for @${user.username}. Full commenting privileges restored.`,
+        user: updatedUser,
       });
     }
 

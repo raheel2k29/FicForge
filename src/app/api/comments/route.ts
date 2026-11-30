@@ -92,6 +92,7 @@ export async function GET(request: NextRequest) {
 
     let currentUserMuteStatus: {
       isMuted: boolean;
+      isIndefinite?: boolean;
       mutedUntil: string;
       reason: string;
     } | null = null;
@@ -102,11 +103,19 @@ export async function GET(request: NextRequest) {
           where: {
             OR: [{ id: readerRawId }, { username: readerRawId }, { email: readerRawId }],
           },
-          select: { commentMutedUntil: true, commentMuteReason: true },
+          select: { commentMutedUntil: true, commentMuteReason: true, commentMutedIndefinite: true },
         });
-        if (reader?.commentMutedUntil && reader.commentMutedUntil > new Date()) {
+        if (reader?.commentMutedIndefinite) {
           currentUserMuteStatus = {
             isMuted: true,
+            isIndefinite: true,
+            mutedUntil: "INDEFINITE",
+            reason: reader.commentMuteReason || "Indefinite Community Suspension (Super Admin Sign-Off)",
+          };
+        } else if (reader?.commentMutedUntil && reader.commentMutedUntil > new Date()) {
+          currentUserMuteStatus = {
+            isMuted: true,
+            isIndefinite: false,
             mutedUntil: reader.commentMutedUntil.toISOString(),
             reason: reader.commentMuteReason || "Community Conduct Standards",
           };
@@ -199,7 +208,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Tiered Comment Mute Enforcement: Check if user is currently restricted
+    // Tiered & Indefinite Comment Mute Enforcement: Check if user is currently restricted
     try {
       const authorUser = await prisma.user.findFirst({
         where: {
@@ -210,8 +219,22 @@ export async function POST(request: NextRequest) {
           username: true,
           commentMutedUntil: true,
           commentMuteReason: true,
+          commentMutedIndefinite: true,
         },
       });
+
+      if (authorUser?.commentMutedIndefinite) {
+        return NextResponse.json(
+          {
+            success: false,
+            isMuted: true,
+            isIndefinite: true,
+            reason: authorUser.commentMuteReason || "Indefinite Community Suspension (Super Admin Sign-Off)",
+            message: `Your commenting privileges have been indefinitely suspended by platform administration. Reason: ${authorUser.commentMuteReason || "Persistent Violation of Community Conduct Standards"}.`,
+          },
+          { status: 403 }
+        );
+      }
 
       if (authorUser && authorUser.commentMutedUntil) {
         const now = new Date();

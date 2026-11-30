@@ -50,6 +50,7 @@ export async function GET() {
         avatarUrl: dbUser.profile?.avatarUrl || session.avatarUrl,
         commentMutedUntil: dbUser.commentMutedUntil?.toISOString() || null,
         commentMuteReason: dbUser.commentMuteReason || null,
+        commentMutedIndefinite: Boolean(dbUser.commentMutedIndefinite),
       };
 
       // If database role changed (e.g. appointed as MODERATOR), re-issue encrypted session cookie
