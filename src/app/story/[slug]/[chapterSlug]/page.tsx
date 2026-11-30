@@ -8,6 +8,7 @@ import { isStoryBookmarked, toggleStoryBookmark } from "@/lib/bookmarkStore";
 import { getCurrentUser, UserSession, canManageChapter } from "@/lib/authStore";
 import { StoryData, ChapterData } from "@/data/mockStories";
 import AuthRequiredModal from "@/components/AuthRequiredModal";
+import GifPickerModal from "@/components/GifPickerModal";
 import {
   Settings,
   ChevronLeft,
@@ -31,6 +32,7 @@ import {
   AlertCircle,
   VolumeX,
   X,
+  Image as ImageIcon,
 } from "lucide-react";
 import ReportStoryModal from "@/components/ReportStoryModal";
 
@@ -131,6 +133,7 @@ function ChapterReaderContent() {
 
   // Comments State
   const [commentText, setCommentText] = useState("");
+  const [selectedCommentGif, setSelectedCommentGif] = useState<string | null>(null);
   const [isSpoiler, setIsSpoiler] = useState(false);
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   const [commentFeedback, setCommentFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
@@ -157,9 +160,19 @@ function ChapterReaderContent() {
   // Reply and Reaction State
   const [replyingToCommentId, setReplyingToCommentId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState("");
+  const [selectedReplyGif, setSelectedReplyGif] = useState<string | null>(null);
   const [isReplySpoiler, setIsReplySpoiler] = useState(false);
   const [isSubmittingReply, setIsSubmittingReply] = useState(false);
   const [expandedReplies, setExpandedReplies] = useState<Record<string, boolean>>({});
+
+  // GIF Picker Modal State
+  const [gifPickerModal, setGifPickerModal] = useState<{
+    isOpen: boolean;
+    target: "comment" | "reply";
+  }>({
+    isOpen: false,
+    target: "comment",
+  });
 
   const [commentsList, setCommentsList] = useState<any[]>([
     {
@@ -218,6 +231,7 @@ function ChapterReaderContent() {
               user: c.user?.displayName || `@${c.user?.username || "reader"}`,
               avatar: c.user?.avatarUrl || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80",
               content: c.content,
+              gifUrl: c.gifUrl || null,
               createdAt: new Date(c.createdAt).toLocaleDateString(),
               isSpoiler: c.isSpoiler,
               isRemoved: c.isRemoved,
@@ -234,6 +248,7 @@ function ChapterReaderContent() {
                     user: r.user?.displayName || `@${r.user?.username || "reader"}`,
                     avatar: r.user?.avatarUrl || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80",
                     content: r.content,
+                    gifUrl: r.gifUrl || null,
                     createdAt: new Date(r.createdAt).toLocaleDateString(),
                     isSpoiler: r.isSpoiler,
                     isRemoved: r.isRemoved,
@@ -339,7 +354,7 @@ function ChapterReaderContent() {
       setAuthModalOpen(true);
       return;
     }
-    if (!commentText.trim() || isSubmittingComment) return;
+    if ((!commentText.trim() && !selectedCommentGif) || isSubmittingComment) return;
 
     setIsSubmittingComment(true);
     try {
@@ -350,6 +365,7 @@ function ChapterReaderContent() {
           chapterSlug,
           storySlug: slug,
           content: commentText.trim(),
+          gifUrl: selectedCommentGif || null,
           isSpoiler,
           userId: currentUser.id,
         }),
@@ -365,6 +381,7 @@ function ChapterReaderContent() {
             user: currentUser.name || `@${currentUser.username}`,
             avatar: currentUser.avatarUrl || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80",
             content: commentText.trim(),
+            gifUrl: data.comment.gifUrl || selectedCommentGif || null,
             createdAt: "Just now",
             isSpoiler,
             isRemoved: false,
@@ -376,6 +393,7 @@ function ChapterReaderContent() {
           ...prev,
         ]);
         setCommentText("");
+        setSelectedCommentGif(null);
         if (typeof window !== "undefined" && slug && chapterSlug) {
           sessionStorage.removeItem(`ficforge_comment_draft_${slug}_${chapterSlug}`);
         }
@@ -403,6 +421,7 @@ function ChapterReaderContent() {
           user: currentUser.name || `@${currentUser.username}`,
           avatar: currentUser.avatarUrl || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80",
           content: commentText.trim(),
+          gifUrl: selectedCommentGif || null,
           createdAt: "Just now",
           isSpoiler,
           isRemoved: false,
@@ -414,6 +433,7 @@ function ChapterReaderContent() {
         ...prev,
       ]);
       setCommentText("");
+      setSelectedCommentGif(null);
       if (typeof window !== "undefined" && slug && chapterSlug) {
         sessionStorage.removeItem(`ficforge_comment_draft_${slug}_${chapterSlug}`);
       }
@@ -530,7 +550,7 @@ function ChapterReaderContent() {
       setAuthModalOpen(true);
       return;
     }
-    if (!replyText.trim() || isSubmittingReply) return;
+    if ((!replyText.trim() && !selectedReplyGif) || isSubmittingReply) return;
 
     setIsSubmittingReply(true);
     try {
@@ -541,6 +561,7 @@ function ChapterReaderContent() {
           chapterSlug,
           storySlug: slug,
           content: replyText.trim(),
+          gifUrl: selectedReplyGif || null,
           isSpoiler: isReplySpoiler,
           userId: currentUser.id,
           parentId: parentCommentId,
@@ -556,6 +577,7 @@ function ChapterReaderContent() {
           user: currentUser.name || `@${currentUser.username}`,
           avatar: currentUser.avatarUrl || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80",
           content: replyText.trim(),
+          gifUrl: data.comment.gifUrl || selectedReplyGif || null,
           createdAt: "Just now",
           isSpoiler: isReplySpoiler,
           isRemoved: false,
@@ -577,6 +599,7 @@ function ChapterReaderContent() {
           })
         );
         setReplyText("");
+        setSelectedReplyGif(null);
         setIsReplySpoiler(false);
         setReplyingToCommentId(null);
         setExpandedReplies((prev) => ({ ...prev, [parentCommentId]: true }));
@@ -1295,21 +1318,68 @@ function ChapterReaderContent() {
                   }
                   className="w-full bg-transparent border-none text-sm outline-none resize-none placeholder-current/40 disabled:cursor-not-allowed"
                 />
-                <div className="flex items-center justify-between pt-3 border-t border-current/10 mt-2">
-                  <label className={`flex items-center gap-2 text-xs font-semibold ${isUserMuted ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}>
-                    <input
-                      type="checkbox"
-                      disabled={isUserMuted}
-                      checked={isSpoiler}
-                      onChange={(e) => setIsSpoiler(e.target.checked)}
-                      className="rounded accent-[#F97316]"
+
+                {/* Selected GIF Preview */}
+                {selectedCommentGif && (
+                  <div className="relative inline-block mt-2 mb-1 rounded-xl overflow-hidden border border-purple-500/50 bg-black/50 shadow-md">
+                    <img
+                      src={selectedCommentGif}
+                      alt="Selected reaction GIF"
+                      className="h-28 max-w-xs object-cover rounded-lg"
                     />
-                    <span>Contains spoilers</span>
-                  </label>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCommentGif(null)}
+                      className="absolute top-1 right-1 p-1 bg-black/80 hover:bg-rose-600 text-white rounded-full transition-colors cursor-pointer"
+                      title="Remove GIF"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                    <div className="absolute bottom-1 left-1.5 px-1.5 py-0.5 rounded bg-purple-600/90 text-[9px] font-black uppercase text-white tracking-wider">
+                      GIF
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between pt-3 border-t border-current/10 mt-2">
+                  <div className="flex items-center gap-3">
+                    <label className={`flex items-center gap-2 text-xs font-semibold ${isUserMuted ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}>
+                      <input
+                        type="checkbox"
+                        disabled={isUserMuted}
+                        checked={isSpoiler}
+                        onChange={(e) => setIsSpoiler(e.target.checked)}
+                        className="rounded accent-[#F97316]"
+                      />
+                      <span>Contains spoilers</span>
+                    </label>
+
+                    <button
+                      type="button"
+                      disabled={isUserMuted}
+                      onClick={() => {
+                        if (!currentUser) {
+                          setAuthModalType("comment");
+                          setAuthModalOpen(true);
+                          return;
+                        }
+                        setGifPickerModal({ isOpen: true, target: "comment" });
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                        selectedCommentGif
+                          ? "border-purple-500 bg-purple-500/20 text-purple-300"
+                          : "border-current/20 hover:border-purple-400 hover:text-purple-300 text-current/70"
+                      } ${isUserMuted ? "opacity-40 cursor-not-allowed" : ""}`}
+                      title="Attach Reaction GIF"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      <span>GIF</span>
+                    </button>
+                  </div>
 
                   <button
                     type="submit"
-                    disabled={isUserMuted || isSubmittingComment || !commentText.trim()}
+                    disabled={isUserMuted || isSubmittingComment || (!commentText.trim() && !selectedCommentGif)}
                     className="rounded-lg bg-[#6D5DFB] hover:bg-[#5B4BE0] disabled:opacity-40 px-4 py-2 text-xs font-black text-white shadow-md transition-all cursor-pointer disabled:cursor-not-allowed"
                   >
                     {isUserMuted ? "Commenting Muted" : isSubmittingComment ? "Posting..." : "Post Comment"}
@@ -1417,7 +1487,19 @@ function ChapterReaderContent() {
                           )}
                         </div>
                       </div>
-                      <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-wrap">{c.content}</p>
+                      {c.content && <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-wrap">{c.content}</p>}
+
+                      {/* Reaction GIF Attachment */}
+                      {c.gifUrl && (
+                        <div className="mt-2.5 max-w-xs sm:max-w-sm rounded-xl overflow-hidden border border-white/10 shadow-md bg-black/40">
+                          <img
+                            src={c.gifUrl}
+                            alt="Reaction GIF"
+                            className="w-full max-h-56 object-contain rounded-xl"
+                            loading="lazy"
+                          />
+                        </div>
+                      )}
 
                       {/* Comment Action Toolbar: Like, Reply, Toggle Threaded Replies */}
                       <div className="flex items-center gap-2 sm:gap-3 mt-3 pt-2.5 border-t border-current/10 text-xs">
@@ -1500,16 +1582,54 @@ function ChapterReaderContent() {
                           autoFocus
                         />
 
-                        <div className="flex items-center justify-between pt-1">
-                          <label className="flex items-center gap-1.5 text-[11px] text-slate-400 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={isReplySpoiler}
-                              onChange={(e) => setIsReplySpoiler(e.target.checked)}
-                              className="rounded accent-[#F97316]"
+                        {/* Selected Reply GIF Preview */}
+                        {selectedReplyGif && (
+                          <div className="relative inline-block mt-1 mb-1 rounded-xl overflow-hidden border border-purple-500/50 bg-black/50 shadow-md">
+                            <img
+                              src={selectedReplyGif}
+                              alt="Selected reply GIF"
+                              className="h-24 max-w-xs object-cover rounded-lg"
                             />
-                            <span>Spoiler</span>
-                          </label>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedReplyGif(null)}
+                              className="absolute top-1 right-1 p-0.5 bg-black/80 hover:bg-rose-600 text-white rounded-full transition-colors cursor-pointer"
+                              title="Remove GIF"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                            <div className="absolute bottom-1 left-1.5 px-1 py-0.2 rounded bg-purple-600/90 text-[8px] font-black uppercase text-white tracking-wider">
+                              GIF
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-between pt-1">
+                          <div className="flex items-center gap-2.5">
+                            <label className="flex items-center gap-1.5 text-[11px] text-slate-400 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={isReplySpoiler}
+                                onChange={(e) => setIsReplySpoiler(e.target.checked)}
+                                className="rounded accent-[#F97316]"
+                              />
+                              <span>Spoiler</span>
+                            </label>
+
+                            <button
+                              type="button"
+                              onClick={() => setGifPickerModal({ isOpen: true, target: "reply" })}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                                selectedReplyGif
+                                  ? "border-purple-500 bg-purple-500/20 text-purple-300"
+                                  : "border-white/10 hover:border-purple-400 hover:text-purple-300 text-slate-400"
+                              }`}
+                              title="Attach Reaction GIF"
+                            >
+                              <ImageIcon className="w-3 h-3" />
+                              <span>GIF</span>
+                            </button>
+                          </div>
 
                           <div className="flex items-center gap-2">
                             <button
@@ -1517,6 +1637,7 @@ function ChapterReaderContent() {
                               onClick={() => {
                                 setReplyingToCommentId(null);
                                 setReplyText("");
+                                setSelectedReplyGif(null);
                               }}
                               className="px-3 py-1.5 text-xs text-slate-400 hover:text-white rounded-lg cursor-pointer"
                             >
@@ -1525,7 +1646,7 @@ function ChapterReaderContent() {
                             <button
                               type="button"
                               onClick={() => handleSubmitReply(c.id)}
-                              disabled={isSubmittingReply || !replyText.trim()}
+                              disabled={isSubmittingReply || (!replyText.trim() && !selectedReplyGif)}
                               className="px-4 py-1.5 bg-[#6D5DFB] hover:bg-[#5B4BE0] disabled:opacity-40 text-xs font-bold text-white rounded-lg shadow-md transition-all cursor-pointer flex items-center gap-1.5"
                             >
                               {isSubmittingReply ? (
@@ -1633,9 +1754,23 @@ function ChapterReaderContent() {
                                   </div>
                                 </div>
 
-                                <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-wrap text-slate-300">
-                                  {reply.content}
-                                </p>
+                                {reply.content && (
+                                  <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-wrap text-slate-300">
+                                    {reply.content}
+                                  </p>
+                                )}
+
+                                {/* Reply Reaction GIF Attachment */}
+                                {reply.gifUrl && (
+                                  <div className="mt-2 max-w-[260px] sm:max-w-xs rounded-xl overflow-hidden border border-white/10 shadow-md bg-black/40">
+                                    <img
+                                      src={reply.gifUrl}
+                                      alt="Reaction GIF"
+                                      className="w-full max-h-48 object-contain rounded-xl"
+                                      loading="lazy"
+                                    />
+                                  </div>
+                                )}
 
                                 {/* Reply Toolbar */}
                                 <div className="flex items-center gap-3 mt-2 pt-1.5 border-t border-current/10 text-xs">
@@ -1797,6 +1932,19 @@ function ChapterReaderContent() {
           </div>
         </div>
       )}
+
+      {/* Reaction GIF Picker Modal */}
+      <GifPickerModal
+        isOpen={gifPickerModal.isOpen}
+        onClose={() => setGifPickerModal((prev) => ({ ...prev, isOpen: false }))}
+        onSelectGif={(url) => {
+          if (gifPickerModal.target === "reply") {
+            setSelectedReplyGif(url);
+          } else {
+            setSelectedCommentGif(url);
+          }
+        }}
+      />
     </div>
   );
 }

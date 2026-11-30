@@ -3734,9 +3734,23 @@ export default function AdminDashboardPage() {
 
                       {/* Comment Body */}
                       <div className="mt-4 p-4 rounded-xl bg-slate-950/80 border border-white/5 space-y-2">
-                        <p className="text-xs sm:text-sm text-slate-200 leading-relaxed font-sans whitespace-pre-wrap">
-                          {c.content}
-                        </p>
+                        {c.content && (
+                          <p className="text-xs sm:text-sm text-slate-200 leading-relaxed font-sans whitespace-pre-wrap">
+                            {c.content}
+                          </p>
+                        )}
+
+                        {c.gifUrl && (
+                          <div className="mt-2.5 max-w-xs rounded-xl overflow-hidden border border-white/10 shadow bg-black/40">
+                            <div className="px-2.5 py-1 bg-white/5 border-b border-white/5 text-[10px] font-mono text-purple-400 font-bold flex items-center justify-between">
+                              <span>Attached Reaction GIF</span>
+                              <a href={c.gifUrl} target="_blank" rel="noopener noreferrer" className="hover:underline text-[9px] text-slate-400">
+                                Open Link ↗
+                              </a>
+                            </div>
+                            <img src={c.gifUrl} alt="Reaction GIF" className="max-h-48 w-full object-contain p-1" />
+                          </div>
+                        )}
 
                         {c.isRemoved && c.removalReason && (
                           <div className="p-2.5 rounded-lg bg-rose-950/20 border border-rose-500/20 text-xs text-rose-300 mt-2">

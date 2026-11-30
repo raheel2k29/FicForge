@@ -199,6 +199,7 @@ export async function GET(request: NextRequest) {
             role: c.user?.role || "READER",
           },
           content: "[This comment was removed by moderation staff for violating community guidelines]",
+          gifUrl: null,
           isSpoiler: false,
           isRemoved: true,
           removalReason: null,
@@ -221,6 +222,7 @@ export async function GET(request: NextRequest) {
           role: c.user?.role || "READER",
         },
         content: c.content,
+        gifUrl: c.gifUrl || null,
         isSpoiler: c.isSpoiler,
         isRemoved: c.isRemoved,
         removalReason: isStaff ? c.removalReason : null,
@@ -248,7 +250,7 @@ export async function POST(request: NextRequest) {
   try {
     const session = await getServerSession();
     const body = await request.json().catch(() => ({}));
-    const { action, commentId, chapterSlug, storySlug, chapterId, content, isSpoiler, userId, parentId } = body;
+    const { action, commentId, chapterSlug, storySlug, chapterId, content, isSpoiler, userId, parentId, gifUrl } = body;
 
     // ==========================================
     // ACTION: TOGGLE_LIKE (Like / Reaction)
@@ -390,9 +392,12 @@ export async function POST(request: NextRequest) {
       console.warn("Mute check warning:", muteCheckErr);
     }
 
-    if (!content || !content.trim()) {
+    const cleanContent = (content || "").trim();
+    const cleanGifUrl = typeof gifUrl === "string" && gifUrl.trim() ? gifUrl.trim() : null;
+
+    if (!cleanContent && !cleanGifUrl) {
       return NextResponse.json(
-        { success: false, message: "Comment body cannot be empty." },
+        { success: false, message: "Comment must have text or a GIF." },
         { status: 400 }
       );
     }
@@ -443,7 +448,8 @@ export async function POST(request: NextRequest) {
         userId: effectiveUserId,
         chapterId: targetChapterId,
         parentId: parentId || null,
-        content: content.trim(),
+        content: cleanContent || "",
+        gifUrl: cleanGifUrl,
         isSpoiler: !!isSpoiler,
       },
       include: {
@@ -477,6 +483,7 @@ export async function POST(request: NextRequest) {
           role: newComment.user?.role || "READER",
         },
         content: newComment.content,
+        gifUrl: newComment.gifUrl || null,
         isSpoiler: newComment.isSpoiler,
         isRemoved: false,
         isFlagged: false,

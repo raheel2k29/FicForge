@@ -357,6 +357,7 @@ model Comment {
   parent        Comment?      @relation("ThreadedComments", fields: [parentId], references: [id], onDelete: Cascade)
   replies       Comment[]     @relation("ThreadedComments")
   content       String        @db.Text
+  gifUrl        String?       // Reaction GIF URL (Giphy / Tenor / direct)
   isSpoiler     Boolean       @default(false)
   likesCount    Int           @default(0)
   likes         CommentLike[]
