@@ -18,6 +18,8 @@ export interface UserSession {
   avatarUrl: string;
   sparksBalance: number;
   membershipTier: "FREE" | "SUPPORTER" | "PLUS" | "ELITE";
+  commentMutedUntil?: string | null;
+  commentMuteReason?: string | null;
 }
 
 const AUTH_STORAGE_KEY = "ficforge_auth_session_v1";

@@ -88,6 +88,33 @@ export async function GET(request: NextRequest) {
 
     const session = await getServerSession();
     const isStaff = session?.role === "MODERATOR" || session?.role === "SUPER_ADMIN";
+    const readerRawId = session?.id || searchParams.get("currentUserId");
+
+    let currentUserMuteStatus: {
+      isMuted: boolean;
+      mutedUntil: string;
+      reason: string;
+    } | null = null;
+
+    if (readerRawId) {
+      try {
+        const reader = await prisma.user.findFirst({
+          where: {
+            OR: [{ id: readerRawId }, { username: readerRawId }, { email: readerRawId }],
+          },
+          select: { commentMutedUntil: true, commentMuteReason: true },
+        });
+        if (reader?.commentMutedUntil && reader.commentMutedUntil > new Date()) {
+          currentUserMuteStatus = {
+            isMuted: true,
+            mutedUntil: reader.commentMutedUntil.toISOString(),
+            reason: reader.commentMuteReason || "Community Conduct Standards",
+          };
+        }
+      } catch (err) {
+        console.warn("Could not check reader mute status:", err);
+      }
+    }
 
     const comments = await prisma.comment.findMany({
       where: { chapterId: targetChapterId },
@@ -148,7 +175,7 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    return NextResponse.json({ success: true, comments: formatted });
+    return NextResponse.json({ success: true, comments: formatted, currentUserMuteStatus });
   } catch (error: any) {
     console.error("Comments API GET error:", error);
     return NextResponse.json(
@@ -170,6 +197,55 @@ export async function POST(request: NextRequest) {
         { success: false, message: "Authentication required to post a comment." },
         { status: 401 }
       );
+    }
+
+    // Tiered Comment Mute Enforcement: Check if user is currently restricted
+    try {
+      const authorUser = await prisma.user.findFirst({
+        where: {
+          OR: [{ id: authorId }, { email: authorId }, { username: authorId }],
+        },
+        select: {
+          id: true,
+          username: true,
+          commentMutedUntil: true,
+          commentMuteReason: true,
+        },
+      });
+
+      if (authorUser && authorUser.commentMutedUntil) {
+        const now = new Date();
+        if (authorUser.commentMutedUntil > now) {
+          const msRemaining = authorUser.commentMutedUntil.getTime() - now.getTime();
+          const hoursRemaining = Math.ceil(msRemaining / (1000 * 60 * 60));
+          const daysRemaining = Math.floor(hoursRemaining / 24);
+          const durationText =
+            daysRemaining > 0
+              ? `${daysRemaining} day${daysRemaining > 1 ? "s" : ""} and ${hoursRemaining % 24} hour${hoursRemaining % 24 !== 1 ? "s" : ""}`
+              : `${hoursRemaining} hour${hoursRemaining > 1 ? "s" : ""}`;
+
+          const expiryFormatted = authorUser.commentMutedUntil.toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+          });
+
+          return NextResponse.json(
+            {
+              success: false,
+              isMuted: true,
+              mutedUntil: authorUser.commentMutedUntil.toISOString(),
+              reason: authorUser.commentMuteReason || "Community Conduct Standards",
+              message: `Your commenting privileges are temporarily suspended for another ${durationText} (until ${expiryFormatted}). Reason: ${authorUser.commentMuteReason || "Violation of Community Guidelines"}.`,
+            },
+            { status: 403 }
+          );
+        }
+      }
+    } catch (muteCheckErr) {
+      console.warn("Mute check warning:", muteCheckErr);
     }
 
     if (!content || !content.trim()) {

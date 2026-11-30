@@ -112,9 +112,9 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: false, message: "Notice not found." }, { status: 404 });
       }
 
-      if (!notice.isAppealable || notice.type === "COMMENT_REMOVED") {
+      if (!notice.isAppealable || notice.type === "COMMENT_REMOVED" || notice.type === "COMMENT_MUTED" || notice.type === "COMMENT_UNMUTED") {
         return NextResponse.json(
-          { success: false, message: "Comment removals are final community moderation decisions and cannot be appealed to the DMCA Clearinghouse." },
+          { success: false, message: "Comment conduct moderation decisions cannot be appealed to the DMCA Clearinghouse." },
           { status: 400 }
         );
       }

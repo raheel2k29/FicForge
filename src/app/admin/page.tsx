@@ -50,6 +50,8 @@ import {
   Filter,
   MessageSquare,
   ShieldAlert,
+  VolumeX,
+  Volume2,
 } from "lucide-react";
 import AdminOverviewCharts from "@/components/AdminOverviewCharts";
 
@@ -63,6 +65,9 @@ interface AdminUserItem {
   avatarUrl: string;
   storyCount: number;
   sparksBalance: number;
+  commentMutedUntil?: string | null;
+  commentMuteReason?: string | null;
+  isCommentMuted?: boolean;
   createdAt: string;
 }
 
@@ -137,6 +142,27 @@ export default function AdminDashboardPage() {
     storyTitle: "",
     chapterNumber: 1,
     reason: "FicForge Community Guidelines §2.1 — Harassment & Targeted Abuse",
+    isLoading: false,
+  });
+
+  // Tiered Comment Mute Modal State
+  const [muteUserModal, setMuteUserModal] = useState<{
+    isOpen: boolean;
+    userId: string;
+    username: string;
+    name: string;
+    durationHours: number; // 24, 72, 168, 720
+    reason: string;
+    notes: string;
+    isLoading: boolean;
+  }>({
+    isOpen: false,
+    userId: "",
+    username: "",
+    name: "",
+    durationHours: 24,
+    reason: "FicForge Community Guidelines §2.1 — Harassment & Targeted Abuse in Comments",
+    notes: "",
     isLoading: false,
   });
 
@@ -428,6 +454,92 @@ export default function AdminDashboardPage() {
       setFeedback({ type: "error", message: err.message || "Network error" });
     }
     setTimeout(() => setFeedback(null), 4000);
+  };
+
+  // Tiered Comment Mute Handlers
+  const handleOpenMuteUserModal = (target: { id?: string; userId?: string; username?: string; name?: string }) => {
+    const uid = target.id || target.userId || "";
+    const uName = target.username || "reader";
+    const displayName = target.name || `@${uName}`;
+    setMuteUserModal({
+      isOpen: true,
+      userId: uid,
+      username: uName,
+      name: displayName,
+      durationHours: 24,
+      reason: "FicForge Community Guidelines §2.1 — Harassment & Targeted Abuse in Comments",
+      notes: "",
+      isLoading: false,
+    });
+  };
+
+  const handleConfirmMuteUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!muteUserModal.userId && !muteUserModal.username) return;
+
+    setMuteUserModal((prev) => ({ ...prev, isLoading: true }));
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "MUTE_USER_COMMENTS",
+          targetUserId: muteUserModal.userId || muteUserModal.username,
+          durationHours: muteUserModal.durationHours,
+          reason: muteUserModal.reason,
+          notes: muteUserModal.notes,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setFeedback({
+          type: "success",
+          message: data.message || `Commenting privileges suspended for @${muteUserModal.username}.`,
+        });
+        setMuteUserModal((prev) => ({ ...prev, isOpen: false }));
+        fetchAdminData();
+        fetchCommentsQueue();
+        fetchAuditLogs();
+      } else {
+        setFeedback({ type: "error", message: data.message || "Failed to apply comment restriction." });
+      }
+    } catch (err: any) {
+      setFeedback({ type: "error", message: err.message || "Network error" });
+    } finally {
+      setMuteUserModal((prev) => ({ ...prev, isLoading: false }));
+      setTimeout(() => setFeedback(null), 4000);
+    }
+  };
+
+  const handleUnmuteUser = async (userId: string, username: string) => {
+    if (!window.confirm(`Lift commenting restrictions early for @${username}?`)) return;
+
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "UNMUTE_USER_COMMENTS",
+          targetUserId: userId,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setFeedback({
+          type: "success",
+          message: `Commenting privileges restored for @${username}.`,
+        });
+        fetchAdminData();
+        fetchCommentsQueue();
+        fetchAuditLogs();
+      } else {
+        setFeedback({ type: "error", message: data.message || "Failed to lift comment restriction." });
+      }
+    } catch (err: any) {
+      setFeedback({ type: "error", message: err.message || "Network error" });
+    } finally {
+      setTimeout(() => setFeedback(null), 4000);
+    }
   };
 
   const handleAdminLogout = () => {
@@ -1817,6 +1929,7 @@ export default function AdminDashboardPage() {
                       <th className="py-3 px-4">Email</th>
                       <th className="py-3 px-4">Role / Account Type</th>
                       <th className="py-3 px-4">Verified</th>
+                      <th className="py-3 px-4">Comment Privileges</th>
                       <th className="py-3 px-4">Stories Authored</th>
                       <th className="py-3 px-4">Sparks Balance</th>
                       <th className="py-3 px-4 text-right">Registration</th>
@@ -1882,6 +1995,36 @@ export default function AdminDashboardPage() {
                           >
                             {u.isVerified ? "✓ Verified" : "Unverified"}
                           </button>
+                        </td>
+
+                        {/* Comment Privileges / Tiered Mute */}
+                        <td className="py-3.5 px-4">
+                          {u.commentMutedUntil && new Date(u.commentMutedUntil) > new Date() ? (
+                            <div className="flex items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                                <VolumeX className="h-3 w-3" />
+                                <span>Muted ({new Date(u.commentMutedUntil).toLocaleDateString()})</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleUnmuteUser(u.id, u.username)}
+                                className="text-[10px] text-slate-400 hover:text-white underline cursor-pointer"
+                                title="Lift restriction early"
+                              >
+                                Lift
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenMuteUserModal(u)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold border border-white/10 bg-white/5 hover:bg-purple-500/10 hover:border-purple-500/30 hover:text-purple-300 text-slate-400 transition-all cursor-pointer"
+                              title="Apply Tiered Comment Mute (24h, 3d, 7d, 30d)"
+                            >
+                              <VolumeX className="h-3 w-3" />
+                              <span>Mute</span>
+                            </button>
+                          )}
                         </td>
 
                         <td className="py-3.5 px-4 font-mono">{u.storyCount}</td>
@@ -3179,6 +3322,32 @@ export default function AdminDashboardPage() {
                           </button>
                         )}
 
+                        {/* Tiered Comment Mute Action */}
+                        {c.user?.commentMutedUntil && new Date(c.user.commentMutedUntil) > new Date() ? (
+                          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-mono">
+                            <VolumeX className="h-3.5 w-3.5" />
+                            <span>Muted ({new Date(c.user.commentMutedUntil).toLocaleDateString()})</span>
+                            <button
+                              type="button"
+                              onClick={() => handleUnmuteUser(c.userId, c.user?.username)}
+                              className="ml-1 text-[10px] text-white underline hover:text-rose-200 cursor-pointer"
+                              title="Lift comment restriction early"
+                            >
+                              Lift
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenMuteUserModal({ id: c.userId, username: c.user?.username, name: c.user?.profile?.displayName })}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-purple-500/30 bg-purple-500/10 hover:bg-purple-500/20 text-xs font-bold text-purple-300 transition-all cursor-pointer"
+                            title="Apply Tiered Comment Mute (24h, 3d, 7d, 30d)"
+                          >
+                            <VolumeX className="h-3.5 w-3.5" />
+                            <span>Mute User</span>
+                          </button>
+                        )}
+
                         {/* Dismiss Flag Action */}
                         {c.isFlagged && (
                           <button
@@ -3926,6 +4095,159 @@ export default function AdminDashboardPage() {
                     <>
                       <ShieldAlert className="h-3.5 w-3.5" />
                       <span>Confirm Removal & Log Audit</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* MODAL 5: TIERED USER COMMENT RESTRICTION (MUTE) MODAL     */}
+      {/* ========================================================= */}
+      {muteUserModal.isOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="w-full max-w-lg rounded-3xl border border-white/15 bg-slate-950 p-6 sm:p-8 space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/10 pb-4">
+              <div className="flex items-center gap-2 text-purple-400">
+                <VolumeX className="h-5 w-5" />
+                <h3 className="text-lg font-black text-white">Tiered Comment Restriction</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMuteUserModal((prev) => ({ ...prev, isOpen: false }))}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Target User Banner */}
+            <div className="p-3.5 rounded-2xl bg-slate-900 border border-white/10 flex items-center justify-between">
+              <div>
+                <span className="text-xs text-slate-400 block">Target Account</span>
+                <strong className="text-sm font-bold text-white block">
+                  {muteUserModal.name} <span className="font-mono text-purple-300 font-normal">(@{muteUserModal.username})</span>
+                </strong>
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-purple-500/10 border border-purple-500/30 text-[10px] font-mono text-purple-300 font-bold">
+                COMMUNITY ENFORCEMENT
+              </span>
+            </div>
+
+            <form onSubmit={handleConfirmMuteUser} className="space-y-4">
+              {/* Duration Tiers Selector */}
+              <div>
+                <label className="block text-xs font-black uppercase tracking-wider text-slate-300 mb-2">
+                  Restriction Duration Tier
+                </label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {[
+                    { hours: 24, label: "24 Hours", tag: "⚡ Cool-off", desc: "First offense / heated dispute" },
+                    { hours: 72, label: "3 Days", tag: "⏱️ Short Mute", desc: "Repeat disruption / flame wars" },
+                    { hours: 168, label: "7 Days", tag: "📅 1 Week", desc: "Targeted harassment / slurs" },
+                    { hours: 720, label: "30 Days", tag: "🛑 1 Month", desc: "Severe toxicity / persistent abuse" },
+                  ].map((tier) => (
+                    <button
+                      key={tier.hours}
+                      type="button"
+                      onClick={() => setMuteUserModal((prev) => ({ ...prev, durationHours: tier.hours }))}
+                      className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                        muteUserModal.durationHours === tier.hours
+                          ? "border-purple-500 bg-purple-950/40 shadow-lg shadow-purple-950/50"
+                          : "border-white/10 bg-slate-900/60 hover:bg-slate-900 hover:border-white/20"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <strong className="text-xs font-black text-white">{tier.label}</strong>
+                        <span className="text-[10px] font-mono font-bold text-purple-300 bg-purple-500/20 px-2 py-0.5 rounded-full">
+                          {tier.tag}
+                        </span>
+                      </div>
+                      <span className="block text-[11px] text-slate-400 mt-1 leading-snug">{tier.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Policy Preset */}
+              <div>
+                <label className="block text-xs font-black uppercase tracking-wider text-slate-300 mb-1.5">
+                  Community Conduct Policy Violated
+                </label>
+                <select
+                  value={muteUserModal.reason}
+                  onChange={(e) => setMuteUserModal((prev) => ({ ...prev, reason: e.target.value }))}
+                  style={{ colorScheme: "dark" }}
+                  className="w-full h-11 rounded-xl border border-white/15 bg-slate-900 px-3 text-xs font-bold text-white outline-none focus:border-purple-500"
+                >
+                  <option value="FicForge Community Guidelines §2.1 — Harassment, Bullying or Abusive Language in Comments" className="bg-[#0A1020] text-slate-200">
+                    FicForge Community Guidelines §2.1 — Harassment, Bullying or Abusive Language
+                  </option>
+                  <option value="FicForge Community Guidelines §2.2 — Severe Unmarked Plot Spoilers" className="bg-[#0A1020] text-slate-200">
+                    FicForge Community Guidelines §2.2 — Severe Unmarked Plot Spoilers
+                  </option>
+                  <option value="FicForge Community Guidelines §2.3 — Hate Speech, Slurs or Targeted Toxicity" className="bg-[#0A1020] text-slate-200">
+                    FicForge Community Guidelines §2.3 — Hate Speech, Slurs or Targeted Toxicity
+                  </option>
+                  <option value="FicForge Community Guidelines §2.4 — Spam, Self-Promotion, Scams or Unauthorized Advertising" className="bg-[#0A1020] text-slate-200">
+                    FicForge Community Guidelines §2.4 — Spam, Scams or Advertising
+                  </option>
+                  <option value="FicForge TOS §6.1 — Doxxing, Personal Threats or Coordinated Trolling" className="bg-[#0A1020] text-slate-200">
+                    FicForge TOS §6.1 — Doxxing, Personal Threats or Trolling
+                  </option>
+                  <option value="Custom Policy Violation Finding" className="bg-[#0A1020] text-slate-200">
+                    Custom Policy Violation Finding
+                  </option>
+                </select>
+              </div>
+
+              {/* Staff Justification / Notes */}
+              <div>
+                <label className="block text-xs font-black uppercase tracking-wider text-slate-300 mb-1.5 flex items-center justify-between">
+                  <span>Enforcement Finding & Justification</span>
+                  <span className="text-[10px] font-mono text-purple-400">audit trail logged</span>
+                </label>
+                <textarea
+                  value={muteUserModal.reason}
+                  onChange={(e) => setMuteUserModal((prev) => ({ ...prev, reason: e.target.value }))}
+                  required
+                  rows={2}
+                  className="w-full rounded-xl border border-white/15 bg-slate-900 p-3 text-xs text-slate-200 outline-none focus:border-purple-500 font-sans leading-relaxed"
+                  placeholder="Enter specific justification for applying this mute..."
+                />
+              </div>
+
+              {/* Informational Guidance Notice */}
+              <div className="p-3 rounded-xl bg-purple-950/20 border border-purple-500/20 text-[11px] text-purple-200/90 leading-relaxed">
+                ℹ️ User will be blocked from posting comments on any chapter for the selected duration. Reading progress, library bookmarks, and author studio access remain completely unaffected.
+              </div>
+
+              {/* Actions */}
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setMuteUserModal((prev) => ({ ...prev, isOpen: false }))}
+                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-400 hover:text-white cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={muteUserModal.isLoading || !muteUserModal.reason.trim()}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-xs font-black text-white shadow-lg shadow-purple-950/50 hover:opacity-95 disabled:opacity-40 transition-all cursor-pointer"
+                >
+                  {muteUserModal.isLoading ? (
+                    <>
+                      <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                      <span>Applying Mute...</span>
+                    </>
+                  ) : (
+                    <>
+                      <VolumeX className="h-3.5 w-3.5" />
+                      <span>Confirm Mute & Log Audit</span>
                     </>
                   )}
                 </button>

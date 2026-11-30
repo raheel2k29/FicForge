@@ -104,6 +104,9 @@ export async function GET(request: NextRequest) {
         avatarUrl: u.profile?.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
         storyCount: u._count?.stories || 0,
         sparksBalance: (u.wallet?.purchasedSparks || 0) + (u.wallet?.bonusSparks || 0),
+        commentMutedUntil: u.commentMutedUntil?.toISOString() || null,
+        commentMuteReason: u.commentMuteReason || null,
+        isCommentMuted: Boolean(u.commentMutedUntil && u.commentMutedUntil > new Date()),
         createdAt: u.createdAt.toISOString(),
       }));
 
@@ -634,6 +637,158 @@ export async function POST(request: NextRequest) {
         success: true,
         message: `Official policy violation notice dispatched to author successfully.`,
         notification,
+      });
+    }
+
+    // ==========================================
+    // ACTION: MUTE_USER_COMMENTS (Tiered Restrictions)
+    // ==========================================
+    if (action === "MUTE_USER_COMMENTS") {
+      const targetUserId = body.userId || body.targetUserId;
+      const durationHours = Number(body.durationHours) || 24;
+      const muteReason = body.reason || "Violating Community Conduct: Harassment in Chapter Discussions";
+      const modNotes = body.notes || "";
+
+      if (!targetUserId) {
+        return NextResponse.json({ success: false, message: "Target user ID is required." }, { status: 400 });
+      }
+
+      const user = await prisma.user.findFirst({
+        where: {
+          OR: [{ id: targetUserId }, { username: targetUserId }, { email: targetUserId }],
+        },
+        include: { profile: true },
+      });
+
+      if (!user) {
+        return NextResponse.json({ success: false, message: "User not found." }, { status: 404 });
+      }
+
+      // Calculate expiry timestamp
+      const mutedUntil = new Date(Date.now() + durationHours * 3600 * 1000);
+      let durationLabel = `${durationHours} Hours`;
+      if (durationHours === 72) durationLabel = "3 Days";
+      else if (durationHours === 168) durationLabel = "7 Days";
+      else if (durationHours === 720) durationLabel = "30 Days";
+
+      const staffName = session?.username || session?.name || "Staff Moderator";
+
+      const updatedUser = await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          commentMutedUntil: mutedUntil,
+          commentMuteReason: muteReason,
+          commentMutedAt: new Date(),
+          commentMutedBy: staffName,
+        },
+      });
+
+      // Dispatch Official User Notification
+      const notification = await prisma.notification.create({
+        data: {
+          userId: user.id,
+          type: "COMMENT_MUTED",
+          title: `Account Notice: Comment Privileges Suspended (${durationLabel})`,
+          message: `Your commenting privileges on FicForge have been temporarily suspended for ${durationLabel} (until ${mutedUntil.toLocaleString()}) by platform moderation staff. Reason: ${muteReason}. You can still browse and read stories without interruption.`,
+          policyViolated: muteReason,
+          actionTaken: `Commenting Privileges Muted (${durationLabel})`,
+          reason: muteReason,
+          moderatorNotes: modNotes || `Muted for ${durationLabel} by ${staffName}`,
+          isAppealable: false,
+        },
+      });
+
+      // Immutable Audit Log Entry
+      await recordAuditLog({
+        moderatorId: session?.id || "admin_master",
+        moderatorName: staffName,
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "USER_COMMENT_MUTED",
+        targetType: "USER",
+        targetId: user.id,
+        targetTitle: `@${user.username}`,
+        details: `User @${user.username} commenting privileges muted for ${durationLabel} (until ${mutedUntil.toISOString()}). Reason: ${muteReason}`,
+        reason: muteReason,
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `Commenting privileges for @${user.username} suspended for ${durationLabel} (until ${mutedUntil.toLocaleString()}).`,
+        user: {
+          id: updatedUser.id,
+          username: updatedUser.username,
+          commentMutedUntil: updatedUser.commentMutedUntil,
+          commentMuteReason: updatedUser.commentMuteReason,
+        },
+        notification,
+      });
+    }
+
+    // ==========================================
+    // ACTION: UNMUTE_USER_COMMENTS (Lift Restriction)
+    // ==========================================
+    if (action === "UNMUTE_USER_COMMENTS") {
+      const targetUserId = body.userId || body.targetUserId;
+      if (!targetUserId) {
+        return NextResponse.json({ success: false, message: "Target user ID is required." }, { status: 400 });
+      }
+
+      const user = await prisma.user.findFirst({
+        where: {
+          OR: [{ id: targetUserId }, { username: targetUserId }, { email: targetUserId }],
+        },
+      });
+
+      if (!user) {
+        return NextResponse.json({ success: false, message: "User not found." }, { status: 404 });
+      }
+
+      const staffName = session?.username || session?.name || "Staff Moderator";
+
+      const updatedUser = await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          commentMutedUntil: null,
+          commentMuteReason: null,
+          commentMutedAt: null,
+          commentMutedBy: null,
+        },
+      });
+
+      // Dispatch Restoration Notice
+      await prisma.notification.create({
+        data: {
+          userId: user.id,
+          type: "COMMENT_UNMUTED",
+          title: "Comment Privileges Restored",
+          message: "Your commenting privileges on FicForge have been restored by moderation staff. Please continue to engage respectfully and adhere to our community conduct guidelines in chapter discussions.",
+          actionTaken: "Comment Restriction Lifted",
+          isAppealable: false,
+        },
+      });
+
+      // Immutable Audit Log
+      await recordAuditLog({
+        moderatorId: session?.id || "admin_master",
+        moderatorName: staffName,
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "USER_COMMENT_UNMUTED",
+        targetType: "USER",
+        targetId: user.id,
+        targetTitle: `@${user.username}`,
+        details: `User @${user.username} comment restriction lifted early by staff.`,
+        reason: "Moderator early lift / Good conduct",
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `Commenting privileges restored for @${user.username}.`,
+        user: {
+          id: updatedUser.id,
+          username: updatedUser.username,
+          commentMutedUntil: null,
+          commentMuteReason: null,
+        },
       });
     }
 

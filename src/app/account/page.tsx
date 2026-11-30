@@ -439,6 +439,12 @@ export default function AccountPage() {
                 } else if (notice.type === "COMMENT_REMOVED") {
                   badgeStyle = "bg-rose-500/20 border-rose-500/40 text-rose-300";
                   integrityMessage = "Community Standards: Inappropriate or harassing comments are hidden to protect readers.";
+                } else if (notice.type === "COMMENT_MUTED") {
+                  badgeStyle = "bg-purple-500/20 border-purple-500/40 text-purple-300";
+                  integrityMessage = "Community Conduct: Commenting privileges temporarily suspended for conduct violations.";
+                } else if (notice.type === "COMMENT_UNMUTED") {
+                  badgeStyle = "bg-emerald-500/20 border-emerald-500/40 text-emerald-300";
+                  integrityMessage = "Account Status: Commenting privileges restored. Thank you for following community guidelines.";
                 }
 
                 return (
@@ -506,10 +512,10 @@ export default function AccountPage() {
 
                   {/* Appeal Status Section */}
                   <div className="mt-4 pt-4 border-t border-white/10">
-                    {notice.type === "COMMENT_REMOVED" ? (
+                    {notice.type === "COMMENT_REMOVED" || notice.type === "COMMENT_MUTED" || notice.type === "COMMENT_UNMUTED" ? (
                       <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400 bg-white/[0.02] p-2.5 rounded-xl border border-white/5">
-                        <span className="h-1.5 w-1.5 rounded-full bg-rose-400 shrink-0" />
-                        <span>Community Moderation Final: Comment removals for safety, harassment, or conduct standards are final and not eligible for DMCA / Safe Harbor appeal.</span>
+                        <span className="h-1.5 w-1.5 rounded-full bg-purple-400 shrink-0" />
+                        <span>Community Moderation Record: Comment conduct enforcements are temporary community safety measures and not eligible for DMCA / Safe Harbor appeal.</span>
                       </div>
                     ) : notice.type?.startsWith("REPORT_") ? (
                       <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400 bg-white/[0.02] p-2.5 rounded-xl border border-white/5">

@@ -26,6 +26,10 @@ model User {
   username      String    @unique
   role          UserRole  @default(READER)
   isVerified    Boolean   @default(false)
+  commentMutedUntil DateTime?
+  commentMuteReason String?
+  commentMutedAt    DateTime?
+  commentMutedBy    String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -517,6 +521,8 @@ enum NotificationType {
   REPORT_SUBMITTED
   REPORT_ACTIONED
   REPORT_DISMISSED
+  COMMENT_MUTED
+  COMMENT_UNMUTED
 }
 
 enum AppealStatus {
@@ -574,6 +580,8 @@ enum AuditActionType {
   COMMENT_REMOVED
   COMMENT_RESTORED
   COMMENT_FLAGGED
+  USER_COMMENT_MUTED
+  USER_COMMENT_UNMUTED
 }
 
 model ModerationAuditLog {

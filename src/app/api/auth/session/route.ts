@@ -48,6 +48,8 @@ export async function GET() {
         email: dbUser.email,
         name: dbUser.profile?.displayName || session.name || dbUser.username,
         avatarUrl: dbUser.profile?.avatarUrl || session.avatarUrl,
+        commentMutedUntil: dbUser.commentMutedUntil?.toISOString() || null,
+        commentMuteReason: dbUser.commentMuteReason || null,
       };
 
       // If database role changed (e.g. appointed as MODERATOR), re-issue encrypted session cookie

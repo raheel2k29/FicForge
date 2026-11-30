@@ -26,6 +26,7 @@ import {
   Flag,
   ShieldAlert,
   AlertCircle,
+  VolumeX,
   X,
 } from "lucide-react";
 import ReportStoryModal from "@/components/ReportStoryModal";
@@ -130,6 +131,11 @@ function ChapterReaderContent() {
   const [isSpoiler, setIsSpoiler] = useState(false);
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   const [commentFeedback, setCommentFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
+  const [userMuteStatus, setUserMuteStatus] = useState<{
+    isMuted: boolean;
+    mutedUntil: string;
+    reason: string;
+  } | null>(null);
   const [reportCommentModal, setReportCommentModal] = useState<{
     isOpen: boolean;
     commentId: string;
@@ -178,9 +184,13 @@ function ChapterReaderContent() {
       }
     }
 
-    fetch(`/api/comments?storySlug=${slug}&chapterSlug=${chapterSlug}`)
+    const userParam = currentUser?.id ? `&currentUserId=${encodeURIComponent(currentUser.id)}` : "";
+    fetch(`/api/comments?storySlug=${slug}&chapterSlug=${chapterSlug}${userParam}`)
       .then((r) => r.json())
       .then((data) => {
+        if (data.currentUserMuteStatus) {
+          setUserMuteStatus(data.currentUserMuteStatus);
+        }
         if (data.success && Array.isArray(data.comments) && data.comments.length > 0) {
           setCommentsList(
             data.comments.map((c: any) => ({
@@ -330,27 +340,14 @@ function ChapterReaderContent() {
         setIsSpoiler(false);
         setCommentFeedback({ type: "success", message: "Comment published!" });
       } else {
-        // Fallback to local append
-        setCommentsList((prev) => [
-          {
-            id: "c-" + Date.now(),
-            userId: currentUser.id,
-            username: currentUser.username,
-            user: currentUser.name || `@${currentUser.username}`,
-            avatar: currentUser.avatarUrl || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80",
-            content: commentText.trim(),
-            createdAt: "Just now",
-            isSpoiler,
-            isRemoved: false,
-            isFlagged: false,
-          },
-          ...prev,
-        ]);
-        setCommentText("");
-        if (typeof window !== "undefined" && slug && chapterSlug) {
-          sessionStorage.removeItem(`ficforge_comment_draft_${slug}_${chapterSlug}`);
+        if (data.isMuted) {
+          setUserMuteStatus({
+            isMuted: true,
+            mutedUntil: data.mutedUntil,
+            reason: data.reason,
+          });
         }
-        setIsSpoiler(false);
+        setCommentFeedback({ type: "error", message: data.message || "Unable to post comment." });
       }
     } catch {
       // Local fallback
@@ -948,40 +945,88 @@ function ChapterReaderContent() {
             )}
           </div>
 
-          {/* Comment Form */}
-          <form onSubmit={handleAddComment} className={`rounded-2xl border p-4 mb-8 ${cardStyles[theme]}`}>
-            <textarea
-              rows={3}
-              value={commentText}
-              onChange={(e) => {
-                setCommentText(e.target.value);
-                if (typeof window !== "undefined" && slug && chapterSlug) {
-                  sessionStorage.setItem(`ficforge_comment_draft_${slug}_${chapterSlug}`, e.target.value);
-                }
-              }}
-              placeholder="Leave a comment on this chapter... (keep it constructive and respectful)"
-              className="w-full bg-transparent border-none text-sm outline-none resize-none placeholder-current/40"
-            />
-            <div className="flex items-center justify-between pt-3 border-t border-current/10 mt-2">
-              <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isSpoiler}
-                  onChange={(e) => setIsSpoiler(e.target.checked)}
-                  className="rounded accent-[#F97316]"
-                />
-                <span>Contains spoilers</span>
-              </label>
+          {/* Comment Restriction Banner for Muted User */}
+          {(() => {
+            const isUserMuted = Boolean(
+              (userMuteStatus && userMuteStatus.isMuted) ||
+              (currentUser?.commentMutedUntil && new Date(currentUser.commentMutedUntil) > new Date())
+            );
+            const activeMuteExpiry = userMuteStatus?.mutedUntil || currentUser?.commentMutedUntil;
+            const activeMuteReason = userMuteStatus?.reason || currentUser?.commentMuteReason || "Community Conduct Standards";
 
-              <button
-                type="submit"
-                disabled={isSubmittingComment || !commentText.trim()}
-                className="rounded-lg bg-[#6D5DFB] hover:bg-[#5B4BE0] disabled:opacity-40 px-4 py-2 text-xs font-black text-white shadow-md transition-all cursor-pointer"
-              >
-                {isSubmittingComment ? "Posting..." : "Post Comment"}
-              </button>
-            </div>
-          </form>
+            if (!isUserMuted) return null;
+
+            return (
+              <div className="rounded-2xl border border-rose-500/30 bg-rose-950/25 p-5 mb-6 space-y-2.5 shadow-xl animate-in fade-in">
+                <div className="flex items-center gap-2 text-rose-400 font-bold text-sm">
+                  <VolumeX className="h-5 w-5 shrink-0" />
+                  <span>Commenting Privileges Temporarily Suspended</span>
+                </div>
+                <p className="text-xs text-rose-200/90 leading-relaxed">
+                  Your account is currently restricted from posting chapter comments until{" "}
+                  <strong className="text-white font-mono">
+                    {activeMuteExpiry ? new Date(activeMuteExpiry).toLocaleString() : "further notice"}
+                  </strong>{" "}
+                  due to an enforced community guidelines violation.
+                </p>
+                {activeMuteReason && (
+                  <div className="text-[11px] font-mono text-rose-300 bg-black/40 p-2.5 rounded-xl border border-rose-500/20">
+                    Policy Reason: {activeMuteReason}
+                  </div>
+                )}
+                <p className="text-[11px] text-slate-400">
+                  You can still browse stories, read chapters, and access your reading library without restriction.
+                </p>
+              </div>
+            );
+          })()}
+
+          {/* Comment Form */}
+          {(() => {
+            const isUserMuted = Boolean(
+              (userMuteStatus && userMuteStatus.isMuted) ||
+              (currentUser?.commentMutedUntil && new Date(currentUser.commentMutedUntil) > new Date())
+            );
+
+            return (
+              <form onSubmit={handleAddComment} className={`rounded-2xl border p-4 mb-8 ${cardStyles[theme]} ${isUserMuted ? "opacity-60" : ""}`}>
+                <textarea
+                  rows={3}
+                  value={isUserMuted ? "" : commentText}
+                  disabled={isUserMuted}
+                  onChange={(e) => {
+                    if (isUserMuted) return;
+                    setCommentText(e.target.value);
+                    if (typeof window !== "undefined" && slug && chapterSlug) {
+                      sessionStorage.setItem(`ficforge_comment_draft_${slug}_${chapterSlug}`, e.target.value);
+                    }
+                  }}
+                  placeholder={isUserMuted ? "Commenting privileges temporarily suspended on this account." : "Leave a comment on this chapter... (keep it constructive and respectful)"}
+                  className="w-full bg-transparent border-none text-sm outline-none resize-none placeholder-current/40 disabled:cursor-not-allowed"
+                />
+                <div className="flex items-center justify-between pt-3 border-t border-current/10 mt-2">
+                  <label className={`flex items-center gap-2 text-xs font-semibold ${isUserMuted ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}>
+                    <input
+                      type="checkbox"
+                      disabled={isUserMuted}
+                      checked={isSpoiler}
+                      onChange={(e) => setIsSpoiler(e.target.checked)}
+                      className="rounded accent-[#F97316]"
+                    />
+                    <span>Contains spoilers</span>
+                  </label>
+
+                  <button
+                    type="submit"
+                    disabled={isUserMuted || isSubmittingComment || !commentText.trim()}
+                    className="rounded-lg bg-[#6D5DFB] hover:bg-[#5B4BE0] disabled:opacity-40 px-4 py-2 text-xs font-black text-white shadow-md transition-all cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    {isUserMuted ? "Commenting Muted" : isSubmittingComment ? "Posting..." : "Post Comment"}
+                  </button>
+                </div>
+              </form>
+            );
+          })()}
 
           {/* Comments List */}
           <div className="space-y-4">
