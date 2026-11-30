@@ -288,6 +288,13 @@ export async function PATCH(request: NextRequest) {
 
     // 1. ACTION: FLAG (User Report)
     if (action === "FLAG") {
+      if (comment.isRemoved) {
+        return NextResponse.json(
+          { success: false, message: "This comment has already been removed by moderation staff." },
+          { status: 400 }
+        );
+      }
+
       const flagReason = reason || "Inappropriate Content / Policy Violation";
       const reporterRawId = session?.id || body.reporterUserId;
 
@@ -298,6 +305,20 @@ export async function PATCH(request: NextRequest) {
             OR: [{ id: reporterRawId }, { email: reporterRawId }, { username: reporterRawId }],
           },
         });
+      }
+
+      // Hard-lock: User cannot report their own comment
+      const reporterId = reporterDbUser?.id || reporterRawId;
+      const isSelfReport =
+        (reporterId && comment.userId && reporterId === comment.userId) ||
+        (reporterDbUser?.username && comment.user?.username && reporterDbUser.username.toLowerCase() === comment.user.username.toLowerCase()) ||
+        (reporterDbUser?.email && comment.user?.email && reporterDbUser.email.toLowerCase() === comment.user.email.toLowerCase());
+
+      if (isSelfReport) {
+        return NextResponse.json(
+          { success: false, message: "You cannot report your own comment." },
+          { status: 400 }
+        );
       }
 
       const reporterIdToSave = reporterDbUser?.id || reporterRawId || "ANONYMOUS";

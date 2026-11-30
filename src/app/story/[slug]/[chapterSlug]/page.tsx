@@ -167,9 +167,17 @@ function ChapterReaderContent() {
     },
   ]);
 
-  // Fetch comments from database
+  // Fetch comments from database & restore unsaved draft
   useEffect(() => {
     if (!slug || !chapterSlug) return;
+
+    if (typeof window !== "undefined") {
+      const savedDraft = sessionStorage.getItem(`ficforge_comment_draft_${slug}_${chapterSlug}`);
+      if (savedDraft) {
+        setCommentText(savedDraft);
+      }
+    }
+
     fetch(`/api/comments?storySlug=${slug}&chapterSlug=${chapterSlug}`)
       .then((r) => r.json())
       .then((data) => {
@@ -177,6 +185,8 @@ function ChapterReaderContent() {
           setCommentsList(
             data.comments.map((c: any) => ({
               id: c.id,
+              userId: c.userId,
+              username: c.user?.username,
               user: c.user?.displayName || `@${c.user?.username || "reader"}`,
               avatar: c.user?.avatarUrl || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80",
               content: c.content,
@@ -274,6 +284,9 @@ function ChapterReaderContent() {
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser) {
+      if (typeof window !== "undefined" && slug && chapterSlug && commentText.trim()) {
+        sessionStorage.setItem(`ficforge_comment_draft_${slug}_${chapterSlug}`, commentText.trim());
+      }
       setAuthModalType("comment");
       setAuthModalOpen(true);
       return;
@@ -298,6 +311,8 @@ function ChapterReaderContent() {
         setCommentsList((prev) => [
           {
             id: data.comment.id,
+            userId: data.comment.userId || currentUser.id,
+            username: currentUser.username,
             user: currentUser.name || `@${currentUser.username}`,
             avatar: currentUser.avatarUrl || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80",
             content: commentText.trim(),
@@ -309,6 +324,9 @@ function ChapterReaderContent() {
           ...prev,
         ]);
         setCommentText("");
+        if (typeof window !== "undefined" && slug && chapterSlug) {
+          sessionStorage.removeItem(`ficforge_comment_draft_${slug}_${chapterSlug}`);
+        }
         setIsSpoiler(false);
         setCommentFeedback({ type: "success", message: "Comment published!" });
       } else {
@@ -316,6 +334,8 @@ function ChapterReaderContent() {
         setCommentsList((prev) => [
           {
             id: "c-" + Date.now(),
+            userId: currentUser.id,
+            username: currentUser.username,
             user: currentUser.name || `@${currentUser.username}`,
             avatar: currentUser.avatarUrl || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80",
             content: commentText.trim(),
@@ -327,6 +347,9 @@ function ChapterReaderContent() {
           ...prev,
         ]);
         setCommentText("");
+        if (typeof window !== "undefined" && slug && chapterSlug) {
+          sessionStorage.removeItem(`ficforge_comment_draft_${slug}_${chapterSlug}`);
+        }
         setIsSpoiler(false);
       }
     } catch {
@@ -334,6 +357,8 @@ function ChapterReaderContent() {
       setCommentsList((prev) => [
         {
           id: "c-" + Date.now(),
+          userId: currentUser.id,
+          username: currentUser.username,
           user: currentUser.name || `@${currentUser.username}`,
           avatar: currentUser.avatarUrl || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80",
           content: commentText.trim(),
@@ -345,6 +370,9 @@ function ChapterReaderContent() {
         ...prev,
       ]);
       setCommentText("");
+      if (typeof window !== "undefined" && slug && chapterSlug) {
+        sessionStorage.removeItem(`ficforge_comment_draft_${slug}_${chapterSlug}`);
+      }
       setIsSpoiler(false);
     } finally {
       setIsSubmittingComment(false);
@@ -355,6 +383,31 @@ function ChapterReaderContent() {
   const handleReportCommentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reportCommentModal.commentId) return;
+
+    // Guard: Prevent self-report on client side
+    const targetComment = commentsList.find((c) => c.id === reportCommentModal.commentId);
+    if (targetComment) {
+      const isTargetOwnComment = Boolean(
+        currentUser && (
+          (targetComment.userId && currentUser.id && targetComment.userId === currentUser.id) ||
+          (targetComment.username && currentUser.username && targetComment.username.toLowerCase() === currentUser.username.toLowerCase()) ||
+          (currentUser.username && (targetComment.user === `@${currentUser.username}` || targetComment.user?.toLowerCase() === currentUser.username.toLowerCase())) ||
+          (currentUser.name && targetComment.user === currentUser.name)
+        )
+      );
+      if (isTargetOwnComment) {
+        setCommentFeedback({ type: "error", message: "You cannot report your own comment." });
+        setReportCommentModal({
+          isOpen: false,
+          commentId: "",
+          commentAuthor: "",
+          reason: "Harassment, Bullying or Abusive Language",
+          isSubmitting: false,
+        });
+        setTimeout(() => setCommentFeedback(null), 3500);
+        return;
+      }
+    }
 
     setReportCommentModal((prev) => ({ ...prev, isSubmitting: true }));
     try {
@@ -375,9 +428,12 @@ function ChapterReaderContent() {
           prev.map((c) => (c.id === reportCommentModal.commentId ? { ...c, isFlagged: true } : c))
         );
         setCommentFeedback({ type: "success", message: "Comment flagged for moderation review." });
+      } else {
+        setCommentFeedback({ type: "error", message: data.message || "Failed to flag comment." });
       }
     } catch (err) {
       console.error("Flag error:", err);
+      setCommentFeedback({ type: "error", message: "Failed to submit comment report." });
     } finally {
       setReportCommentModal({
         isOpen: false,
@@ -873,7 +929,7 @@ function ChapterReaderContent() {
         </div>
 
         {/* Chapter Comments Section */}
-        <section className="mt-14">
+        <section id="comments" className="mt-14 scroll-mt-24">
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-2">
               <MessageSquare className="h-5 w-5 text-[#6D5DFB]" />
@@ -897,7 +953,12 @@ function ChapterReaderContent() {
             <textarea
               rows={3}
               value={commentText}
-              onChange={(e) => setCommentText(e.target.value)}
+              onChange={(e) => {
+                setCommentText(e.target.value);
+                if (typeof window !== "undefined" && slug && chapterSlug) {
+                  sessionStorage.setItem(`ficforge_comment_draft_${slug}_${chapterSlug}`, e.target.value);
+                }
+              }}
               placeholder="Leave a comment on this chapter... (keep it constructive and respectful)"
               className="w-full bg-transparent border-none text-sm outline-none resize-none placeholder-current/40"
             />
@@ -924,88 +985,108 @@ function ChapterReaderContent() {
 
           {/* Comments List */}
           <div className="space-y-4">
-            {commentsList.map((c) => (
-              <div key={c.id}>
-                {c.isRemoved ? (
-                  <div className="rounded-xl border border-rose-500/25 bg-rose-950/20 p-4 space-y-1">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-rose-400 text-xs font-bold">
-                        <ShieldAlert className="h-4 w-4 shrink-0" />
-                        <span>[Comment Removed by Moderator]</span>
-                      </div>
-                      <span className="text-[11px] opacity-60 text-slate-400">{c.createdAt}</span>
-                    </div>
-                    <p className="text-xs text-rose-300/80 italic">
-                      This comment was removed by FicForge moderation staff for violating community guidelines.
-                    </p>
-                    {c.removalReason && (
-                      <span className="block text-[11px] font-mono text-rose-400 font-medium">
-                        Policy Reason: {c.removalReason}
-                      </span>
-                    )}
-                  </div>
-                ) : (
-                  <div className={`rounded-xl border p-4 ${cardStyles[theme]}`}>
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-2.5">
-                        <img src={c.avatar} alt={c.user} className="h-7 w-7 rounded-full object-cover" />
-                        <span className="text-xs font-bold">{c.user}</span>
-                        {c.isSpoiler && (
-                          <span className="rounded bg-red-500/20 text-red-400 border border-red-500/40 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider">
-                            Spoiler
-                          </span>
-                        )}
-                        {c.isFlagged && (
-                          <span className="rounded bg-amber-500/20 text-amber-400 border border-amber-500/40 px-2 py-0.5 text-[10px] font-mono font-bold">
-                            Under Review
-                          </span>
-                        )}
-                      </div>
+            {commentsList.map((c) => {
+              const isOwnComment = Boolean(
+                currentUser && (
+                  (c.userId && currentUser.id && c.userId === currentUser.id) ||
+                  (c.username && currentUser.username && c.username.toLowerCase() === currentUser.username.toLowerCase()) ||
+                  (currentUser.username && (c.user === `@${currentUser.username}` || c.user?.toLowerCase() === currentUser.username.toLowerCase())) ||
+                  (currentUser.name && c.user === currentUser.name)
+                )
+              );
 
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] opacity-60">{c.createdAt}</span>
-                        
-                        {/* Report Comment Button */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!currentUser) {
-                              setAuthModalType("comment");
-                              setAuthModalOpen(true);
-                              return;
-                            }
-                            setReportCommentModal({
-                              isOpen: true,
-                              commentId: c.id,
-                              commentAuthor: c.user,
-                              reason: "Harassment, Bullying or Abusive Language",
-                              isSubmitting: false,
-                            });
-                          }}
-                          className="text-slate-400 hover:text-rose-400 transition-colors p-1 cursor-pointer"
-                          title="Report this comment to moderation team"
-                        >
-                          <Flag className="h-3.5 w-3.5" />
-                        </button>
-
-                        {/* Staff Moderator Quick Removal */}
-                        {(currentUser?.role === "MODERATOR" || currentUser?.role === "SUPER_ADMIN") && (
-                          <button
-                            type="button"
-                            onClick={() => handleStaffQuickRemove(c.id)}
-                            className="text-[10px] font-bold text-rose-400 hover:text-rose-200 bg-rose-500/15 border border-rose-500/30 rounded px-2 py-0.5 transition-colors cursor-pointer"
-                            title="Moderator Quick Remove"
-                          >
-                            Mod Remove
-                          </button>
-                        )}
+              return (
+                <div key={c.id}>
+                  {c.isRemoved ? (
+                    <div className="rounded-xl border border-rose-500/25 bg-rose-950/20 p-4 space-y-1">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 text-rose-400 text-xs font-bold">
+                          <ShieldAlert className="h-4 w-4 shrink-0" />
+                          <span>[Comment Removed by Moderator]</span>
+                        </div>
+                        <span className="text-[11px] opacity-60 text-slate-400">{c.createdAt}</span>
                       </div>
+                      <p className="text-xs text-rose-300/80 italic">
+                        This comment was removed by FicForge moderation staff for violating community guidelines.
+                      </p>
+                      {c.removalReason && (
+                        <span className="block text-[11px] font-mono text-rose-400 font-medium">
+                          Policy Reason: {c.removalReason}
+                        </span>
+                      )}
                     </div>
-                    <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-wrap">{c.content}</p>
-                  </div>
-                )}
-              </div>
-            ))}
+                  ) : (
+                    <div className={`rounded-xl border p-4 ${cardStyles[theme]}`}>
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-2.5">
+                          <img src={c.avatar} alt={c.user} className="h-7 w-7 rounded-full object-cover" />
+                          <span className="text-xs font-bold">{c.user}</span>
+                          {c.isSpoiler && (
+                            <span className="rounded bg-red-500/20 text-red-400 border border-red-500/40 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider">
+                              Spoiler
+                            </span>
+                          )}
+                          {c.isFlagged && (
+                            <span className="rounded bg-amber-500/20 text-amber-400 border border-amber-500/40 px-2 py-0.5 text-[10px] font-mono font-bold">
+                              Under Review
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] opacity-60">{c.createdAt}</span>
+                          
+                          {/* Report Comment Button (Disabled / Hidden for Own Comments) */}
+                          {isOwnComment ? (
+                            <span
+                              className="text-[10px] font-semibold text-slate-400 bg-white/5 border border-white/10 px-2 py-0.5 rounded-full"
+                              title="Your comment"
+                            >
+                              You
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!currentUser) {
+                                  setAuthModalType("comment");
+                                  setAuthModalOpen(true);
+                                  return;
+                                }
+                                setReportCommentModal({
+                                  isOpen: true,
+                                  commentId: c.id,
+                                  commentAuthor: c.user,
+                                  reason: "Harassment, Bullying or Abusive Language",
+                                  isSubmitting: false,
+                                });
+                              }}
+                              className="text-slate-400 hover:text-rose-400 transition-colors p-1 cursor-pointer"
+                              title="Report this comment to moderation team"
+                            >
+                              <Flag className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+
+                          {/* Staff Moderator Quick Removal */}
+                          {(currentUser?.role === "MODERATOR" || currentUser?.role === "SUPER_ADMIN") && (
+                            <button
+                              type="button"
+                              onClick={() => handleStaffQuickRemove(c.id)}
+                              className="text-[10px] font-bold text-rose-400 hover:text-rose-200 bg-rose-500/15 border border-rose-500/30 rounded px-2 py-0.5 transition-colors cursor-pointer"
+                              title="Moderator Quick Remove"
+                            >
+                              Mod Remove
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-wrap">{c.content}</p>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
 
             {commentsList.length === 0 && (
               <div className="text-center py-8 text-xs text-slate-400 border border-white/5 rounded-2xl p-6">
@@ -1022,6 +1103,7 @@ function ChapterReaderContent() {
         isOpen={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
         actionType={authModalType}
+        redirectUrl={`/story/${slug}/${chapterSlug}#comments`}
         title={
           authModalType === "bookmark"
             ? "Sign In to Save to Library"

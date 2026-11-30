@@ -9,11 +9,13 @@ import { Sparkles, ArrowRight, Lock, Mail, User, ShieldCheck, Check } from "luci
 function RegisterContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const rawRedirect = searchParams.get("redirect");
-  const redirectUrl =
-    !rawRedirect || rawRedirect === "/register" || rawRedirect.startsWith("/register")
-      ? "/my-stories"
-      : rawRedirect;
+  const rawRedirect = searchParams.get("redirect") || searchParams.get("from") || searchParams.get("callbackUrl");
+  const isValidRedirect =
+    rawRedirect &&
+    rawRedirect.startsWith("/") &&
+    !rawRedirect.startsWith("//") &&
+    !rawRedirect.startsWith("/register");
+  const redirectUrl = isValidRedirect ? rawRedirect : "/my-stories";
 
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");

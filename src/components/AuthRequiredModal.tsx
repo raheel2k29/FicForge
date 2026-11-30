@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState, useEffect } from "react";
 import { Bookmark, Heart, Zap, Sparkles, X, ArrowRight, Lock, UserPlus } from "lucide-react";
 import { loginAsDemoUser } from "@/lib/authStore";
 
@@ -20,16 +21,29 @@ export default function AuthRequiredModal({
   title = "Sign In Required",
   description = "You must have an account to save stories to your personal library, track your reading history, and sync across all your devices.",
   actionType = "bookmark",
-  redirectUrl = "/login",
+  redirectUrl,
 }: AuthRequiredModalProps) {
   const router = useRouter();
+  const [currentPath, setCurrentPath] = useState("");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setCurrentPath(window.location.pathname + window.location.search + window.location.hash);
+    }
+  }, []);
 
   if (!isOpen) return null;
+
+  const destination = redirectUrl || currentPath || "/";
 
   const handleQuickTestLogin = () => {
     loginAsDemoUser();
     onClose();
-    window.location.reload();
+    if (destination && destination !== "/login" && !destination.startsWith("/login")) {
+      window.location.href = destination;
+    } else {
+      window.location.reload();
+    }
   };
 
   return (
@@ -74,7 +88,7 @@ export default function AuthRequiredModal({
         {/* Main Auth Actions */}
         <div className="mt-6 space-y-2.5">
           <Link
-            href={`/login?redirect=${encodeURIComponent(redirectUrl)}`}
+            href={`/login?redirect=${encodeURIComponent(destination)}`}
             className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] py-3 px-4 text-xs sm:text-sm font-extrabold text-white shadow-lg shadow-indigo-600/30 hover:from-[#5B4BE0] hover:to-[#6D5DFB] transition-all"
           >
             <span>Sign In to Existing Account</span>
@@ -82,7 +96,7 @@ export default function AuthRequiredModal({
           </Link>
 
           <Link
-            href="/register"
+            href={`/register?redirect=${encodeURIComponent(destination)}`}
             className="w-full flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-slate-800/80 hover:bg-slate-700/80 py-3 px-4 text-xs sm:text-sm font-bold text-slate-200 hover:text-white transition-all"
           >
             <UserPlus className="h-4 w-4 text-[#F97316]" />

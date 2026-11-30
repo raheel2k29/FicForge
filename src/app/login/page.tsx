@@ -9,11 +9,13 @@ import { Sparkles, ArrowRight, Lock, Mail, CheckCircle2, Shield } from "lucide-r
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const rawRedirect = searchParams.get("redirect");
-  const redirectUrl =
-    !rawRedirect || rawRedirect === "/login" || rawRedirect.startsWith("/login") || rawRedirect === "/my-stories"
-      ? "/write"
-      : rawRedirect;
+  const rawRedirect = searchParams.get("redirect") || searchParams.get("from") || searchParams.get("callbackUrl");
+  const isValidRedirect =
+    rawRedirect &&
+    rawRedirect.startsWith("/") &&
+    !rawRedirect.startsWith("//") &&
+    !rawRedirect.startsWith("/login");
+  const redirectUrl = isValidRedirect ? rawRedirect : "/write";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -193,7 +195,10 @@ function LoginContent() {
 
           <div className="mt-6 text-center text-xs text-slate-400">
             Don't have an account?{" "}
-            <Link href="/register" className="font-extrabold text-[#F97316] hover:underline">
+            <Link
+              href={isValidRedirect ? `/register?redirect=${encodeURIComponent(redirectUrl)}` : "/register"}
+              className="font-extrabold text-[#F97316] hover:underline"
+            >
               Create an Account
             </Link>
           </div>
