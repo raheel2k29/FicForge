@@ -289,24 +289,62 @@ export async function PATCH(request: NextRequest) {
     // 1. ACTION: FLAG (User Report)
     if (action === "FLAG") {
       const flagReason = reason || "Inappropriate Content / Policy Violation";
+      const reporterRawId = session?.id || body.reporterUserId;
+
+      let reporterDbUser = null;
+      if (reporterRawId) {
+        reporterDbUser = await prisma.user.findFirst({
+          where: {
+            OR: [{ id: reporterRawId }, { email: reporterRawId }, { username: reporterRawId }],
+          },
+        });
+      }
+
+      const reporterIdToSave = reporterDbUser?.id || reporterRawId || "ANONYMOUS";
 
       const updated = await prisma.comment.update({
         where: { id: commentId },
         data: {
           isFlagged: true,
           flagReason,
-          flaggedBy: session?.id || "ANONYMOUS",
+          flaggedBy: reporterIdToSave,
         },
       });
 
+      const storyTitle = comment.chapter?.story?.title || "Story";
+      const storySlug = comment.chapter?.story?.slug || "";
+      const chapterNumber = comment.chapter?.chapterNumber || 1;
+
+      // Notify the reporter that their report was received and is pending review
+      if (reporterDbUser) {
+        try {
+          await prisma.notification.create({
+            data: {
+              userId: reporterDbUser.id,
+              type: "REPORT_SUBMITTED",
+              title: "Report Received: Under Staff Review",
+              message: `Thank you for reporting inappropriate content on "${storyTitle}" (Chapter ${chapterNumber}). Your report has been submitted to the FicForge Trust & Safety queue. Status: Pending Staff Review.`,
+              storyTitle,
+              storySlug,
+              policyViolated: flagReason,
+              actionTaken: "Report Pending Review",
+              reason: flagReason,
+              isAppealable: false,
+            },
+          });
+        } catch (notifErr) {
+          console.error("Failed to create reporter acknowledgement notification:", notifErr);
+        }
+      }
+
       await recordAuditLog({
-        moderatorId: session?.id || "COMMUNITY_USER",
-        moderatorName: session?.name || "Community Reader Report",
-        moderatorEmail: session?.email || "reader@ficforge.org",
+        moderatorId: session?.id || reporterDbUser?.id || "COMMUNITY_USER",
+        moderatorName: session?.name || reporterDbUser?.username || "Community Reader Report",
+        moderatorEmail: session?.email || reporterDbUser?.email || "reader@ficforge.org",
         actionType: "COMMENT_FLAGGED",
         targetType: "COMMENT",
         targetId: comment.id,
-        targetTitle: `Comment by @${comment.user?.username || "unknown"} on "${comment.chapter?.story?.title || "Story"}" Ch.${comment.chapter?.chapterNumber || "?"}`,
+        targetTitle: `Comment by @${comment.user?.username || "unknown"} on "${storyTitle}" Ch.${chapterNumber}`,
         details: `Reader reported chapter comment: "${comment.content.slice(0, 100)}..."`,
         reason: flagReason,
       });
@@ -321,6 +359,10 @@ export async function PATCH(request: NextRequest) {
     // 2. ACTION: REMOVE (Moderator Action)
     if (action === "REMOVE") {
       const removalReason = reason || "Violates FicForge Community Guidelines";
+      const storyTitle = comment.chapter?.story?.title || "Story";
+      const storySlug = comment.chapter?.story?.slug || "";
+      const chapterNumber = comment.chapter?.chapterNumber || 1;
+      const reporterRawId = comment.flaggedBy;
 
       const updated = await prisma.comment.update({
         where: { id: commentId },
@@ -333,6 +375,57 @@ export async function PATCH(request: NextRequest) {
         },
       });
 
+      // 1. NOTIFY COMMENT AUTHOR: Their comment was removed for violating community guidelines
+      if (comment.userId) {
+        try {
+          await prisma.notification.create({
+            data: {
+              userId: comment.userId,
+              type: "COMMENT_REMOVED",
+              title: "Official Community Notice: Your Comment Was Removed",
+              message: `Your comment on "${storyTitle}" (Chapter ${chapterNumber}) was removed by moderation staff for violating community safety guidelines. Reason: ${removalReason}.`,
+              storyTitle,
+              storySlug,
+              policyViolated: removalReason,
+              actionTaken: "Comment Removed from Chapter Discussion",
+              reason: removalReason,
+              isAppealable: true,
+            },
+          });
+        } catch (notifErr) {
+          console.error("Failed to create author comment removal notification:", notifErr);
+        }
+      }
+
+      // 2. NOTIFY REPORTER: Their report was reviewed and action was taken (comment removed)
+      if (reporterRawId && reporterRawId !== "ANONYMOUS" && reporterRawId !== comment.userId) {
+        try {
+          const reporterDbUser = await prisma.user.findFirst({
+            where: {
+              OR: [{ id: reporterRawId }, { email: reporterRawId }, { username: reporterRawId }],
+            },
+          });
+          if (reporterDbUser) {
+            await prisma.notification.create({
+              data: {
+                userId: reporterDbUser.id,
+                type: "REPORT_ACTIONED",
+                title: "Report Resolution: Content Removed",
+                message: `Your report regarding an inappropriate comment on "${storyTitle}" (Chapter ${chapterNumber}) has been reviewed by staff. The reported content has been removed for violating community guidelines (${removalReason}). Thank you for helping keep FicForge safe!`,
+                storyTitle,
+                storySlug,
+                policyViolated: removalReason,
+                actionTaken: "Report Upheld & Content Removed",
+                reason: `Staff Finding: ${removalReason}`,
+                isAppealable: false,
+              },
+            });
+          }
+        } catch (notifErr) {
+          console.error("Failed to create reporter resolution notification:", notifErr);
+        }
+      }
+
       await recordAuditLog({
         moderatorId: modId,
         moderatorName: modName,
@@ -340,7 +433,7 @@ export async function PATCH(request: NextRequest) {
         actionType: "COMMENT_REMOVED",
         targetType: "COMMENT",
         targetId: comment.id,
-        targetTitle: `Comment by @${comment.user?.username || "unknown"} on "${comment.chapter?.story?.title || "Story"}" Ch.${comment.chapter?.chapterNumber || "?"}`,
+        targetTitle: `Comment by @${comment.user?.username || "unknown"} on "${storyTitle}" Ch.${chapterNumber}`,
         details: `Staff removed inappropriate chapter comment: "${comment.content.slice(0, 120)}..."`,
         reason: removalReason,
       });
@@ -354,6 +447,11 @@ export async function PATCH(request: NextRequest) {
 
     // 3. ACTION: APPROVE / DISMISS_FLAG (Moderator Action)
     if (action === "APPROVE" || action === "DISMISS_FLAG") {
+      const storyTitle = comment.chapter?.story?.title || "Story";
+      const storySlug = comment.chapter?.story?.slug || "";
+      const chapterNumber = comment.chapter?.chapterNumber || 1;
+      const reporterRawId = comment.flaggedBy;
+
       const updated = await prisma.comment.update({
         where: { id: commentId },
         data: {
@@ -362,6 +460,35 @@ export async function PATCH(request: NextRequest) {
           flaggedBy: null,
         },
       });
+
+      // NOTIFY REPORTER: Their report was reviewed and dismissed
+      if (reporterRawId && reporterRawId !== "ANONYMOUS") {
+        try {
+          const reporterDbUser = await prisma.user.findFirst({
+            where: {
+              OR: [{ id: reporterRawId }, { email: reporterRawId }, { username: reporterRawId }],
+            },
+          });
+          if (reporterDbUser) {
+            await prisma.notification.create({
+              data: {
+                userId: reporterDbUser.id,
+                type: "REPORT_DISMISSED",
+                title: "Report Resolution: Report Dismissed",
+                message: `Your report regarding a comment on "${storyTitle}" (Chapter ${chapterNumber}) was reviewed by moderation staff. After investigation, the team determined that the content does not violate our community standards at this time.`,
+                storyTitle,
+                storySlug,
+                policyViolated: comment.flagReason || "General Community Standards",
+                actionTaken: "Report Dismissed / Content Approved",
+                reason: "No policy violation found upon staff inspection.",
+                isAppealable: false,
+              },
+            });
+          }
+        } catch (notifErr) {
+          console.error("Failed to create reporter dismissal notification:", notifErr);
+        }
+      }
 
       return NextResponse.json({
         success: true,
@@ -372,6 +499,10 @@ export async function PATCH(request: NextRequest) {
 
     // 4. ACTION: RESTORE (Moderator Action)
     if (action === "RESTORE") {
+      const storyTitle = comment.chapter?.story?.title || "Story";
+      const storySlug = comment.chapter?.story?.slug || "";
+      const chapterNumber = comment.chapter?.chapterNumber || 1;
+
       const updated = await prisma.comment.update({
         where: { id: commentId },
         data: {
@@ -383,6 +514,27 @@ export async function PATCH(request: NextRequest) {
         },
       });
 
+      // Notify comment author that their comment was restored
+      if (comment.userId) {
+        try {
+          await prisma.notification.create({
+            data: {
+              userId: comment.userId,
+              type: "SYSTEM",
+              title: "Comment Restored",
+              message: `Your comment on "${storyTitle}" (Chapter ${chapterNumber}) has been restored to chapter discussion following moderation review.`,
+              storyTitle,
+              storySlug,
+              actionTaken: "Comment Restored",
+              reason: reason || "Moderation review completed / Appeal approved",
+              isAppealable: false,
+            },
+          });
+        } catch (notifErr) {
+          console.error("Failed to create comment restore notification:", notifErr);
+        }
+      }
+
       await recordAuditLog({
         moderatorId: modId,
         moderatorName: modName,
@@ -390,7 +542,7 @@ export async function PATCH(request: NextRequest) {
         actionType: "COMMENT_RESTORED",
         targetType: "COMMENT",
         targetId: comment.id,
-        targetTitle: `Comment by @${comment.user?.username || "unknown"} on "${comment.chapter?.story?.title || "Story"}" Ch.${comment.chapter?.chapterNumber || "?"}`,
+        targetTitle: `Comment by @${comment.user?.username || "unknown"} on "${storyTitle}" Ch.${chapterNumber}`,
         details: `Moderator restored previously removed chapter comment.`,
         reason: reason || "False positive / moderation appeal approved",
       });

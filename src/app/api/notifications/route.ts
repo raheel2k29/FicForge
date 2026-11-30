@@ -21,8 +21,27 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    // Resolve user by ID, email, or username to ensure 100% notification retrieval
+    const dbUser = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { id: targetUserId },
+          { email: targetUserId },
+          { username: targetUserId },
+        ],
+      },
+      select: { id: true },
+    });
+
+    const finalUserId = dbUser?.id || targetUserId;
+
     const notifications = await prisma.notification.findMany({
-      where: { userId: targetUserId },
+      where: {
+        OR: [
+          { userId: finalUserId },
+          { userId: targetUserId },
+        ],
+      },
       orderBy: { createdAt: "desc" },
     });
 

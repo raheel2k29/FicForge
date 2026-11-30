@@ -163,10 +163,6 @@ export default function AccountPage() {
     setHasCheckedAuth(true);
 
     if (user) {
-      if (isUserAdmin(user)) {
-        window.location.href = "/admin";
-        return;
-      }
       setBookmarkCount(getBookmarkCount());
       const allStories = Object.values(getAllStories());
       setUserStoryCount(filterStoriesForAuthor(allStories, user).length);
@@ -266,6 +262,24 @@ export default function AccountPage() {
     <div className="min-h-screen bg-[#050B16] text-white py-10 px-4 sm:px-6 lg:px-8">
       <div className="max-w-[1180px] mx-auto space-y-8">
         
+        {/* Staff Administrator Banner */}
+        {currentUser && isUserAdmin(currentUser) && (
+          <div className="p-4 rounded-2xl bg-indigo-950/40 border border-indigo-500/30 text-xs text-indigo-300 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg">
+            <div className="flex items-center gap-2.5">
+              <ShieldCheck className="h-5 w-5 text-indigo-400 shrink-0" />
+              <span>
+                <strong>Staff Administrator Active:</strong> You are signed in with platform staff privileges ({currentUser.role}). You can use this account hub to inspect reader notifications, or access full governance tools.
+              </span>
+            </div>
+            <Link
+              href="/admin"
+              className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold transition-all shrink-0 text-xs shadow-md shadow-indigo-950/50"
+            >
+              Open Admin Console →
+            </Link>
+          </div>
+        )}
+
         {/* Hero Section */}
         <div className="rounded-3xl border border-white/10 bg-gradient-to-r from-slate-900 via-[#0A1020] to-slate-950 p-6 sm:p-8 shadow-2xl relative overflow-hidden">
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
@@ -361,93 +375,119 @@ export default function AccountPage() {
         )}
 
         {/* Official Trust & Safety Policy Notices & In-App Appeals */}
-        {notifications.length > 0 && (
-          <div id="notices" className="rounded-3xl border border-white/10 bg-slate-900/90 p-6 sm:p-8 space-y-6 shadow-2xl">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
-              <div className="flex items-center gap-3">
-                <div
-                  className={`p-2.5 rounded-2xl ${
-                    unreadNoticesCount > 0
-                      ? "bg-rose-500/15 border border-rose-500/30 text-rose-400"
-                      : "bg-white/5 border border-white/10 text-slate-300"
-                  }`}
-                >
-                  <AlertTriangle className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="text-xl font-black text-white flex items-center gap-2">
-                    Official Moderation & Policy Notices
-                    {unreadNoticesCount > 0 && (
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 animate-pulse">
-                        {unreadNoticesCount} Unread
-                      </span>
-                    )}
-                  </h2>
-                  <p className="text-xs text-slate-400">
-                    Official determinations issued by the FicForge Trust & Safety desk explaining policy violations and corrective actions.
-                  </p>
-                </div>
+        <div id="notices" className="rounded-3xl border border-white/10 bg-slate-900/90 p-6 sm:p-8 space-y-6 shadow-2xl">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
+            <div className="flex items-center gap-3">
+              <div
+                className={`p-2.5 rounded-2xl ${
+                  unreadNoticesCount > 0
+                    ? "bg-rose-500/15 border border-rose-500/30 text-rose-400"
+                    : "bg-white/5 border border-white/10 text-slate-300"
+                }`}
+              >
+                <AlertTriangle className="h-5 w-5" />
               </div>
-
-              {unreadNoticesCount > 0 && (
-                <button
-                  type="button"
-                  onClick={handleMarkAllRead}
-                  className="px-3 py-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-300 transition-all cursor-pointer self-start sm:self-auto"
-                >
-                  Mark All as Read
-                </button>
-              )}
+              <div>
+                <h2 className="text-xl font-black text-white flex items-center gap-2">
+                  Official Moderation & Policy Notices
+                  {unreadNoticesCount > 0 && (
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 animate-pulse">
+                      {unreadNoticesCount} Unread
+                    </span>
+                  )}
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Official determinations issued by the FicForge Trust & Safety desk explaining policy violations, report updates, and corrective actions.
+                </p>
+              </div>
             </div>
 
+            {unreadNoticesCount > 0 && (
+              <button
+                type="button"
+                onClick={handleMarkAllRead}
+                className="px-3 py-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-300 transition-all cursor-pointer self-start sm:self-auto"
+              >
+                Mark All as Read
+              </button>
+            )}
+          </div>
+
+          {notifications.length === 0 ? (
+            <div className="py-8 text-center text-slate-400 border border-white/5 rounded-2xl bg-slate-950/40 p-6 space-y-2">
+              <ShieldCheck className="h-10 w-10 text-emerald-400 mx-auto" />
+              <h4 className="text-sm font-bold text-white">Your Account is in Good Standing</h4>
+              <p className="text-xs text-slate-400 max-w-md mx-auto">
+                No active policy warnings, comment removals, or pending reports on your profile. Any moderation updates or report determinations will appear here in real time.
+              </p>
+            </div>
+          ) : (
             <div className="space-y-4">
-              {notifications.map((notice) => (
-                <div
-                  key={notice.id}
-                  className={`rounded-2xl border p-5 sm:p-6 transition-all ${
-                    !notice.isRead
-                      ? "border-rose-500/40 bg-slate-950/90 shadow-xl shadow-rose-950/10"
-                      : "border-white/10 bg-slate-950/40"
-                  }`}
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    <div className="space-y-1.5 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-black uppercase tracking-wider bg-red-500/20 border border-red-500/30 text-red-300">
-                          {notice.actionTaken || "Policy Notice"}
-                        </span>
-                        {notice.policyViolated && (
-                          <span className="text-[11px] font-mono font-bold text-slate-300 bg-white/5 border border-white/10 px-2 py-0.5 rounded-md">
-                            {notice.policyViolated}
+              {notifications.map((notice) => {
+                let badgeStyle = "bg-red-500/20 border-red-500/30 text-red-300";
+                let integrityMessage = "Author Written Prose Integrity: Chapter prose remains 100% untouched and preserved in your account.";
+
+                if (notice.type === "REPORT_ACTIONED") {
+                  badgeStyle = "bg-emerald-500/20 border-emerald-500/40 text-emerald-300";
+                  integrityMessage = "Trust & Safety: Thank you for reporting violations and helping maintain community safety standards.";
+                } else if (notice.type === "REPORT_SUBMITTED") {
+                  badgeStyle = "bg-amber-500/20 border-amber-500/40 text-amber-300";
+                  integrityMessage = "Pending Review: Our moderation team reviews all flagged content against platform guidelines.";
+                } else if (notice.type === "REPORT_DISMISSED") {
+                  badgeStyle = "bg-sky-500/20 border-sky-500/40 text-sky-300";
+                  integrityMessage = "Review Complete: Content was investigated and determined compliant with guidelines.";
+                } else if (notice.type === "COMMENT_REMOVED") {
+                  badgeStyle = "bg-rose-500/20 border-rose-500/40 text-rose-300";
+                  integrityMessage = "Community Standards: Inappropriate or harassing comments are hidden to protect readers.";
+                }
+
+                return (
+                  <div
+                    key={notice.id}
+                    className={`rounded-2xl border p-5 sm:p-6 transition-all ${
+                      !notice.isRead
+                        ? "border-rose-500/40 bg-slate-950/90 shadow-xl shadow-rose-950/10"
+                        : "border-white/10 bg-slate-950/40"
+                    }`}
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                      <div className="space-y-1.5 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-black uppercase tracking-wider border ${badgeStyle}`}>
+                            {notice.actionTaken || "Policy Notice"}
                           </span>
+                          {notice.policyViolated && (
+                            <span className="text-[11px] font-mono font-bold text-slate-300 bg-white/5 border border-white/10 px-2 py-0.5 rounded-md">
+                              {notice.policyViolated}
+                            </span>
+                          )}
+                          <span className="text-[10px] font-mono text-slate-500">
+                            {new Date(notice.createdAt).toLocaleString()}
+                          </span>
+                        </div>
+
+                        <h3 className="text-base font-black text-white">
+                          {notice.title}
+                        </h3>
+
+                        {notice.storyTitle && (
+                          <p className="text-xs text-slate-400">
+                            Target Story: <strong className="text-slate-200">{notice.storyTitle}</strong>
+                          </p>
                         )}
-                        <span className="text-[10px] font-mono text-slate-500">
-                          {new Date(notice.createdAt).toLocaleString()}
-                        </span>
+
+                        <div className="rounded-xl border border-white/10 bg-slate-900/80 p-3.5 text-xs text-slate-300 leading-relaxed space-y-1">
+                          <strong className="text-[11px] font-mono text-amber-300 uppercase tracking-wider block">
+                            Official Moderation Finding:
+                          </strong>
+                          <p className="whitespace-pre-line">{notice.message || notice.reason}</p>
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-1 text-[11px] font-mono text-emerald-400">
+                          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                          <span>{integrityMessage}</span>
+                        </div>
                       </div>
-
-                      <h3 className="text-base font-black text-white">
-                        {notice.title}
-                      </h3>
-
-                      {notice.storyTitle && (
-                        <p className="text-xs text-slate-400">
-                          Target Story: <strong className="text-slate-200">{notice.storyTitle}</strong>
-                        </p>
-                      )}
-
-                      <div className="rounded-xl border border-white/10 bg-slate-900/80 p-3.5 text-xs text-slate-300 leading-relaxed space-y-1">
-                        <strong className="text-[11px] font-mono text-amber-300 uppercase tracking-wider block">
-                          Official Moderation Finding:
-                        </strong>
-                        <p className="whitespace-pre-line">{notice.message || notice.reason}</p>
-                      </div>
-
-                      <div className="flex items-center gap-2 pt-1 text-[11px] font-mono text-emerald-400">
-                        <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                        <span>Author Written Prose Integrity: Chapter prose remains 100% untouched and preserved in your account.</span>
-                      </div>
-                    </div>
 
                     <div className="flex items-center sm:flex-col gap-2 shrink-0">
                       {!notice.isRead && (
@@ -587,10 +627,11 @@ export default function AccountPage() {
                     )}
                   </div>
                 </div>
-              ))}
+              );
+            })}
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
         {/* Feature Hub Cards Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">

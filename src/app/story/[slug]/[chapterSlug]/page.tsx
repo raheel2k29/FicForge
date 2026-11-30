@@ -365,6 +365,8 @@ function ChapterReaderContent() {
           action: "FLAG",
           commentId: reportCommentModal.commentId,
           reason: reportCommentModal.reason,
+          reporterUserId: currentUser?.id,
+          reporterName: currentUser?.name || currentUser?.username,
         }),
       });
       const data = await res.json();
