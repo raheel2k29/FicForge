@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, useEffect, Suspense } from "react";
 import { getCurrentUser, loginUserAsync, loginAsDemoUserAsync } from "@/lib/authStore";
-import { Sparkles, ArrowRight, Lock, Mail, CheckCircle2, Shield } from "lucide-react";
+import { Sparkles, ArrowRight, Lock, Mail, CheckCircle2, Shield, ShieldAlert } from "lucide-react";
 
 function LoginContent() {
   const router = useRouter();
@@ -22,6 +22,7 @@ function LoginContent() {
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [alreadyLoggedIn, setAlreadyLoggedIn] = useState(false);
+  const [loginError, setLoginError] = useState<{ message: string; isSuspended?: boolean } | null>(null);
 
   // If user is ALREADY signed in, navigate immediately to Studio.
   // Never trap a logged-in user on the login screen!
@@ -37,23 +38,33 @@ function LoginContent() {
     e.preventDefault();
     if (!email.trim()) return;
 
+    setLoginError(null);
     setIsLoading(true);
     try {
       await loginUserAsync(email.trim());
-    } catch (err) {
-      console.warn("Login sync notice:", err);
+      window.location.href = redirectUrl;
+    } catch (err: any) {
+      setLoginError({
+        message: err.message || "Failed to sign in. Please verify your credentials.",
+        isSuspended: Boolean(err.isSuspended),
+      });
+      setIsLoading(false);
     }
-    window.location.href = redirectUrl;
   };
 
   const handleDemoUserLogin = async () => {
+    setLoginError(null);
     setIsLoading(true);
     try {
       await loginAsDemoUserAsync();
-    } catch (err) {
-      console.warn("Demo login sync notice:", err);
+      window.location.href = redirectUrl;
+    } catch (err: any) {
+      setLoginError({
+        message: err.message || "Failed to sign in with demo credentials.",
+        isSuspended: Boolean(err.isSuspended),
+      });
+      setIsLoading(false);
     }
-    window.location.href = redirectUrl;
   };
 
   if (alreadyLoggedIn) {
@@ -116,6 +127,28 @@ function LoginContent() {
               Enter your FicForge account credentials below.
             </p>
           </div>
+
+          {/* Account Suspension Alert */}
+          {loginError && (
+            <div
+              className={`p-4 rounded-2xl border text-xs leading-relaxed space-y-1.5 animate-in fade-in duration-150 ${
+                loginError.isSuspended
+                  ? "bg-rose-950/40 border-rose-500/50 text-rose-200"
+                  : "bg-red-950/30 border-red-500/40 text-red-200"
+              }`}
+            >
+              <div className="flex items-center gap-2 font-black text-rose-400">
+                <ShieldAlert className="h-4 w-4 shrink-0" />
+                <span>{loginError.isSuspended ? "Account Suspended (Login Locked)" : "Authentication Error"}</span>
+              </div>
+              <p className="whitespace-pre-line">{loginError.message}</p>
+              {loginError.isSuspended && (
+                <p className="text-[11px] text-slate-400 font-mono pt-1 border-t border-rose-500/20">
+                  If you believe this temporary lock is in error, contact <a href="mailto:support@ficforge.org" className="text-rose-300 underline font-bold">support@ficforge.org</a> with your registered username.
+                </p>
+              )}
+            </div>
+          )}
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div>

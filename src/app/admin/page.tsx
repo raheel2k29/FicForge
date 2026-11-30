@@ -70,6 +70,9 @@ interface AdminUserItem {
   commentMutedIndefinite?: boolean;
   indefiniteMuteApprovedBy?: string | null;
   isCommentMuted?: boolean;
+  isSuspended?: boolean;
+  suspendedUntil?: string | null;
+  suspensionReason?: string | null;
   warningsCount?: number;
   warnings?: Array<{
     id: string;
@@ -265,6 +268,27 @@ export default function AdminDashboardPage() {
     username: "",
     name: "",
     warnings: [],
+    isLoading: false,
+  });
+
+  // Account Suspension Modal State (4.7.3)
+  const [suspendModal, setSuspendModal] = useState<{
+    isOpen: boolean;
+    userId: string;
+    username: string;
+    name: string;
+    durationHours: number; // 24, 72, 168, 720
+    reason: string;
+    notes: string;
+    isLoading: boolean;
+  }>({
+    isOpen: false,
+    userId: "",
+    username: "",
+    name: "",
+    durationHours: 24,
+    reason: "FicForge Community Guidelines §3.0 — Severe or Repeated Conduct Violations",
+    notes: "",
     isLoading: false,
   });
 
@@ -877,6 +901,90 @@ export default function AdminDashboardPage() {
         fetchAuditLogs();
       } else {
         setFeedback({ type: "error", message: data.message || "Failed to revoke indefinite restriction." });
+      }
+    } catch (err: any) {
+      setFeedback({ type: "error", message: err.message || "Network error" });
+    } finally {
+      setTimeout(() => setFeedback(null), 4000);
+    }
+  };
+
+  // Tiered Account Suspension Handlers (4.7.3)
+  const handleOpenSuspendModal = (user: { id?: string; userId?: string; username: string; name?: string }) => {
+    const uid = user.id || user.userId || "";
+    const uName = user.username || "user";
+    const displayName = user.name || `@${uName}`;
+    setSuspendModal({
+      isOpen: true,
+      userId: uid,
+      username: uName,
+      name: displayName,
+      durationHours: 24,
+      reason: "FicForge Community Guidelines §3.0 — Severe or Repeated Conduct Violations",
+      notes: "",
+      isLoading: false,
+    });
+  };
+
+  const handleConfirmSuspendUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!suspendModal.userId && !suspendModal.username) return;
+
+    setSuspendModal((prev) => ({ ...prev, isLoading: true }));
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "SUSPEND_USER_ACCOUNT",
+          targetUserId: suspendModal.userId || suspendModal.username,
+          durationHours: suspendModal.durationHours,
+          reason: suspendModal.reason,
+          notes: suspendModal.notes,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setFeedback({
+          type: "success",
+          message: data.message || `Account login locked for @${suspendModal.username}.`,
+        });
+        setSuspendModal((prev) => ({ ...prev, isOpen: false }));
+        fetchAdminData();
+        fetchAuditLogs();
+      } else {
+        setFeedback({ type: "error", message: data.message || "Failed to suspend account." });
+      }
+    } catch (err: any) {
+      setFeedback({ type: "error", message: err.message || "Network error" });
+    } finally {
+      setSuspendModal((prev) => ({ ...prev, isLoading: false }));
+      setTimeout(() => setFeedback(null), 4000);
+    }
+  };
+
+  const handleUnsuspendUser = async (userId: string, username: string) => {
+    if (!window.confirm(`Lift account suspension and restore login access for @${username}?`)) return;
+
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "UNSUSPEND_USER_ACCOUNT",
+          targetUserId: userId,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setFeedback({
+          type: "success",
+          message: `Account suspension lifted for @${username}. Full login restored.`,
+        });
+        fetchAdminData();
+        fetchAuditLogs();
+      } else {
+        setFeedback({ type: "error", message: data.message || "Failed to lift account suspension." });
       }
     } catch (err: any) {
       setFeedback({ type: "error", message: err.message || "Network error" });
@@ -2271,6 +2379,7 @@ export default function AdminDashboardPage() {
                       <th className="py-3 px-4">User</th>
                       <th className="py-3 px-4">Email</th>
                       <th className="py-3 px-4">Role / Account Type</th>
+                      <th className="py-3 px-4">Standing / Access</th>
                       <th className="py-3 px-4">Verified</th>
                       <th className="py-3 px-4">Comment Privileges</th>
                       <th className="py-3 px-4">Moderation History</th>
@@ -2324,6 +2433,46 @@ export default function AdminDashboardPage() {
                               ? "Moderator"
                               : "User (Universal)"}
                           </span>
+                        </td>
+
+                        {/* Account Standing / Suspension Status (4.7.3) */}
+                        <td className="py-3.5 px-4">
+                          {u.isSuspended || (u.suspendedUntil && new Date(u.suspendedUntil) > new Date()) ? (
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-red-500/20 text-red-300 border border-red-500/40"
+                                title={`Suspended until ${new Date(u.suspendedUntil!).toLocaleString()} — Reason: ${u.suspensionReason || "Community Policy"}`}
+                              >
+                                <Lock className="h-3 w-3 text-red-400" />
+                                <span>Locked ({new Date(u.suspendedUntil!).toLocaleDateString()})</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleUnsuspendUser(u.id, u.username)}
+                                className="text-[10px] text-red-300 hover:text-white underline cursor-pointer font-bold"
+                                title="Lift login lock early"
+                              >
+                                Lift
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono text-emerald-400/80 bg-emerald-500/10 border border-emerald-500/20">
+                                <CheckCircle2 className="h-2.5 w-2.5" />
+                                <span>Active</span>
+                              </span>
+                              {u.role !== "SUPER_ADMIN" && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenSuspendModal(u)}
+                                  className="px-2 py-0.5 rounded text-[10px] font-bold text-slate-400 hover:text-red-300 hover:bg-red-500/10 border border-white/5 hover:border-red-500/30 transition-all cursor-pointer"
+                                  title="Suspend account login (24h, 3d, 7d, 30d)"
+                                >
+                                  Lock
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </td>
 
                         {/* Verified Badge Toggle */}
@@ -5441,6 +5590,160 @@ export default function AdminDashboardPage() {
                 Close History
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* MODAL 9: 4.7.3 TIERED ACCOUNT SUSPENSION MODAL             */}
+      {/* ========================================================= */}
+      {suspendModal.isOpen && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="w-full max-w-lg rounded-3xl border border-red-500/30 bg-slate-950 p-6 sm:p-8 space-y-5 shadow-2xl shadow-red-950/40">
+            <div className="flex items-center justify-between border-b border-white/10 pb-4">
+              <div className="flex items-center gap-2.5 text-red-400">
+                <div className="p-2 rounded-xl bg-red-500/10 border border-red-500/30">
+                  <ShieldAlert className="h-5 w-5 text-red-400" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-black text-white">Tiered Account Suspension</h3>
+                  <p className="text-xs text-slate-400">Full login lock & active session invalidation (4.7.3)</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSuspendModal((prev) => ({ ...prev, isOpen: false }))}
+                className="text-slate-400 hover:text-white cursor-pointer p-1 rounded-lg hover:bg-white/5"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Target Account Badge */}
+            <div className="p-3.5 rounded-2xl bg-slate-900 border border-white/10 flex items-center justify-between">
+              <div>
+                <span className="text-xs text-slate-400 block">Target Account</span>
+                <strong className="text-sm font-bold text-white block">
+                  {suspendModal.name} <span className="font-mono text-red-300 font-normal">(@{suspendModal.username})</span>
+                </strong>
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-red-500/10 border border-red-500/30 text-[10px] font-mono text-red-300 font-bold">
+                LOGIN LOCKOUT
+              </span>
+            </div>
+
+            <form onSubmit={handleConfirmSuspendUser} className="space-y-4">
+              {/* Duration Tiers */}
+              <div>
+                <label className="block text-xs font-black uppercase tracking-wider text-slate-300 mb-2">
+                  Suspension Duration Tier
+                </label>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {[
+                    { hours: 24, label: "24 Hours", tag: "1 Day Lock", desc: "First severe offense or safety cool-off" },
+                    { hours: 72, label: "3 Days", tag: "72h Lock", desc: "Repeated conduct breaches or toxicity" },
+                    { hours: 168, label: "7 Days", tag: "1 Week Lock", desc: "Targeted harassment or ban evasion" },
+                    { hours: 720, label: "30 Days", tag: "1 Month Lock", desc: "Persistent severe platform misconduct" },
+                  ].map((tier) => (
+                    <button
+                      key={tier.hours}
+                      type="button"
+                      onClick={() => setSuspendModal((prev) => ({ ...prev, durationHours: tier.hours }))}
+                      className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                        suspendModal.durationHours === tier.hours
+                          ? "border-red-500 bg-red-950/50 shadow-lg shadow-red-950/60 ring-1 ring-red-500/50"
+                          : "border-white/10 bg-slate-900/60 hover:bg-slate-900 hover:border-white/20"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <strong className="text-xs font-black text-white">{tier.label}</strong>
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full text-red-300 bg-red-500/20 border border-red-500/30">
+                          {tier.tag}
+                        </span>
+                      </div>
+                      <span className="block text-[11px] text-slate-400 mt-1 leading-snug">{tier.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Policy Reason */}
+              <div>
+                <label className="block text-xs font-black uppercase tracking-wider text-slate-300 mb-1.5">
+                  Enforcement Policy Reason
+                </label>
+                <select
+                  value={suspendModal.reason}
+                  onChange={(e) => setSuspendModal((prev) => ({ ...prev, reason: e.target.value }))}
+                  style={{ colorScheme: "dark" }}
+                  className="w-full h-11 rounded-xl border border-white/15 bg-slate-900 px-3 text-xs font-bold text-white outline-none focus:border-red-500"
+                >
+                  <option value="FicForge Community Guidelines §3.1 — Severe Harassment, Bullying or Abusive Conduct" className="bg-[#0A1020] text-slate-200">
+                    FicForge Community Guidelines §3.1 — Severe Harassment or Bullying
+                  </option>
+                  <option value="FicForge Community Guidelines §3.2 — Hate Speech, Slurs or Targeted Toxicity" className="bg-[#0A1020] text-slate-200">
+                    FicForge Community Guidelines §3.2 — Hate Speech or Targeted Toxicity
+                  </option>
+                  <option value="FicForge TOS §6.1 — Doxxing, Personal Threats or Impersonation" className="bg-[#0A1020] text-slate-200">
+                    FicForge TOS §6.1 — Doxxing, Personal Threats or Impersonation
+                  </option>
+                  <option value="FicForge Community Guidelines §3.4 — Systematic Spam, Scams or Coordinated Abuse" className="bg-[#0A1020] text-slate-200">
+                    FicForge Community Guidelines §3.4 — Systematic Spam or Coordinated Abuse
+                  </option>
+                  <option value="FicForge Community Guidelines §3.6 — Egregious Plagiarism or DMCA Evasion" className="bg-[#0A1020] text-slate-200">
+                    FicForge Community Guidelines §3.6 — Egregious Plagiarism or DMCA Evasion
+                  </option>
+                  <option value="Custom Trust & Safety Executive Determination" className="bg-[#0A1020] text-slate-200">
+                    Custom Trust & Safety Executive Determination
+                  </option>
+                </select>
+              </div>
+
+              {/* Moderator Explanation */}
+              <div>
+                <label className="block text-xs font-black uppercase tracking-wider text-slate-300 mb-1.5">
+                  Internal Staff Notes & Evidence
+                </label>
+                <textarea
+                  value={suspendModal.notes}
+                  onChange={(e) => setSuspendModal((prev) => ({ ...prev, notes: e.target.value }))}
+                  rows={2}
+                  placeholder="Reference incident tickets, warning records, or moderator observations..."
+                  className="w-full rounded-xl border border-white/15 bg-slate-900 p-3 text-xs text-white placeholder-slate-500 outline-none focus:border-red-500"
+                />
+              </div>
+
+              {/* Warning Notice Box */}
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-300/90 flex items-start gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-400" />
+                <span>
+                  Suspending this user will immediately invalidate active sessions and reject subsequent login attempts with a 403 Forbidden code until the expiration timestamp.
+                </span>
+              </div>
+
+              {/* Actions */}
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSuspendModal((prev) => ({ ...prev, isOpen: false }))}
+                  className="px-4 py-2.5 rounded-xl border border-white/10 text-xs font-bold text-slate-300 hover:bg-white/5 transition-all cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={suspendModal.isLoading}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-700 text-xs font-black text-white shadow-lg shadow-red-950/60 hover:opacity-95 transition-all disabled:opacity-50 cursor-pointer"
+                >
+                  {suspendModal.isLoading ? (
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Lock className="h-4 w-4" />
+                  )}
+                  <span>Confirm Account Suspension</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

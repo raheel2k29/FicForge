@@ -33,6 +33,10 @@ model User {
   commentMutedIndefinite Boolean @default(false)
   indefiniteMuteApprovedBy String?
   indefiniteMuteApprovedAt DateTime?
+  suspendedUntil           DateTime?
+  suspensionReason         String?
+  suspendedAt              DateTime?
+  suspendedBy              String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -549,6 +553,8 @@ enum NotificationType {
   COMMENT_UNMUTED
   COMMENT_MUTED_INDEFINITE
   USER_WARNING
+  ACCOUNT_SUSPENDED
+  ACCOUNT_UNSUSPENDED
 }
 
 enum AppealStatus {
@@ -613,6 +619,8 @@ enum AuditActionType {
   INDEFINITE_MUTE_REJECTED
   INDEFINITE_MUTE_REVOKED
   USER_WARNED
+  USER_ACCOUNT_SUSPENDED
+  USER_ACCOUNT_UNSUSPENDED
 }
 
 model UserWarning {

@@ -187,16 +187,28 @@ export async function loginUserAsync(email: string, name?: string): Promise<User
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, username: session.username, role: "USER" }),
     });
-    if (res.ok) {
-      const data = await res.json();
-      if (data?.user) {
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(data.user));
-        localStorage.setItem(LEGACY_AUTH_STORAGE_KEY, JSON.stringify(data.user));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (typeof window !== "undefined") {
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+        localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
+        syncClientAuthCookie(false);
         window.dispatchEvent(new Event("ficforge_auth_changed"));
-        return data.user;
       }
+      const err = new Error(data?.message || "Login failed.");
+      (err as any).isSuspended = Boolean(data?.isSuspended);
+      (err as any).suspendedUntil = data?.suspendedUntil;
+      (err as any).reason = data?.reason;
+      throw err;
     }
-  } catch (err) {
+    if (data?.user) {
+      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(data.user));
+      localStorage.setItem(LEGACY_AUTH_STORAGE_KEY, JSON.stringify(data.user));
+      window.dispatchEvent(new Event("ficforge_auth_changed"));
+      return data.user;
+    }
+  } catch (err: any) {
+    if (err?.isSuspended) throw err;
     console.warn("Async server cookie sync warning:", err);
   }
   return session;
@@ -227,16 +239,28 @@ export async function loginAsDemoUserAsync(): Promise<UserSession> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ isDemo: true }),
     });
-    if (res.ok) {
-      const data = await res.json();
-      if (data?.user) {
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(data.user));
-        localStorage.setItem(LEGACY_AUTH_STORAGE_KEY, JSON.stringify(data.user));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (typeof window !== "undefined") {
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+        localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
+        syncClientAuthCookie(false);
         window.dispatchEvent(new Event("ficforge_auth_changed"));
-        return data.user;
       }
+      const err = new Error(data?.message || "Login failed.");
+      (err as any).isSuspended = Boolean(data?.isSuspended);
+      (err as any).suspendedUntil = data?.suspendedUntil;
+      (err as any).reason = data?.reason;
+      throw err;
     }
-  } catch (err) {
+    if (data?.user) {
+      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(data.user));
+      localStorage.setItem(LEGACY_AUTH_STORAGE_KEY, JSON.stringify(data.user));
+      window.dispatchEvent(new Event("ficforge_auth_changed"));
+      return data.user;
+    }
+  } catch (err: any) {
+    if (err?.isSuspended) throw err;
     console.warn("Async demo server cookie sync warning:", err);
   }
   return session;

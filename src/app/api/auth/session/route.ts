@@ -39,6 +39,17 @@ export async function GET() {
 
     let liveSession = session;
     if (dbUser) {
+      // Check if user account is currently suspended
+      if (dbUser.suspendedUntil && dbUser.suspendedUntil > new Date()) {
+        return NextResponse.json({
+          authenticated: false,
+          isSuspended: true,
+          suspendedUntil: dbUser.suspendedUntil.toISOString(),
+          suspensionReason: dbUser.suspensionReason || "Violation of FicForge Community Safety Standards",
+          user: null,
+        });
+      }
+
       const liveRole = dbUser.role as any;
       liveSession = {
         ...session,

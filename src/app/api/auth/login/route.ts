@@ -79,6 +79,37 @@ export async function POST(req: NextRequest) {
       console.warn("PostgreSQL user upsert notice:", dbErr);
     }
 
+    // Tiered Account Suspension Check (Full Login Lock)
+    if (dbUser && dbUser.suspendedUntil && dbUser.suspendedUntil > new Date()) {
+      const now = new Date();
+      const msRemaining = dbUser.suspendedUntil.getTime() - now.getTime();
+      const hoursRemaining = Math.ceil(msRemaining / (1000 * 60 * 60));
+      const daysRemaining = Math.floor(hoursRemaining / 24);
+      const durationText =
+        daysRemaining > 0
+          ? `${daysRemaining} day${daysRemaining > 1 ? "s" : ""} and ${hoursRemaining % 24} hour${hoursRemaining % 24 !== 1 ? "s" : ""}`
+          : `${hoursRemaining} hour${hoursRemaining > 1 ? "s" : ""}`;
+
+      const expiryFormatted = dbUser.suspendedUntil.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      });
+
+      return NextResponse.json(
+        {
+          success: false,
+          isSuspended: true,
+          suspendedUntil: dbUser.suspendedUntil.toISOString(),
+          reason: dbUser.suspensionReason || "Violation of FicForge Community Safety Standards",
+          message: `Your account is temporarily suspended for another ${durationText} (until ${expiryFormatted}). Reason: ${dbUser.suspensionReason || "Violation of FicForge Community Standards"}. Login access is locked.`,
+        },
+        { status: 403 }
+      );
+    }
+
     // Build session payload
     const sessionUser: SessionPayload = {
       id: dbUser?.id || `user-${Date.now()}`,

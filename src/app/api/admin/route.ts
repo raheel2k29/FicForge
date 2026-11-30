@@ -121,6 +121,9 @@ export async function GET(request: NextRequest) {
         commentMutedIndefinite: Boolean(u.commentMutedIndefinite),
         indefiniteMuteApprovedBy: u.indefiniteMuteApprovedBy || null,
         isCommentMuted: Boolean(u.commentMutedIndefinite || (u.commentMutedUntil && u.commentMutedUntil > new Date())),
+        suspendedUntil: u.suspendedUntil?.toISOString() || null,
+        suspensionReason: u.suspensionReason || null,
+        isSuspended: Boolean(u.suspendedUntil && u.suspendedUntil > new Date()),
         warningsCount: u.warningsReceived?.length || 0,
         warnings: (u.warningsReceived || []).map((w) => ({
           id: w.id,
@@ -1339,6 +1342,165 @@ export async function POST(request: NextRequest) {
           createdAt: warning.createdAt.toISOString(),
         },
         totalWarnings,
+      });
+    }
+
+    // ==========================================
+    // ACTION: SUSPEND_USER_ACCOUNT (Tiered Login Locks: 24h, 3d, 7d, 30d)
+    // ==========================================
+    if (action === "SUSPEND_USER_ACCOUNT") {
+      const targetUserId = body.userId || body.targetUserId;
+      const durationHours = Number(body.durationHours) || 24;
+      const reason = (body.reason || "Severe or persistent Community Guideline violations").trim();
+      const modNotes = (body.notes || "").trim();
+
+      if (!targetUserId) {
+        return NextResponse.json({ success: false, message: "Target user ID is required." }, { status: 400 });
+      }
+
+      const user = await prisma.user.findFirst({
+        where: {
+          OR: [{ id: targetUserId }, { username: targetUserId }, { email: targetUserId }],
+        },
+      });
+
+      if (!user) {
+        return NextResponse.json({ success: false, message: "User not found." }, { status: 404 });
+      }
+
+      if (user.role === "SUPER_ADMIN") {
+        return NextResponse.json(
+          { success: false, message: "Security Guard: Super Administrator accounts cannot be suspended." },
+          { status: 403 }
+        );
+      }
+
+      const staffName = session?.username || session?.name || "Staff Moderator";
+      const suspendedUntil = new Date(Date.now() + durationHours * 3600 * 1000);
+      let durationLabel = `${durationHours} Hours`;
+      if (durationHours === 72) durationLabel = "3 Days";
+      else if (durationHours === 168) durationLabel = "7 Days";
+      else if (durationHours === 720) durationLabel = "30 Days";
+
+      const updatedUser = await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          suspendedUntil,
+          suspensionReason: reason,
+          suspendedAt: new Date(),
+          suspendedBy: staffName,
+        },
+      });
+
+      // Dispatch Official User Notification
+      await prisma.notification.create({
+        data: {
+          userId: user.id,
+          type: "ACCOUNT_SUSPENDED",
+          title: `🔒 Account Suspended (${durationLabel})`,
+          message: `Your FicForge account access has been suspended for ${durationLabel} (until ${suspendedUntil.toLocaleString()}) due to: ${reason}. During this lock period, all active sessions are revoked and login is disabled.\n\nNotes: ${modNotes || "Enforced by FicForge Trust & Safety."}`,
+          policyViolated: reason,
+          actionTaken: `Full Account Login Lock (${durationLabel})`,
+          reason,
+          moderatorNotes: modNotes || `Suspended for ${durationLabel} by ${staffName}`,
+          isAppealable: true,
+        },
+      }).catch((e) => console.warn("Account suspension notification failed:", e));
+
+      // Immutable Audit Log Entry
+      await recordAuditLog({
+        moderatorId: session?.id || "admin_master",
+        moderatorName: staffName,
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "USER_ACCOUNT_SUSPENDED",
+        targetType: "USER",
+        targetId: user.id,
+        targetTitle: `@${user.username}`,
+        details: `Account login locked for ${durationLabel} (until ${suspendedUntil.toISOString()}). Reason: ${reason}. Notes: ${modNotes || "N/A"}`,
+        reason,
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `Account for @${user.username} suspended for ${durationLabel} (until ${suspendedUntil.toLocaleString()}).`,
+        user: {
+          id: updatedUser.id,
+          username: updatedUser.username,
+          suspendedUntil: updatedUser.suspendedUntil,
+          suspensionReason: updatedUser.suspensionReason,
+          isSuspended: true,
+        },
+      });
+    }
+
+    // ==========================================
+    // ACTION: UNSUSPEND_USER_ACCOUNT (Early Reinstatement)
+    // ==========================================
+    if (action === "UNSUSPEND_USER_ACCOUNT") {
+      const targetUserId = body.userId || body.targetUserId;
+      if (!targetUserId) {
+        return NextResponse.json({ success: false, message: "Target user ID is required." }, { status: 400 });
+      }
+
+      const user = await prisma.user.findFirst({
+        where: {
+          OR: [{ id: targetUserId }, { username: targetUserId }, { email: targetUserId }],
+        },
+      });
+
+      if (!user) {
+        return NextResponse.json({ success: false, message: "User not found." }, { status: 404 });
+      }
+
+      const staffName = session?.username || session?.name || "Staff Moderator";
+
+      const updatedUser = await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          suspendedUntil: null,
+          suspensionReason: null,
+          suspendedAt: null,
+          suspendedBy: null,
+        },
+      });
+
+      // Dispatch Official User Notification
+      await prisma.notification.create({
+        data: {
+          userId: user.id,
+          type: "ACCOUNT_UNSUSPENDED",
+          title: "🔓 Account Suspension Lifted",
+          message: "Your FicForge account suspension has been lifted by moderation staff. Full login and platform access have been restored. Please review our Community Guidelines to maintain good standing.",
+          actionTaken: "Account Login Lock Removed",
+          reason: "Staff early reinstatement / Appeal granted",
+          moderatorNotes: `Reinstated by ${staffName}`,
+          isAppealable: false,
+        },
+      }).catch((e) => console.warn("Account unsuspension notification failed:", e));
+
+      // Immutable Audit Log Entry
+      await recordAuditLog({
+        moderatorId: session?.id || "admin_master",
+        moderatorName: staffName,
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "USER_ACCOUNT_UNSUSPENDED",
+        targetType: "USER",
+        targetId: user.id,
+        targetTitle: `@${user.username}`,
+        details: `Account suspension lifted early for @${user.username}. Full login access restored.`,
+        reason: "Early reinstatement / Appeal approved",
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `Account suspension lifted for @${user.username}. Full login restored.`,
+        user: {
+          id: updatedUser.id,
+          username: updatedUser.username,
+          suspendedUntil: null,
+          suspensionReason: null,
+          isSuspended: false,
+        },
       });
     }
 
