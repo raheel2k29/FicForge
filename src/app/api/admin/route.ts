@@ -88,8 +88,20 @@ export async function GET(request: NextRequest) {
       const users = await prisma.user.findMany({
         include: {
           profile: true,
-          _count: { select: { stories: true } },
+          _count: { select: { stories: true, warningsReceived: true } },
           wallet: true,
+          warningsReceived: {
+            include: {
+              issuedBy: {
+                select: {
+                  id: true,
+                  username: true,
+                  role: true,
+                },
+              },
+            },
+            orderBy: { createdAt: "desc" },
+          },
         },
         orderBy: { createdAt: "desc" },
       });
@@ -109,10 +121,52 @@ export async function GET(request: NextRequest) {
         commentMutedIndefinite: Boolean(u.commentMutedIndefinite),
         indefiniteMuteApprovedBy: u.indefiniteMuteApprovedBy || null,
         isCommentMuted: Boolean(u.commentMutedIndefinite || (u.commentMutedUntil && u.commentMutedUntil > new Date())),
+        warningsCount: u.warningsReceived?.length || 0,
+        warnings: (u.warningsReceived || []).map((w) => ({
+          id: w.id,
+          category: w.category,
+          reason: w.reason,
+          policyRef: w.policyRef,
+          issuedBy: w.issuedBy?.username || "Staff Moderator",
+          createdAt: w.createdAt.toISOString(),
+        })),
         createdAt: u.createdAt.toISOString(),
       }));
 
       return NextResponse.json({ success: true, users: formatted });
+    }
+
+    // 2.1 SPECIFIC USER WARNINGS & MODERATION HISTORY
+    if (tab === "user_warnings") {
+      const targetUserId = searchParams.get("userId") || searchParams.get("targetUserId");
+      if (!targetUserId) {
+        return NextResponse.json({ success: false, message: "Target userId required." }, { status: 400 });
+      }
+
+      const warnings = await prisma.userWarning.findMany({
+        where: {
+          OR: [{ userId: targetUserId }, { user: { username: targetUserId } }],
+        },
+        include: {
+          issuedBy: {
+            select: { id: true, username: true, role: true },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+
+      return NextResponse.json({
+        success: true,
+        warnings: warnings.map((w) => ({
+          id: w.id,
+          category: w.category,
+          reason: w.reason,
+          policyRef: w.policyRef,
+          issuedBy: w.issuedBy?.username || "Staff Moderator",
+          createdAt: w.createdAt.toISOString(),
+        })),
+        count: warnings.length,
+      });
     }
 
     // 2.5 INDEFINITE COMMENT MUTE SUPER ADMIN QUEUE
@@ -1172,6 +1226,119 @@ export async function POST(request: NextRequest) {
           commentMutedUntil: null,
           commentMuteReason: null,
         },
+      });
+    }
+
+    // ----------------------------------------------------
+    // ACTION: ISSUE_USER_WARNING (Community Guideline Warning)
+    // ----------------------------------------------------
+    if (action === "ISSUE_USER_WARNING") {
+      const targetUserId = body.userId || body.targetUserId;
+      const category = body.category || "COMMUNITY_CONDUCT";
+      const reason = (body.reason || "").trim();
+      const policyRef = (body.policyRef || "").trim() || "FicForge Community Guidelines §3.0";
+
+      if (!targetUserId) {
+        return NextResponse.json(
+          { success: false, message: "Target user ID is required." },
+          { status: 400 }
+        );
+      }
+
+      if (!reason) {
+        return NextResponse.json(
+          { success: false, message: "A clear violation reason is required to issue a community warning." },
+          { status: 400 }
+        );
+      }
+
+      const targetUser = await prisma.user.findFirst({
+        where: {
+          OR: [{ id: targetUserId }, { username: targetUserId }, { email: targetUserId }],
+        },
+        select: { id: true, username: true, email: true },
+      });
+
+      if (!targetUser) {
+        return NextResponse.json(
+          { success: false, message: "Target user not found in database." },
+          { status: 404 }
+        );
+      }
+
+      const categoryLabels: Record<string, string> = {
+        HARASSMENT: "Harassment, Bullying or Abusive Conduct (§3.1)",
+        TOXICITY: "Hate Speech, Slurs or Targeted Toxicity (§3.2)",
+        UNMARKED_SPOILERS: "Unmarked Major Story Spoilers (§3.3)",
+        SPAM_PROMOTION: "Spam, Commercial Promotion, or External Scams (§3.4)",
+        INAPPROPRIATE_CONTENT: "Explicit, Inappropriate or Unsafe Content (§3.5)",
+        PLAGIARISM_COPYRIGHT: "Suspected Plagiarism or Copyright Violation (§3.6)",
+        COMMUNITY_CONDUCT: "Violation of FicForge Community Conduct Standards (§3.7)",
+      };
+
+      const categoryTitle = categoryLabels[category] || category;
+
+      // 1. Create UserWarning record
+      const warning = await prisma.userWarning.create({
+        data: {
+          userId: targetUser.id,
+          issuedById: session?.id || null,
+          category,
+          reason,
+          policyRef,
+        },
+        include: {
+          issuedBy: {
+            select: { username: true, role: true },
+          },
+        },
+      });
+
+      // 2. Dispatch official notification to the user
+      await prisma.notification.create({
+        data: {
+          userId: targetUser.id,
+          type: "USER_WARNING",
+          title: `⚠️ Official Community Guidelines Warning`,
+          message: `FicForge Moderation has placed an official warning on your moderation record regarding: ${categoryTitle}.\n\nReason: "${reason}"\n\nPolicy Reference: ${policyRef}. Please review our Community Standards. Repeated infractions may lead to tiered commenting mutes or temporary account suspensions.`,
+          policyViolated: policyRef,
+          actionTaken: `Official Warning Logged (${categoryTitle})`,
+          reason,
+          moderatorNotes: `Issued by ${session?.username || "Staff Moderator"}`,
+          isAppealable: true,
+        },
+      }).catch((notifErr) => console.warn("Warning notification dispatch error:", notifErr));
+
+      // 3. Record immutable staff audit log
+      await recordAuditLog({
+        moderatorId: session?.id || "admin_master",
+        moderatorName: session?.username || session?.name || "Staff Moderator",
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "USER_WARNED",
+        targetType: "USER",
+        targetId: targetUser.id,
+        targetTitle: `@${targetUser.username}`,
+        details: `Issued official warning for ${categoryTitle}: "${reason}". Policy: ${policyRef}.`,
+        reason,
+      });
+
+      // 4. Count total warnings for this user
+      const totalWarnings = await prisma.userWarning.count({
+        where: { userId: targetUser.id },
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `Official Community Warning issued to @${targetUser.username}. User has been notified.`,
+        warning: {
+          id: warning.id,
+          category: warning.category,
+          reason: warning.reason,
+          policyRef: warning.policyRef,
+          issuedBy: warning.issuedBy?.username || "Staff Moderator",
+          createdAt: warning.createdAt.toISOString(),
+        },
+        totalWarnings,
       });
     }
 

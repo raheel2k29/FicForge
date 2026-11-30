@@ -445,6 +445,9 @@ export default function AccountPage() {
                 } else if (notice.type === "COMMENT_UNMUTED") {
                   badgeStyle = "bg-emerald-500/20 border-emerald-500/40 text-emerald-300";
                   integrityMessage = "Account Status: Commenting privileges restored. Thank you for following community guidelines.";
+                } else if (notice.type === "USER_WARNING") {
+                  badgeStyle = "bg-amber-500/20 border-amber-500/40 text-amber-300";
+                  integrityMessage = "Community Conduct Record: Official guideline warning on record. Please review community rules to maintain good standing.";
                 }
 
                 return (

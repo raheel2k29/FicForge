@@ -70,6 +70,15 @@ interface AdminUserItem {
   commentMutedIndefinite?: boolean;
   indefiniteMuteApprovedBy?: string | null;
   isCommentMuted?: boolean;
+  warningsCount?: number;
+  warnings?: Array<{
+    id: string;
+    category: string;
+    reason: string;
+    policyRef?: string;
+    issuedBy: string;
+    createdAt: string;
+  }>;
   createdAt: string;
 }
 
@@ -211,6 +220,51 @@ export default function AdminDashboardPage() {
     durationHours: 24,
     reason: "FicForge Community Guidelines §2.1 — Harassment & Targeted Abuse in Comments",
     notes: "",
+    isLoading: false,
+  });
+
+  // Community Guideline Warning Modal State
+  const [warningModal, setWarningModal] = useState<{
+    isOpen: boolean;
+    userId: string;
+    username: string;
+    name: string;
+    category: string;
+    reason: string;
+    policyRef: string;
+    isLoading: boolean;
+  }>({
+    isOpen: false,
+    userId: "",
+    username: "",
+    name: "",
+    category: "COMMUNITY_CONDUCT",
+    reason: "",
+    policyRef: "FicForge Community Guidelines §3.7 — General Conduct Standards",
+    isLoading: false,
+  });
+
+  // Moderation History Drawer / Modal State
+  const [historyModal, setHistoryModal] = useState<{
+    isOpen: boolean;
+    userId: string;
+    username: string;
+    name: string;
+    warnings: Array<{
+      id: string;
+      category: string;
+      reason: string;
+      policyRef?: string;
+      issuedBy: string;
+      createdAt: string;
+    }>;
+    isLoading: boolean;
+  }>({
+    isOpen: false,
+    userId: "",
+    username: "",
+    name: "",
+    warnings: [],
     isLoading: false,
   });
 
@@ -613,6 +667,121 @@ export default function AdminDashboardPage() {
       setFeedback({ type: "error", message: err.message || "Network error" });
     } finally {
       setTimeout(() => setFeedback(null), 4000);
+    }
+  };
+
+  // Community Guideline Warning Handlers
+  const handleOpenIssueWarning = (
+    user: { id?: string; userId?: string; username: string; name?: string; displayName?: string },
+    defaultCategory?: string,
+    defaultReason?: string
+  ) => {
+    const targetId = user.id || user.userId || user.username;
+    const targetUsername = user.username;
+    const targetName = user.name || user.displayName || targetUsername;
+
+    const initialCategory = defaultCategory || "COMMUNITY_CONDUCT";
+    const policyMap: Record<string, string> = {
+      HARASSMENT: "FicForge Community Guidelines §3.1 — Harassment & Bullying",
+      TOXICITY: "FicForge Community Guidelines §3.2 — Hate Speech & Toxicity",
+      UNMARKED_SPOILERS: "FicForge Community Guidelines §3.3 — Unmarked Spoilers",
+      SPAM_PROMOTION: "FicForge Community Guidelines §3.4 — Spam & Unauthorized Commercialization",
+      INAPPROPRIATE_CONTENT: "FicForge Community Guidelines §3.5 — Inappropriate Content",
+      PLAGIARISM_COPYRIGHT: "FicForge Community Guidelines §3.6 — Plagiarism & Copyright",
+      COMMUNITY_CONDUCT: "FicForge Community Guidelines §3.7 — General Conduct Standards",
+    };
+
+    setWarningModal({
+      isOpen: true,
+      userId: targetId,
+      username: targetUsername,
+      name: targetName,
+      category: initialCategory,
+      reason: defaultReason || "",
+      policyRef: policyMap[initialCategory] || "FicForge Community Guidelines §3.7 — General Conduct Standards",
+      isLoading: false,
+    });
+  };
+
+  const handleWarningCategoryChange = (newCategory: string) => {
+    const policyMap: Record<string, string> = {
+      HARASSMENT: "FicForge Community Guidelines §3.1 — Harassment & Bullying",
+      TOXICITY: "FicForge Community Guidelines §3.2 — Hate Speech & Toxicity",
+      UNMARKED_SPOILERS: "FicForge Community Guidelines §3.3 — Unmarked Spoilers",
+      SPAM_PROMOTION: "FicForge Community Guidelines §3.4 — Spam & Unauthorized Commercialization",
+      INAPPROPRIATE_CONTENT: "FicForge Community Guidelines §3.5 — Inappropriate Content",
+      PLAGIARISM_COPYRIGHT: "FicForge Community Guidelines §3.6 — Plagiarism & Copyright",
+      COMMUNITY_CONDUCT: "FicForge Community Guidelines §3.7 — General Conduct Standards",
+    };
+    setWarningModal((prev) => ({
+      ...prev,
+      category: newCategory,
+      policyRef: policyMap[newCategory] || prev.policyRef,
+    }));
+  };
+
+  const handleConfirmIssueWarning = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!warningModal.userId && !warningModal.username) return;
+    if (!warningModal.reason.trim()) return;
+
+    setWarningModal((prev) => ({ ...prev, isLoading: true }));
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "ISSUE_USER_WARNING",
+          targetUserId: warningModal.userId || warningModal.username,
+          category: warningModal.category,
+          reason: warningModal.reason.trim(),
+          policyRef: warningModal.policyRef,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setFeedback({
+          type: "success",
+          message: data.message || `Official Community Warning issued to @${warningModal.username}.`,
+        });
+        setWarningModal((prev) => ({ ...prev, isOpen: false }));
+        fetchAdminData();
+        fetchAuditLogs();
+      } else {
+        setFeedback({ type: "error", message: data.message || "Failed to issue warning." });
+      }
+    } catch (err: any) {
+      setFeedback({ type: "error", message: err.message || "Network error" });
+    } finally {
+      setWarningModal((prev) => ({ ...prev, isLoading: false }));
+      setTimeout(() => setFeedback(null), 4000);
+    }
+  };
+
+  const handleOpenModerationHistory = async (user: AdminUserItem) => {
+    setHistoryModal({
+      isOpen: true,
+      userId: user.id,
+      username: user.username,
+      name: user.name,
+      warnings: user.warnings || [],
+      isLoading: true,
+    });
+
+    try {
+      const res = await fetch(`/api/admin?tab=user_warnings&userId=${encodeURIComponent(user.id)}`);
+      const data = await res.json();
+      if (data.success && Array.isArray(data.warnings)) {
+        setHistoryModal((prev) => ({
+          ...prev,
+          warnings: data.warnings,
+          isLoading: false,
+        }));
+      } else {
+        setHistoryModal((prev) => ({ ...prev, isLoading: false }));
+      }
+    } catch {
+      setHistoryModal((prev) => ({ ...prev, isLoading: false }));
     }
   };
 
@@ -2104,6 +2273,7 @@ export default function AdminDashboardPage() {
                       <th className="py-3 px-4">Role / Account Type</th>
                       <th className="py-3 px-4">Verified</th>
                       <th className="py-3 px-4">Comment Privileges</th>
+                      <th className="py-3 px-4">Moderation History</th>
                       <th className="py-3 px-4">Stories Authored</th>
                       <th className="py-3 px-4">Sparks Balance</th>
                       <th className="py-3 px-4 text-right">Registration</th>
@@ -2227,6 +2397,36 @@ export default function AdminDashboardPage() {
                               <span>Mute</span>
                             </button>
                           )}
+                        </td>
+
+                        {/* Moderation History & Community Warnings */}
+                        <td className="py-3.5 px-4">
+                          <div className="flex items-center gap-1.5">
+                            {(u.warningsCount || 0) > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenModerationHistory(u)}
+                                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition-all cursor-pointer"
+                                title="Click to view warning records & moderation timeline"
+                              >
+                                <AlertTriangle className="h-3 w-3 text-amber-400" />
+                                <span>{u.warningsCount} {u.warningsCount === 1 ? "Warning" : "Warnings"}</span>
+                              </button>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono text-emerald-400/80 bg-emerald-500/10 border border-emerald-500/20">
+                                <CheckCircle2 className="h-2.5 w-2.5" />
+                                <span>Clean</span>
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleOpenIssueWarning(u)}
+                              className="px-2 py-0.5 rounded text-[10px] font-bold text-slate-400 hover:text-amber-300 hover:bg-white/5 border border-white/5 hover:border-amber-500/30 transition-all cursor-pointer"
+                              title="Issue Official Community Warning"
+                            >
+                              + Warn
+                            </button>
+                          </div>
                         </td>
 
                         <td className="py-3.5 px-4 font-mono">{u.storyCount}</td>
@@ -3832,9 +4032,24 @@ export default function AdminDashboardPage() {
                               title="Apply Comment Mute (24h, 3d, 7d, 30d, Indefinite)"
                             >
                               <VolumeX className="h-3.5 w-3.5" />
-                              <span>Mute User</span>
+                              <span>Mute</span>
                             </button>
                           )}
+
+                          {/* Issue Community Warning Action */}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenIssueWarning(
+                              { id: c.userId, username: c.user?.username || "user", name: c.user?.profile?.displayName },
+                              "COMMUNITY_CONDUCT",
+                              c.content ? `Inappropriate chapter comment: "${c.content.slice(0, 80)}${c.content.length > 80 ? "..." : ""}"` : "Violation of community standards in chapter comment."
+                            )}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-xs font-bold text-amber-300 transition-all cursor-pointer"
+                            title="Issue Official Community Guidelines Warning to Author"
+                          >
+                            <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
+                            <span>Warn</span>
+                          </button>
 
                           {/* Dismiss Flag Action */}
                           {c.isFlagged && (
@@ -4948,6 +5163,284 @@ export default function AdminDashboardPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* MODAL 7: ISSUE COMMUNITY GUIDELINES WARNING MODAL          */}
+      {/* ========================================================= */}
+      {warningModal.isOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="w-full max-w-lg rounded-3xl border border-amber-500/30 bg-slate-950 p-6 sm:p-8 space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/10 pb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-black text-white">Issue Official Community Warning</h3>
+                  <p className="text-[11px] text-slate-400">Formal conduct advisory placed on user moderation history</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWarningModal((prev) => ({ ...prev, isOpen: false }))}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Target User Summary Card */}
+            <div className="p-3.5 rounded-2xl bg-slate-900 border border-white/10 flex items-center justify-between">
+              <div>
+                <span className="text-[10px] text-slate-400 font-mono uppercase">Target Account</span>
+                <div className="text-sm font-bold text-white">
+                  {warningModal.name} <span className="text-xs text-amber-300 font-mono font-normal">(@{warningModal.username})</span>
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded-full text-[10px] font-mono bg-amber-500/10 border border-amber-500/30 text-amber-300 font-bold">
+                OFFICIAL NOTICE
+              </span>
+            </div>
+
+            <form onSubmit={handleConfirmIssueWarning} className="space-y-4">
+              {/* Category Selector */}
+              <div>
+                <label className="block text-xs font-black uppercase tracking-wider text-slate-300 mb-1.5">
+                  Select Violation Category
+                </label>
+                <select
+                  value={warningModal.category}
+                  onChange={(e) => handleWarningCategoryChange(e.target.value)}
+                  style={{ colorScheme: "dark" }}
+                  className="w-full h-11 rounded-xl border border-white/15 bg-slate-900 px-3 text-xs font-bold text-white outline-none focus:border-amber-500"
+                >
+                  <option value="HARASSMENT" className="bg-[#0A1020] text-slate-200">
+                    Harassment, Bullying or Abusive Conduct (§3.1)
+                  </option>
+                  <option value="TOXICITY" className="bg-[#0A1020] text-slate-200">
+                    Hate Speech, Slurs or Targeted Toxicity (§3.2)
+                  </option>
+                  <option value="UNMARKED_SPOILERS" className="bg-[#0A1020] text-slate-200">
+                    Unmarked Major Story Spoilers in Public Space (§3.3)
+                  </option>
+                  <option value="SPAM_PROMOTION" className="bg-[#0A1020] text-slate-200">
+                    Spam, Commercial Promotion, or Scams (§3.4)
+                  </option>
+                  <option value="INAPPROPRIATE_CONTENT" className="bg-[#0A1020] text-slate-200">
+                    Explicit, Inappropriate or Unsafe Content (§3.5)
+                  </option>
+                  <option value="PLAGIARISM_COPYRIGHT" className="bg-[#0A1020] text-slate-200">
+                    Suspected Plagiarism or Copyright Violation (§3.6)
+                  </option>
+                  <option value="COMMUNITY_CONDUCT" className="bg-[#0A1020] text-slate-200">
+                    Violation of Community Conduct Standards (§3.7)
+                  </option>
+                </select>
+              </div>
+
+              {/* Policy Reference */}
+              <div>
+                <label className="block text-xs font-black uppercase tracking-wider text-slate-300 mb-1.5 flex items-center justify-between">
+                  <span>Policy Reference Citation</span>
+                  <span className="text-[10px] font-mono text-slate-400">official rules</span>
+                </label>
+                <input
+                  type="text"
+                  value={warningModal.policyRef}
+                  onChange={(e) => setWarningModal((prev) => ({ ...prev, policyRef: e.target.value }))}
+                  required
+                  className="w-full h-10 rounded-xl border border-white/15 bg-slate-900 px-3 text-xs text-white outline-none focus:border-amber-500 font-mono"
+                  placeholder="e.g. FicForge Community Guidelines §3.1"
+                />
+              </div>
+
+              {/* Warning Reason / Staff Finding */}
+              <div>
+                <label className="block text-xs font-black uppercase tracking-wider text-slate-300 mb-1.5 flex items-center justify-between">
+                  <span>Specific Infraction Reason & Notes</span>
+                  <span className="text-[10px] font-mono text-amber-400">delivered to user</span>
+                </label>
+                <textarea
+                  value={warningModal.reason}
+                  onChange={(e) => setWarningModal((prev) => ({ ...prev, reason: e.target.value }))}
+                  required
+                  rows={3}
+                  className="w-full rounded-xl border border-white/15 bg-slate-900 p-3 text-xs text-slate-200 outline-none focus:border-amber-500 font-sans leading-relaxed"
+                  placeholder="Explain the specific violation context so the user understands how they breached conduct standards..."
+                />
+              </div>
+
+              {/* Notice info */}
+              <div className="p-3 rounded-xl bg-amber-950/20 border border-amber-500/20 text-[11px] text-amber-200/90 leading-relaxed space-y-1">
+                <div className="font-bold flex items-center gap-1.5">
+                  <AlertCircle className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                  <span>Permanent Moderation History Record</span>
+                </div>
+                <p>
+                  This warning will increment the user's on-file warning count and send an official system notification to their in-app notification center. Repeated infractions escalate to tiered commenting mutes or temporary login suspensions.
+                </p>
+              </div>
+
+              {/* Modal Actions */}
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setWarningModal((prev) => ({ ...prev, isOpen: false }))}
+                  className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-400 hover:text-white cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={warningModal.isLoading || !warningModal.reason.trim()}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 text-xs font-black text-white hover:opacity-95 shadow-lg shadow-amber-950/50 transition-all cursor-pointer disabled:opacity-40"
+                >
+                  {warningModal.isLoading ? (
+                    <>
+                      <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                      <span>Dispatching Warning...</span>
+                    </>
+                  ) : (
+                    <>
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      <span>Issue Official Warning</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* MODAL 8: USER MODERATION HISTORY & WARNINGS TIMELINE       */}
+      {/* ========================================================= */}
+      {historyModal.isOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="w-full max-w-2xl rounded-3xl border border-white/15 bg-slate-950 p-6 sm:p-8 space-y-5 shadow-2xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between border-b border-white/10 pb-4 shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-2xl bg-purple-500/10 border border-purple-500/30 text-purple-400">
+                  <History className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-black text-white">
+                    User Moderation History: @{historyModal.username}
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Chronological record of official warnings and conduct enforcement actions
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryModal((prev) => ({ ...prev, isOpen: false }))}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* User Standing Summary Card */}
+            <div className="p-4 rounded-2xl bg-slate-900 border border-white/10 flex items-center justify-between shrink-0">
+              <div>
+                <span className="text-[10px] text-slate-400 font-mono uppercase">User Profile</span>
+                <div className="text-sm font-bold text-white">
+                  {historyModal.name} <span className="text-xs text-purple-300 font-mono font-normal">(@{historyModal.username})</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`px-3 py-1 rounded-full text-xs font-mono font-bold border ${
+                    historyModal.warnings.length === 0
+                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                      : historyModal.warnings.length < 3
+                      ? "bg-amber-500/10 border-amber-500/30 text-amber-300"
+                      : "bg-rose-500/15 border-rose-500/40 text-rose-300"
+                  }`}
+                >
+                  {historyModal.warnings.length === 0
+                    ? "✓ Clean Standing"
+                    : `${historyModal.warnings.length} Active ${historyModal.warnings.length === 1 ? "Warning" : "Warnings"}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = { id: historyModal.userId, username: historyModal.username, name: historyModal.name };
+                    setHistoryModal((prev) => ({ ...prev, isOpen: false }));
+                    handleOpenIssueWarning(target);
+                  }}
+                  className="px-3 py-1 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-xs font-bold text-amber-300 transition-colors cursor-pointer"
+                >
+                  + Issue Warning
+                </button>
+              </div>
+            </div>
+
+            {/* Warnings Timeline List */}
+            <div className="flex-1 overflow-y-auto space-y-3 pr-1">
+              {historyModal.isLoading ? (
+                <div className="py-12 text-center text-slate-400 space-y-2">
+                  <div className="h-6 w-6 border-2 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto" />
+                  <p className="text-xs">Loading moderation records...</p>
+                </div>
+              ) : historyModal.warnings.length === 0 ? (
+                <div className="py-12 text-center text-slate-400 rounded-2xl border border-white/5 bg-slate-900/40 p-6 space-y-2">
+                  <CheckCircle2 className="h-10 w-10 text-emerald-400 mx-auto" />
+                  <h4 className="text-sm font-bold text-white">Clean Moderation Record</h4>
+                  <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                    This user has zero official community warnings on file. All community interactions adhere to platform standards.
+                  </p>
+                </div>
+              ) : (
+                historyModal.warnings.map((w, idx) => (
+                  <div
+                    key={w.id || idx}
+                    className="p-4 rounded-2xl border border-white/10 bg-slate-900/70 space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                          {w.category}
+                        </span>
+                        {w.policyRef && (
+                          <span className="text-[11px] font-mono text-slate-400">
+                            {w.policyRef}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-slate-500 font-mono">
+                        {new Date(w.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-slate-200 leading-relaxed font-sans whitespace-pre-wrap bg-slate-950/60 p-2.5 rounded-xl border border-white/5">
+                      "{w.reason}"
+                    </p>
+
+                    <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono pt-1">
+                      <span>Issued By: <strong className="text-slate-300">{w.issuedBy}</strong></span>
+                      <span className="text-emerald-400/80">Delivered to User Inbox</span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex items-center justify-end pt-3 border-t border-white/10 shrink-0">
+              <button
+                type="button"
+                onClick={() => setHistoryModal((prev) => ({ ...prev, isOpen: false }))}
+                className="px-5 py-2 rounded-xl text-xs font-bold text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                Close History
+              </button>
+            </div>
           </div>
         </div>
       )}

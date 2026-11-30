@@ -51,6 +51,8 @@ model User {
   spotlights    SpotlightPromotion[]
   notifications Notification[]
   indefiniteMuteRequests IndefiniteMuteRequest[] @relation("TargetIndefiniteMute")
+  warningsReceived       UserWarning[]           @relation("WarningsReceived")
+  warningsIssued         UserWarning[]           @relation("WarningsIssued")
 }
 
 model Profile {
@@ -546,6 +548,7 @@ enum NotificationType {
   COMMENT_MUTED
   COMMENT_UNMUTED
   COMMENT_MUTED_INDEFINITE
+  USER_WARNING
 }
 
 enum AppealStatus {
@@ -609,6 +612,25 @@ enum AuditActionType {
   INDEFINITE_MUTE_APPROVED
   INDEFINITE_MUTE_REJECTED
   INDEFINITE_MUTE_REVOKED
+  USER_WARNED
+}
+
+model UserWarning {
+  id            String    @id @default(cuid())
+  userId        String
+  issuedById    String?
+  reason        String    @db.Text
+  category      String    // "HARASSMENT", "TOXICITY", "UNMARKED_SPOILERS", "SPAM_PROMOTION", "INAPPROPRIATE_CONTENT", "COMMUNITY_CONDUCT"
+  policyRef     String?   // e.g. "FicForge Community Guidelines §3.1"
+  acknowledged  Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+
+  user          User      @relation("WarningsReceived", fields: [userId], references: [id], onDelete: Cascade)
+  issuedBy      User?     @relation("WarningsIssued", fields: [issuedById], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([issuedById])
+  @@index([createdAt])
 }
 
 model ModerationAuditLog {
