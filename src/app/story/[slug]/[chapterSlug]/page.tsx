@@ -127,9 +127,32 @@ function ChapterReaderContent() {
   });
   const [userReaction, setUserReaction] = useState<string | null>(null);
 
-  // Fast Pass Unlock State (for demo/testing)
+  // Fast Pass Unlock State (Synced with PostgreSQL SparksWallet)
   const [isUnlocked, setIsUnlocked] = useState(false);
-  const [userSparks, setUserSparks] = useState(150);
+  const [userSparks, setUserSparks] = useState(0);
+  const [fastPassError, setFastPassError] = useState<string | null>(null);
+  const [unlockingFastPass, setUnlockingFastPass] = useState(false);
+
+  useEffect(() => {
+    if (!currentUser) {
+      setUserSparks(0);
+      return;
+    }
+    setUserSparks(currentUser.sparksBalance ?? 0);
+    fetch("/api/wallet", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.success && data.wallet) {
+          setUserSparks(data.wallet.balanceSparks);
+          if (chapter?.slug && Array.isArray(data.unlockedChapterSlugs)) {
+            if (data.unlockedChapterSlugs.includes(chapter.slug)) {
+              setIsUnlocked(true);
+            }
+          }
+        }
+      })
+      .catch(() => {});
+  }, [currentUser?.id, chapter?.slug]);
 
   // Comments State
   const [commentText, setCommentText] = useState("");
@@ -337,10 +360,33 @@ function ChapterReaderContent() {
     }
   };
 
-  const handleUnlockFastPass = () => {
-    if (userSparks >= (chapter.fastPassPriceSparks ?? 50)) {
-      setUserSparks((prev) => prev - (chapter.fastPassPriceSparks ?? 50));
-      setIsUnlocked(true);
+  const handleUnlockFastPass = async () => {
+    if (!chapter || unlockingFastPass) return;
+    setUnlockingFastPass(true);
+    setFastPassError(null);
+    try {
+      const res = await fetch("/api/wallet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "UNLOCK_FAST_PASS",
+          storySlug: slug,
+          chapterSlug,
+        }),
+      });
+      const data = await res.json();
+      if (data.success && data.unlocked) {
+        if (typeof data.sparksBalance === "number") {
+          setUserSparks(data.sparksBalance);
+        }
+        setIsUnlocked(true);
+      } else {
+        setFastPassError(data.message || "Unable to unlock Fast Pass chapter.");
+      }
+    } catch (err: any) {
+      setFastPassError(err?.message || "Network error unlocking chapter.");
+    } finally {
+      setUnlockingFastPass(false);
     }
   };
 
@@ -1099,8 +1145,16 @@ function ChapterReaderContent() {
               </button>
 
               <div className="text-xs opacity-70">
-                Your Balance: <strong className="text-amber-400">{userSparks} Sparks</strong>
+                Your Balance: <strong className="text-amber-400">{userSparks.toLocaleString()} Sparks</strong>
               </div>
+              {fastPassError && (
+                <div className="text-xs text-red-400 font-bold bg-red-500/10 border border-red-500/30 rounded-lg p-2.5">
+                  {fastPassError}{" "}
+                  <Link href="/premium#sparks-store" className="underline text-amber-300 ml-1">
+                    Buy Sparks →
+                  </Link>
+                </div>
+              )}
             </div>
           </div>
         ) : (

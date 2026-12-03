@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
 import WriterAuthGate from "@/components/WriterAuthGate";
-import { getCurrentUser, UserSession } from "@/lib/authStore";
-import { getAllStories } from "@/lib/storyStore";
+import { getCurrentUser, syncServerSession, UserSession } from "@/lib/authStore";
+import { getAllStories, syncStoriesWithServer } from "@/lib/storyStore";
 import {
   Sparkles,
   Heart,
@@ -33,13 +33,24 @@ export default function SupportCreatorPage() {
   const [customAmount, setCustomAmount] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [liveBalance, setLiveBalance] = useState<number>(0);
 
-  useEffect(() => {
+  const loadCreatorListAndWallet = async () => {
     const user = getCurrentUser();
     setCurrentUser(user);
+    setLiveBalance(user?.sparksBalance ?? 0);
 
-    // Extract unique authors from stories catalog
-    const allStories = Object.values(getAllStories());
+    try {
+      const wRes = await fetch("/api/wallet", { cache: "no-store" });
+      const wData = await wRes.json();
+      if (wData.success && wData.wallet) {
+        setLiveBalance(wData.wallet.balanceSparks);
+      }
+    } catch {}
+
+    const serverStories = await syncStoriesWithServer().catch(() => null);
+    const allStories = Object.values(serverStories || getAllStories());
     const authorMap = new Map<string, CreatorItem>();
 
     allStories.forEach((s) => {
@@ -49,7 +60,9 @@ export default function SupportCreatorPage() {
           authorMap.set(u, {
             name: s.author.name,
             username: s.author.username,
-            avatarUrl: s.author.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+            avatarUrl:
+              s.author.avatarUrl ||
+              "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
             worksCount: 1,
           });
         } else {
@@ -60,9 +73,13 @@ export default function SupportCreatorPage() {
 
     const list = Array.from(authorMap.values());
     setCreators(list);
-    if (list.length > 0) {
+    if (list.length > 0 && !selectedCreator) {
       setSelectedCreator(list[0]);
     }
+  };
+
+  useEffect(() => {
+    loadCreatorListAndWallet();
   }, []);
 
   const filteredCreators = useMemo(() => {
@@ -75,17 +92,39 @@ export default function SupportCreatorPage() {
 
   const activeSparks = customAmount ? parseInt(customAmount, 10) || 0 : tipAmount;
 
-  const handleSendSparks = () => {
+  const handleSendSparks = async () => {
     if (!selectedCreator || activeSparks <= 0) return;
 
     setIsSubmitting(true);
-    setTimeout(() => {
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    try {
+      const res = await fetch("/api/wallet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "TIP_CREATOR",
+          creatorUsername: selectedCreator.username,
+          amount: activeSparks,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setLiveBalance(data.sparksBalance ?? Math.max(0, liveBalance - activeSparks));
+        setSuccessMessage(
+          data.message ||
+            `Successfully sent ${activeSparks} Sparks to ${selectedCreator.name} (@${selectedCreator.username})!`
+        );
+        await syncServerSession();
+      } else {
+        setErrorMessage(data.message || "Unable to send Sparks tip.");
+      }
+    } catch (err: any) {
+      setErrorMessage(err?.message || "Network error while sending Sparks.");
+    } finally {
       setIsSubmitting(false);
-      setSuccessMessage(
-        `Successfully sent ${activeSparks} Sparks to ${selectedCreator.name} (@${selectedCreator.username})!`
-      );
-      setTimeout(() => setSuccessMessage(null), 5000);
-    }, 600);
+    }
   };
 
   return (
@@ -111,11 +150,19 @@ export default function SupportCreatorPage() {
             </p>
           </div>
 
-          {/* Success Toast */}
+          {/* Success / Error Toast */}
           {successMessage && (
             <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/15 p-4 flex items-center gap-3 text-emerald-300 text-sm font-bold shadow-xl animate-in fade-in">
               <CheckCircle2 className="h-5 w-5 shrink-0" />
               <span>{successMessage}</span>
+            </div>
+          )}
+          {errorMessage && (
+            <div className="rounded-2xl border border-red-500/40 bg-red-500/15 p-4 flex items-center justify-between gap-3 text-red-300 text-sm font-bold shadow-xl">
+              <span>{errorMessage}</span>
+              <Link href="/premium#sparks-store" className="underline text-amber-300 shrink-0 text-xs">
+                Buy Sparks →
+              </Link>
             </div>
           )}
 
@@ -222,7 +269,7 @@ export default function SupportCreatorPage() {
                     YOUR SPARKS BALANCE
                   </span>
                   <span className="text-2xl font-black text-white">
-                    {currentUser?.sparksBalance ?? 0} Sparks
+                    {liveBalance.toLocaleString()} Sparks
                   </span>
                 </div>
                 <Link

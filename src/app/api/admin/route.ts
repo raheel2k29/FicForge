@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/lib/session";
 import { recordAuditLog } from "@/lib/auditLogger";
+import { createPayPalPayoutBatch, isPayPalConfigured, getPayPalMode } from "@/lib/paypal";
+import { MIN_PAYOUT_THRESHOLD_USD } from "@/lib/commerce";
 
 export async function GET(request: NextRequest) {
   try {
@@ -246,6 +248,85 @@ export async function GET(request: NextRequest) {
         success: true,
         auditLogs: logs,
         totalLogs: logs.length,
+      });
+    }
+
+    // 3.6 PHASE 5 FINANCIAL AUDIT DESK & PAYPAL LEDGER
+    if (tab === "finance") {
+      const [walletAgg, vaultAgg, ledgerEntries, payoutRequests, totalGrossAgg] = await Promise.all([
+        prisma.sparksWallet.aggregate({
+          _sum: {
+            balanceSparks: true,
+            purchasedSparks: true,
+            bonusSparks: true,
+            earnedSparks: true,
+          },
+        }),
+        prisma.creatorVault.aggregate({
+          _sum: {
+            clearedBalanceUsd: true,
+            pendingHoldingUsd: true,
+          },
+        }),
+        prisma.financialLedger.findMany({
+          orderBy: { createdAt: "desc" },
+          take: 25,
+        }),
+        prisma.payoutRequest.findMany({
+          include: {
+            creatorVault: {
+              include: {
+                user: { select: { id: true, username: true, email: true } },
+              },
+            },
+          },
+          orderBy: { requestedAt: "desc" },
+          take: 30,
+        }),
+        prisma.financialLedger.aggregate({
+          _sum: {
+            grossAmountUsd: true,
+            netPlatformRevenueUsd: true,
+            gatewayFeeUsd: true,
+          },
+        }),
+      ]);
+
+      return NextResponse.json({
+        success: true,
+        finance: {
+          paypalConfigured: isPayPalConfigured(),
+          paypalMode: getPayPalMode(),
+          circulatingSparks:
+            (walletAgg._sum.purchasedSparks || 0) +
+            (walletAgg._sum.bonusSparks || 0) +
+            (walletAgg._sum.earnedSparks || 0),
+          earnedSparksPool: walletAgg._sum.earnedSparks || 0,
+          totalGrossUsd: Number(totalGrossAgg._sum.grossAmountUsd || 0),
+          totalNetPlatformUsd: Number(totalGrossAgg._sum.netPlatformRevenueUsd || 0),
+          totalClearedVaultUsd: Number(vaultAgg._sum.clearedBalanceUsd || 0),
+          totalPendingHoldingUsd: Number(vaultAgg._sum.pendingHoldingUsd || 0),
+          ledgerEntries: ledgerEntries.map((l) => ({
+            id: l.id,
+            transactionType: l.transactionType,
+            grossAmountUsd: Number(l.grossAmountUsd),
+            gatewayFeeUsd: Number(l.gatewayFeeUsd),
+            netPlatformRevenueUsd: Number(l.netPlatformRevenueUsd),
+            paypalTransactionId: l.paypalTransactionId,
+            createdAt: l.createdAt.toISOString(),
+          })),
+          payoutRequests: payoutRequests.map((p) => ({
+            id: p.id,
+            username: p.creatorVault?.user?.username || "creator",
+            paypalEmail: p.creatorVault?.paypalEmail || p.creatorVault?.user?.email || "",
+            amountUsd: Number(p.amountUsd),
+            sparksDeducted: p.sparksDeducted,
+            status: p.status,
+            paypalPayoutBatchId: p.paypalPayoutBatchId,
+            requestedAt: p.requestedAt.toISOString(),
+            processedAt: p.processedAt?.toISOString() || null,
+          })),
+        },
       });
     }
 
@@ -1501,6 +1582,142 @@ export async function POST(request: NextRequest) {
           suspensionReason: null,
           isSuspended: false,
         },
+      });
+    }
+
+    // ==========================================
+    // ACTION: RELEASE_HOLDING_BUFFERS (Super Admin Financial Isolation)
+    // ==========================================
+    if (action === "RELEASE_HOLDING_BUFFERS") {
+      if (session?.role !== "SUPER_ADMIN") {
+        return NextResponse.json(
+          { success: false, message: "Financial Isolation: Only Super Admins may release creator holding buffers." },
+          { status: 403 }
+        );
+      }
+
+      const vaultsWithPending = await prisma.creatorVault.findMany({
+        where: { pendingHoldingUsd: { gt: 0 } },
+      });
+
+      let releasedTotalUsd = 0;
+      for (const v of vaultsWithPending) {
+        const pending = Number(v.pendingHoldingUsd);
+        const newCleared = Number((Number(v.clearedBalanceUsd) + pending).toFixed(2));
+        releasedTotalUsd += pending;
+        await prisma.creatorVault.update({
+          where: { id: v.id },
+          data: {
+            pendingHoldingUsd: 0,
+            clearedBalanceUsd: newCleared,
+            isEligibleForPayout: newCleared >= MIN_PAYOUT_THRESHOLD_USD,
+          },
+        });
+      }
+
+      return NextResponse.json({
+        success: true,
+        releasedCount: vaultsWithPending.length,
+        releasedTotalUsd: Number(releasedTotalUsd.toFixed(2)),
+        message:
+          vaultsWithPending.length > 0
+            ? `Released $${releasedTotalUsd.toFixed(2)} USD from ${vaultsWithPending.length} creator holding buffer(s) to cleared balance.`
+            : "No pending holding balances found to release.",
+      });
+    }
+
+    // ==========================================
+    // ACTION: DISPATCH_PAYPAL_PAYOUTS (Super Admin Batched PayPal Payouts)
+    // ==========================================
+    if (action === "DISPATCH_PAYPAL_PAYOUTS") {
+      if (session?.role !== "SUPER_ADMIN") {
+        return NextResponse.json(
+          { success: false, message: "Financial Isolation: Only Super Admins can authorize PayPal batch payouts." },
+          { status: 403 }
+        );
+      }
+
+      if (!isPayPalConfigured()) {
+        return NextResponse.json(
+          { success: false, message: "PayPal API credentials are not configured." },
+          { status: 503 }
+        );
+      }
+
+      const pendingRequests = await prisma.payoutRequest.findMany({
+        where: { status: "PENDING" },
+        include: {
+          creatorVault: {
+            include: { user: true },
+          },
+        },
+        take: 50,
+      });
+
+      if (pendingRequests.length === 0) {
+        return NextResponse.json(
+          { success: false, message: "No pending creator withdrawal requests in queue." },
+          { status: 400 }
+        );
+      }
+
+      const validItems = pendingRequests
+        .map((r) => ({
+          requestId: r.id,
+          recipientEmail: r.creatorVault?.paypalEmail || r.creatorVault?.user?.email || "",
+          amountUsd: Number(r.amountUsd),
+          username: r.creatorVault?.user?.username || "creator",
+        }))
+        .filter((i) => i.recipientEmail && i.amountUsd > 0);
+
+      if (validItems.length === 0) {
+        return NextResponse.json(
+          { success: false, message: "Pending requests are missing valid PayPal recipient emails." },
+          { status: 400 }
+        );
+      }
+
+      const senderBatchId = `ficforge_batch_${Date.now()}`;
+      const batchRes = await createPayPalPayoutBatch({
+        senderBatchId,
+        items: validItems.map((i) => ({
+          recipientEmail: i.recipientEmail,
+          amountUsd: i.amountUsd,
+          senderItemId: i.requestId,
+          note: `FicForge Creator Vault Payout for @${i.username}`,
+        })),
+      });
+
+      const paypalBatchId = batchRes?.batch_header?.payout_batch_id || senderBatchId;
+
+      await prisma.payoutRequest.updateMany({
+        where: { id: { in: validItems.map((i) => i.requestId) } },
+        data: {
+          status: "COMPLETED",
+          paypalPayoutBatchId: paypalBatchId,
+          processedAt: new Date(),
+        },
+      });
+
+      const totalBatchUsd = validItems.reduce((acc, i) => acc + i.amountUsd, 0);
+      await recordAuditLog({
+        moderatorId: session?.id || "admin_master",
+        moderatorName: session?.username || session?.name || "Super Admin",
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "PAYOUT_DISPATCHED",
+        targetType: "PAYOUT_BATCH",
+        targetId: paypalBatchId,
+        targetTitle: `PayPal Batch (${validItems.length} Creators)`,
+        details: `Dispatched PayPal Payout batch #${paypalBatchId} totaling $${totalBatchUsd.toFixed(2)} USD across ${validItems.length} creator(s).`,
+        reason: "Semi-monthly Creator Vault batch payout",
+      });
+
+      return NextResponse.json({
+        success: true,
+        paypalBatchId,
+        processedCount: validItems.length,
+        totalUsd: Number(totalBatchUsd.toFixed(2)),
+        message: `PayPal Batch #${paypalBatchId} dispatched ($${totalBatchUsd.toFixed(2)} USD to ${validItems.length} creator(s))!`,
       });
     }
 

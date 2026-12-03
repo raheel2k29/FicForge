@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSession, setServerSessionCookie } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
+import { mapDbTierToSessionTier } from "@/lib/commerce";
 
 export async function GET() {
   try {
@@ -19,7 +20,7 @@ export async function GET() {
       if (session.id) {
         dbUser = await prisma.user.findUnique({
           where: { id: session.id },
-          include: { profile: true },
+          include: { profile: true, wallet: true, membership: true },
         });
       }
       if (!dbUser && (session.username || session.email)) {
@@ -30,7 +31,7 @@ export async function GET() {
               { email: session.email },
             ],
           },
-          include: { profile: true },
+          include: { profile: true, wallet: true, membership: true },
         });
       }
     } catch (dbErr) {
@@ -51,6 +52,18 @@ export async function GET() {
       }
 
       const liveRole = dbUser.role as any;
+      const liveSparks = dbUser.wallet
+        ? dbUser.wallet.purchasedSparks + dbUser.wallet.bonusSparks + dbUser.wallet.earnedSparks
+        : session.sparksBalance ?? 0;
+      const liveMembershipPlan =
+        dbUser.membership && dbUser.membership.status === "ACTIVE"
+          ? dbUser.membership.tier
+          : "FREE";
+      const liveTier =
+        dbUser.membership && dbUser.membership.status === "ACTIVE"
+          ? mapDbTierToSessionTier(dbUser.membership.tier)
+          : "FREE";
+
       liveSession = {
         ...session,
         id: dbUser.id,
@@ -59,13 +72,20 @@ export async function GET() {
         email: dbUser.email,
         name: dbUser.profile?.displayName || session.name || dbUser.username,
         avatarUrl: dbUser.profile?.avatarUrl || session.avatarUrl,
+        sparksBalance: liveSparks,
+        membershipTier: liveTier,
+        membershipPlan: liveMembershipPlan,
         commentMutedUntil: dbUser.commentMutedUntil?.toISOString() || null,
         commentMuteReason: dbUser.commentMuteReason || null,
         commentMutedIndefinite: Boolean(dbUser.commentMutedIndefinite),
       };
 
-      // If database role changed (e.g. appointed as MODERATOR), re-issue encrypted session cookie
-      if (liveRole !== session.role) {
+      // If database role, sparks, or membership changed, re-issue encrypted session cookie
+      if (
+        liveRole !== session.role ||
+        liveSparks !== session.sparksBalance ||
+        liveTier !== session.membershipTier
+      ) {
         await setServerSessionCookie(liveSession);
       }
     }

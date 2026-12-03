@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { setServerSessionCookie, SessionPayload } from "@/lib/session";
+import { mapDbTierToSessionTier } from "@/lib/commerce";
 
 export async function POST(req: NextRequest) {
   try {
@@ -39,7 +40,7 @@ export async function POST(req: NextRequest) {
             { username: { equals: targetUsername, mode: "insensitive" } },
           ],
         },
-        include: { profile: true },
+        include: { profile: true, wallet: true, membership: true },
       });
 
       if (!dbUser) {
@@ -66,13 +67,14 @@ export async function POST(req: NextRequest) {
             },
             wallet: {
               create: {
+                balanceSparks: isAdmin ? 9999 : 450,
                 purchasedSparks: isAdmin ? 9999 : 250,
                 bonusSparks: isAdmin ? 0 : 200,
                 earnedSparks: 0,
               },
             },
           },
-          include: { profile: true },
+          include: { profile: true, wallet: true, membership: true },
         });
       }
     } catch (dbErr) {
@@ -110,6 +112,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Compute live Sparks & Membership from PostgreSQL
+    const liveSparks = dbUser?.wallet
+      ? dbUser.wallet.purchasedSparks + dbUser.wallet.bonusSparks + dbUser.wallet.earnedSparks
+      : isAdmin
+      ? 9999
+      : 450;
+
+    const liveTier =
+      dbUser?.membership && dbUser.membership.status === "ACTIVE"
+        ? mapDbTierToSessionTier(dbUser.membership.tier)
+        : isAdmin
+        ? "ELITE"
+        : "FREE";
+
     // Build session payload
     const sessionUser: SessionPayload = {
       id: dbUser?.id || `user-${Date.now()}`,
@@ -124,8 +140,12 @@ export async function POST(req: NextRequest) {
         (isAdmin
           ? "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80"
           : "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80"),
-      sparksBalance: isAdmin ? 9999 : 450,
-      membershipTier: isAdmin ? "ELITE" : "PLUS",
+      sparksBalance: liveSparks,
+      membershipTier: liveTier,
+      membershipPlan:
+        dbUser?.membership && dbUser.membership.status === "ACTIVE"
+          ? dbUser.membership.tier
+          : "FREE",
     };
 
     // Encrypt & issue HTTP-only session cookie

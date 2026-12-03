@@ -621,6 +621,21 @@ enum AuditActionType {
   USER_WARNED
   USER_ACCOUNT_SUSPENDED
   USER_ACCOUNT_UNSUSPENDED
+  PAYOUT_DISPATCHED
+  PAYOUT_FAILED
+}
+
+model PayPalPlanConfig {
+  id           String         @id @default(cuid())
+  tier         MembershipTier
+  mode         String         @default("sandbox") // "sandbox" | "live"
+  productId    String
+  paypalPlanId String         @unique
+  priceUsd     Decimal        @db.Decimal(10, 2)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@unique([tier, mode])
 }
 
 model UserWarning {

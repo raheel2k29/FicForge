@@ -150,6 +150,8 @@ export default function AdminDashboardPage() {
   const [campaigns, setCampaigns] = useState<any[]>([]);
   const [tickets, setTickets] = useState<ComplianceTicket[]>([]);
   const [telemetry, setTelemetry] = useState<any>(null);
+  const [financeData, setFinanceData] = useState<any>(null);
+  const [isFinanceActionLoading, setIsFinanceActionLoading] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   // Audit Log State
@@ -410,10 +412,70 @@ export default function AdminDashboardPage() {
       fetchAuditLogs();
       fetchCommentsQueue();
       fetchIndefiniteMuteRequests();
+      fetchFinanceData();
     } catch (err) {
       console.error("Admin data sync error:", err);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const fetchFinanceData = async () => {
+    try {
+      const res = await fetch("/api/admin?tab=finance", { cache: "no-store" });
+      const data = await res.json();
+      if (data.success && data.finance) {
+        setFinanceData(data.finance);
+      }
+    } catch (err) {
+      console.error("Finance data load error:", err);
+    }
+  };
+
+  const handleReleaseHoldingBuffers = async () => {
+    if (!window.confirm("Release all 7-14 day creator holding buffers into cleared payout balances?")) return;
+    setIsFinanceActionLoading(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "RELEASE_HOLDING_BUFFERS" }),
+      });
+      const data = await res.json();
+      setFeedback({
+        type: data.success ? "success" : "error",
+        message: data.message || "Holding buffer release completed.",
+      });
+      await fetchFinanceData();
+    } catch (err: any) {
+      setFeedback({ type: "error", message: err?.message || "Network error." });
+    } finally {
+      setIsFinanceActionLoading(false);
+      setTimeout(() => setFeedback(null), 4000);
+    }
+  };
+
+  const handleDispatchPayPalPayouts = async () => {
+    if (!window.confirm("Execute PayPal Payouts Batch for all PENDING creator withdrawal requests?")) return;
+    setIsFinanceActionLoading(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "DISPATCH_PAYPAL_PAYOUTS" }),
+      });
+      const data = await res.json();
+      setFeedback({
+        type: data.success ? "success" : "error",
+        message: data.message || "PayPal batch payout executed.",
+      });
+      await fetchFinanceData();
+      await fetchAuditLogs();
+    } catch (err: any) {
+      setFeedback({ type: "error", message: err?.message || "Network error." });
+    } finally {
+      setIsFinanceActionLoading(false);
+      setTimeout(() => setFeedback(null), 5000);
     }
   };
 
@@ -2963,48 +3025,150 @@ export default function AdminDashboardPage() {
         {/* ========================================================= */}
         {activeTab === "finance" && (
           <div className="space-y-6">
-            <div>
-              <h2 className="text-xl font-black text-white">Financial Audit & Payout Approval Desk</h2>
-              <p className="text-xs text-slate-400">
-                Audits Sparks circulation, tipping ledger, and stages creator cashout batches for Phase 5 (PayPal).
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-black text-white">Financial Audit &amp; PayPal Payout Approval Desk</h2>
+                <p className="text-xs text-slate-400">
+                  Live Sparks circulation, PayPal Financial Ledger, 7–14 day Creator Vault holding buffers, and batched payouts.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-mono font-bold border ${
+                    financeData?.paypalConfigured
+                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                      : "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                  }`}
+                >
+                  PayPal {financeData?.paypalMode === "live" ? "LIVE" : "SANDBOX"}{" "}
+                  {financeData?.paypalConfigured ? "CONNECTED" : "KEYS MISSING"}
+                </span>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-6">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5">
                 <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">Circulating Sparks</span>
-                <p className="text-3xl font-black text-amber-400 mt-2">12,450 ⚡</p>
-                <p className="text-xs text-slate-400 mt-1">Total in user wallets across FicForge</p>
+                <p className="text-2xl font-black text-amber-400 mt-2">
+                  {(financeData?.circulatingSparks ?? 0).toLocaleString()} ⚡
+                </p>
+                <p className="text-[11px] text-slate-400 mt-1">Earned pool: {(financeData?.earnedSparksPool ?? 0).toLocaleString()} ⚡</p>
               </div>
 
-              <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-6">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">Creator Revenue Split</span>
-                <p className="text-3xl font-black text-emerald-400 mt-2">82% / 18%</p>
-                <p className="text-xs text-slate-400 mt-1">Creator Vault allocation vs Platform Fee</p>
+              <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5">
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">Gross PayPal Revenue</span>
+                <p className="text-2xl font-black text-emerald-400 mt-2">
+                  ${(financeData?.totalGrossUsd ?? 0).toFixed(2)}
+                </p>
+                <p className="text-[11px] text-slate-400 mt-1">Net platform: ${(financeData?.totalNetPlatformUsd ?? 0).toFixed(2)}</p>
               </div>
 
-              <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-6">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">Next Scheduled Cashout</span>
-                <p className="text-3xl font-black text-purple-400 mt-2">1st & 15th</p>
-                <p className="text-xs text-slate-400 mt-1">Automated batch dispatch ($50 threshold)</p>
+              <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5">
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">Creator Vault Cleared</span>
+                <p className="text-2xl font-black text-purple-400 mt-2">
+                  ${(financeData?.totalClearedVaultUsd ?? 0).toFixed(2)}
+                </p>
+                <p className="text-[11px] text-slate-400 mt-1">Pending buffer: ${(financeData?.totalPendingHoldingUsd ?? 0).toFixed(2)}</p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5">
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">Revenue Split &amp; Schedule</span>
+                <p className="text-2xl font-black text-white mt-2">82% / 18%</p>
+                <p className="text-[11px] text-slate-400 mt-1">Payouts: 1st &amp; 15th ($50 min)</p>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-indigo-500/30 bg-indigo-950/20 p-6 flex flex-col md:flex-row items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400 shrink-0">
-                  <DollarSign className="h-5 w-5" />
+            {/* Super Admin PayPal Controls */}
+            {currentUser?.role === "SUPER_ADMIN" && (
+              <div className="rounded-2xl border border-indigo-500/30 bg-indigo-950/20 p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-10 rounded-xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400 shrink-0">
+                    <DollarSign className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-black text-white">PayPal Payouts &amp; Holding Buffer Controls</h4>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Release 7–14 day verification buffers or dispatch PayPal Payout batches for pending creator withdrawals.
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="text-sm font-black text-white">Phase 5 PayPal Integration Bridge</h4>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    This desk links directly to the upcoming Phase 5 PayPal Orders API and automated mass payouts engine.
-                  </p>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={isFinanceActionLoading}
+                    onClick={handleReleaseHoldingBuffers}
+                    className="px-4 py-2 rounded-xl border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-xs font-black text-amber-300 cursor-pointer disabled:opacity-50"
+                  >
+                    Release Holding Buffers (${(financeData?.totalPendingHoldingUsd ?? 0).toFixed(2)})
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isFinanceActionLoading}
+                    onClick={handleDispatchPayPalPayouts}
+                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:opacity-95 text-xs font-black text-white shadow-lg cursor-pointer disabled:opacity-50"
+                  >
+                    Dispatch PayPal Payout Batch
+                  </button>
                 </div>
               </div>
-              <span className="text-xs font-mono font-bold text-indigo-300 border border-indigo-500/40 bg-indigo-500/10 px-3 py-1.5 rounded-xl">
-                Ready for Phase 5 Connection
-              </span>
+            )}
+
+            {/* Pending & Recent Payout Requests */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5 space-y-3">
+                <h3 className="text-sm font-black text-white uppercase tracking-wider">Creator Payout Requests</h3>
+                {!financeData?.payoutRequests || financeData.payoutRequests.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-4">No creator withdrawal requests yet.</p>
+                ) : (
+                  <div className="divide-y divide-white/5 text-xs">
+                    {financeData.payoutRequests.map((p: any) => (
+                      <div key={p.id} className="py-2.5 flex items-center justify-between gap-2">
+                        <div>
+                          <strong className="text-white block">@{p.username} · ${p.amountUsd.toFixed(2)} USD</strong>
+                          <span className="text-[11px] font-mono text-slate-400">
+                            {p.paypalEmail} {p.paypalPayoutBatchId ? `· Batch ${p.paypalPayoutBatchId}` : ""}
+                          </span>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+                            p.status === "COMPLETED"
+                              ? "bg-emerald-500/20 text-emerald-300"
+                              : p.status === "FAILED"
+                              ? "bg-red-500/20 text-red-300"
+                              : "bg-amber-500/20 text-amber-300"
+                          }`}
+                        >
+                          {p.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5 space-y-3">
+                <h3 className="text-sm font-black text-white uppercase tracking-wider">Recent PayPal Ledger</h3>
+                {!financeData?.ledgerEntries || financeData.ledgerEntries.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-4">No PayPal transactions recorded yet.</p>
+                ) : (
+                  <div className="divide-y divide-white/5 text-xs">
+                    {financeData.ledgerEntries.map((l: any) => (
+                      <div key={l.id} className="py-2.5 flex items-center justify-between gap-2">
+                        <div>
+                          <strong className="text-white block">{l.transactionType}</strong>
+                          <span className="text-[11px] font-mono text-slate-400">
+                            {l.paypalTransactionId || l.id} · {new Date(l.createdAt).toLocaleDateString()}
+                          </span>
+                        </div>
+                        <div className="text-right font-mono">
+                          <span className="text-emerald-400 font-bold block">${l.grossAmountUsd.toFixed(2)}</span>
+                          <span className="text-[10px] text-slate-400">Fee ${l.gatewayFeeUsd.toFixed(2)}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
