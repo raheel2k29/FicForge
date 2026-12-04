@@ -9,13 +9,41 @@ import {
 } from "@/lib/walletHelper";
 import { CREATOR_SPLIT_RATIO, SPARK_USD_RATE } from "@/lib/commerce";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const { searchParams } = new URL(req.url);
+    const includeCreators = searchParams.get("includeCreators") === "1";
+
+    let creatorsList: Array<{ name: string; username: string; avatarUrl: string; worksCount: number }> | undefined;
+    if (includeCreators) {
+      const dbUsers = await prisma.user.findMany({
+        where: {
+          role: { in: ["READER", "CREATOR", "MODERATOR"] },
+        },
+        select: {
+          username: true,
+          profile: { select: { displayName: true, avatarUrl: true } },
+          _count: { select: { stories: true } },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+      });
+
+      creatorsList = dbUsers.map((u) => ({
+        name: u.profile?.displayName || u.username,
+        username: u.username,
+        avatarUrl:
+          u.profile?.avatarUrl ||
+          "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+        worksCount: u._count?.stories || 0,
+      }));
+    }
+
     const session = await getServerSession();
     const dbUser = await resolveDbUser(session);
     if (!dbUser) {
       return NextResponse.json(
-        { success: false, message: "Authentication required." },
+        { success: false, creators: creatorsList, message: "Authentication required." },
         { status: 401 }
       );
     }
@@ -41,6 +69,7 @@ export async function GET() {
 
     return NextResponse.json({
       success: true,
+      creators: creatorsList,
       wallet: {
         id: wallet.id,
         balanceSparks: wallet.balanceSparks,
@@ -163,7 +192,18 @@ export async function POST(req: NextRequest) {
             type: "SYSTEM",
             title: `⚡ You received ${amount.toLocaleString()} Sparks from @${senderUser.username}!`,
             message: `@${senderUser.username} sent you ${amount.toLocaleString()} Sparks in creator support! Your Creator Vault has been allocated $${creatorUsd.toFixed(2)} USD (82% creator split) in pending 7–14 day holding verification.`,
-            actionTaken: `Creator Tip (+${amount} Sparks)`,
+            actionTaken: `Creator Tip Received (+${amount} ⚡)`,
+            isAppealable: false,
+          },
+        }).catch(() => {});
+
+        await tx.notification.create({
+          data: {
+            userId: senderUser.id,
+            type: "SYSTEM",
+            title: `💸 Sent ${amount.toLocaleString()} Sparks to @${recipient.username}`,
+            message: `You supported ${recipient.profile?.displayName || `@${recipient.username}`} with ${amount.toLocaleString()} Sparks. Remaining wallet balance: ${updatedSenderWallet.balanceSparks.toLocaleString()} Sparks.`,
+            actionTaken: `Creator Tip Sent (-${amount} ⚡)`,
             isAppealable: false,
           },
         }).catch(() => {});

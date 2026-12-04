@@ -41,17 +41,25 @@ export default function SupportCreatorPage() {
     setCurrentUser(user);
     setLiveBalance(user?.sparksBalance ?? 0);
 
+    let dbCreators: CreatorItem[] = [];
     try {
-      const wRes = await fetch("/api/wallet", { cache: "no-store" });
+      const wRes = await fetch("/api/wallet?includeCreators=1", { cache: "no-store" });
       const wData = await wRes.json();
       if (wData.success && wData.wallet) {
         setLiveBalance(wData.wallet.balanceSparks);
+      }
+      if (Array.isArray(wData.creators)) {
+        dbCreators = wData.creators;
       }
     } catch {}
 
     const serverStories = await syncStoriesWithServer().catch(() => null);
     const allStories = Object.values(serverStories || getAllStories());
     const authorMap = new Map<string, CreatorItem>();
+
+    dbCreators.forEach((c) => {
+      authorMap.set(c.username.toLowerCase(), c);
+    });
 
     allStories.forEach((s) => {
       if (s.author && s.author.username) {
@@ -66,7 +74,8 @@ export default function SupportCreatorPage() {
             worksCount: 1,
           });
         } else {
-          authorMap.get(u)!.worksCount += 1;
+          const existing = authorMap.get(u)!;
+          if (existing.worksCount === 0) existing.worksCount = 1;
         }
       }
     });
@@ -74,7 +83,11 @@ export default function SupportCreatorPage() {
     const list = Array.from(authorMap.values());
     setCreators(list);
     if (list.length > 0 && !selectedCreator) {
-      setSelectedCreator(list[0]);
+      // Auto-select first creator that is NOT the currently signed-in user
+      const nonSelf = list.find(
+        (c) => c.username.toLowerCase() !== (user?.username || "").toLowerCase()
+      );
+      setSelectedCreator(nonSelf || list[0]);
     }
   };
 
@@ -205,15 +218,19 @@ export default function SupportCreatorPage() {
                   </div>
                 ) : (
                   filteredCreators.map((creator) => {
+                    const isSelf =
+                      creator.username.toLowerCase() === (currentUser?.username || "").toLowerCase();
                     const isSelected = selectedCreator?.username === creator.username;
                     return (
                       <div
                         key={creator.username}
-                        onClick={() => setSelectedCreator(creator)}
-                        className={`rounded-2xl border p-4 flex items-center justify-between cursor-pointer transition-all ${
-                          isSelected
-                            ? "border-orange-500/60 bg-gradient-to-r from-orange-950/30 to-slate-800/90 shadow-md"
-                            : "border-white/5 bg-slate-950/50 hover:border-white/20 hover:bg-slate-950"
+                        onClick={() => !isSelf && setSelectedCreator(creator)}
+                        className={`rounded-2xl border p-4 flex items-center justify-between transition-all ${
+                          isSelf
+                            ? "border-white/5 bg-slate-950/30 opacity-60 cursor-not-allowed"
+                            : isSelected
+                            ? "border-orange-500/60 bg-gradient-to-r from-orange-950/30 to-slate-800/90 shadow-md cursor-pointer"
+                            : "border-white/5 bg-slate-950/50 hover:border-white/20 hover:bg-slate-950 cursor-pointer"
                         }`}
                       >
                         <div className="flex items-center gap-3.5">
@@ -234,12 +251,14 @@ export default function SupportCreatorPage() {
 
                         <span
                           className={`text-xs font-bold px-3 py-1.5 rounded-lg transition-all ${
-                            isSelected
+                            isSelf
+                              ? "border border-white/10 bg-slate-800 text-slate-400"
+                              : isSelected
                               ? "bg-orange-500 text-white shadow"
                               : "border border-white/10 bg-white/5 text-slate-400"
                           }`}
                         >
-                          {isSelected ? "Selected" : "Select"}
+                          {isSelf ? "Your Account" : isSelected ? "Selected" : "Select"}
                         </span>
                       </div>
                     );
@@ -344,7 +363,12 @@ export default function SupportCreatorPage() {
               <button
                 type="button"
                 onClick={handleSendSparks}
-                disabled={isSubmitting || !selectedCreator || activeSparks <= 0}
+                disabled={
+                  isSubmitting ||
+                  !selectedCreator ||
+                  activeSparks <= 0 ||
+                  selectedCreator.username.toLowerCase() === (currentUser?.username || "").toLowerCase()
+                }
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#F97316] to-[#EA580C] py-3.5 px-6 text-sm font-extrabold text-white shadow-lg shadow-orange-600/30 hover:opacity-95 transition-all cursor-pointer disabled:opacity-50"
               >
                 {isSubmitting ? (
@@ -352,6 +376,9 @@ export default function SupportCreatorPage() {
                     <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
                     Sending Sparks...
                   </span>
+                ) : selectedCreator &&
+                  selectedCreator.username.toLowerCase() === (currentUser?.username || "").toLowerCase() ? (
+                  <span>Cannot Tip Your Own Account — Select Another Creator</span>
                 ) : (
                   <>
                     <Heart className="h-4 w-4" />
@@ -359,6 +386,19 @@ export default function SupportCreatorPage() {
                   </>
                 )}
               </button>
+
+              {successMessage && (
+                <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 p-3 text-xs font-bold text-emerald-300 flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>{successMessage}</span>
+                </div>
+              )}
+
+              {errorMessage && (
+                <div className="rounded-xl border border-red-500/40 bg-red-500/15 p-3 text-xs font-bold text-red-300">
+                  {errorMessage}
+                </div>
+              )}
 
               <div className="rounded-xl border border-white/5 bg-slate-950/80 p-3 text-[11px] text-slate-400 leading-relaxed">
                 <span className="text-orange-400 font-bold block mb-0.5">Fair Harbor Policy</span>

@@ -31,15 +31,20 @@ export default function Navbar() {
           .catch(() => {});
       }
 
-      // Always proactively verify server HTTP-only session cookie and re-sync live role from DB
-      fetch("/api/auth/session")
+      // Always proactively verify server HTTP-only session cookie and re-sync live role & Sparks from DB
+      fetch("/api/auth/session", { cache: "no-store" })
         .then((res) => res.json())
         .then((data) => {
           if (data.authenticated && data.user) {
-            // If server role changed (e.g. appointed as MODERATOR), update client localStorage & state
-            if (!user || data.user.role !== user.role || data.user.id !== user.id) {
-              localStorage.setItem("ficforge_auth_session", JSON.stringify(data.user));
-              localStorage.setItem("ficforge_user_session", JSON.stringify(data.user));
+            if (
+              !user ||
+              data.user.role !== user.role ||
+              data.user.id !== user.id ||
+              data.user.sparksBalance !== user.sparksBalance ||
+              data.user.membershipTier !== user.membershipTier
+            ) {
+              localStorage.setItem("ficforge_auth_session_v1", JSON.stringify(data.user));
+              localStorage.setItem("ficforge_user_session_v1", JSON.stringify(data.user));
               setCurrentUser(data.user);
             }
           } else if (!data.authenticated && user) {
@@ -55,9 +60,15 @@ export default function Navbar() {
             })
               .then((r) => r.json())
               .then((d) => {
-                if (d.user && (!user || d.user.role !== user.role)) {
-                  localStorage.setItem("ficforge_auth_session", JSON.stringify(d.user));
-                  localStorage.setItem("ficforge_user_session", JSON.stringify(d.user));
+                if (
+                  d.user &&
+                  (!user ||
+                    d.user.role !== user.role ||
+                    d.user.sparksBalance !== user.sparksBalance ||
+                    d.user.membershipTier !== user.membershipTier)
+                ) {
+                  localStorage.setItem("ficforge_auth_session_v1", JSON.stringify(d.user));
+                  localStorage.setItem("ficforge_user_session_v1", JSON.stringify(d.user));
                   setCurrentUser(d.user);
                 }
               })
