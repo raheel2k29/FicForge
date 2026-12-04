@@ -5,7 +5,7 @@ import { useParams, useRouter, notFound } from "next/navigation";
 import { useState, useEffect, Suspense } from "react";
 import { getStoryBySlug, deleteStory, deleteChapter, syncStoriesWithServer, saveStory } from "@/lib/storyStore";
 import { isStoryBookmarked, toggleStoryBookmark } from "@/lib/bookmarkStore";
-import { getCurrentUser, UserSession, canManageStory } from "@/lib/authStore";
+import { getCurrentUser, syncServerSession, UserSession, canManageStory } from "@/lib/authStore";
 import AuthRequiredModal from "@/components/AuthRequiredModal";
 import { StoryData } from "@/data/mockStories";
 import {
@@ -42,6 +42,9 @@ function StoryDetailsContent() {
   const [tipModalOpen, setTipModalOpen] = useState(false);
   const [tipAmount, setTipAmount] = useState(50);
   const [tipSuccess, setTipSuccess] = useState(false);
+  const [tipSubmitting, setTipSubmitting] = useState(false);
+  const [tipError, setTipError] = useState<string | null>(null);
+  const [tipWalletBalance, setTipWalletBalance] = useState<number | null>(null);
   const router = useRouter();
   const [isAgeVerified, setIsAgeVerified] = useState(true);
   const [currentUser, setCurrentUser] = useState<UserSession | null>(null);
@@ -289,12 +292,60 @@ function StoryDetailsContent() {
     }
   };
 
-  const handleSendTip = () => {
-    setTipSuccess(true);
-    setTimeout(() => {
-      setTipSuccess(false);
-      setTipModalOpen(false);
-    }, 2000);
+  const handleOpenTipModal = async () => {
+    if (!currentUser) {
+      setAuthModalType("tip");
+      setAuthModalOpen(true);
+      return;
+    }
+    setTipError(null);
+    setTipSuccess(false);
+    setTipWalletBalance(currentUser.sparksBalance ?? 0);
+    setTipModalOpen(true);
+
+    try {
+      const wRes = await fetch("/api/wallet", { cache: "no-store" });
+      const wData = await wRes.json();
+      if (wData.success && wData.wallet) {
+        setTipWalletBalance(wData.wallet.balanceSparks);
+      }
+    } catch {}
+  };
+
+  const handleSendTip = async () => {
+    if (!story || tipSubmitting) return;
+    setTipSubmitting(true);
+    setTipError(null);
+
+    try {
+      const res = await fetch("/api/wallet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "TIP_CREATOR",
+          creatorUsername: story.author.username,
+          amount: tipAmount,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (typeof data.sparksBalance === "number") {
+          setTipWalletBalance(data.sparksBalance);
+        }
+        setTipSuccess(true);
+        await syncServerSession();
+        setTimeout(() => {
+          setTipSuccess(false);
+          setTipModalOpen(false);
+        }, 2200);
+      } else {
+        setTipError(data.message || "Failed to send Sparks tip.");
+      }
+    } catch (err: any) {
+      setTipError(err?.message || "Network error sending Sparks.");
+    } finally {
+      setTipSubmitting(false);
+    }
   };
 
   const sortedChapters = [...story.chapters].sort((a, b) =>
@@ -420,21 +471,26 @@ function StoryDetailsContent() {
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!currentUser) {
-                      setAuthModalType("tip");
-                      setAuthModalOpen(true);
-                      return;
-                    }
-                    setTipModalOpen(true);
-                  }}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 py-2.5 px-3 text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition-all cursor-pointer"
-                >
-                  <Zap className="h-4 w-4 text-amber-400 fill-amber-400" />
-                  Tip Sparks
-                </button>
+                {story.rating === "EXPLICIT" ? (
+                  <button
+                    type="button"
+                    disabled
+                    title="Explicit 18+ stories have monetization and Sparks tipping disabled per PayPal Compliance."
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-slate-900/60 py-2.5 px-3 text-xs font-bold text-slate-500 cursor-not-allowed opacity-70"
+                  >
+                    <Lock className="h-3.5 w-3.5" />
+                    No Tips (18+)
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleOpenTipModal}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 py-2.5 px-3 text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition-all cursor-pointer"
+                  >
+                    <Zap className="h-4 w-4 text-amber-400 fill-amber-400" />
+                    Tip Sparks
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -810,8 +866,15 @@ function StoryDetailsContent() {
               </div>
             ) : (
               <div className="mt-5 space-y-4">
+                <div className="flex items-center justify-between text-xs rounded-xl bg-slate-950/60 border border-white/10 px-3.5 py-2.5">
+                  <span className="text-slate-400">Your Wallet Balance</span>
+                  <strong className="text-amber-400 font-mono">
+                    ⚡ {(tipWalletBalance ?? currentUser?.sparksBalance ?? 0).toLocaleString()} Sparks
+                  </strong>
+                </div>
+
                 <p className="text-xs text-slate-300">
-                  Select a Sparks tip amount. Tips go directly to the creator to support their writing.
+                  Select a Sparks tip amount. 82% of value allocates directly to the creator&apos;s Vault.
                 </p>
 
                 <div className="grid grid-cols-4 gap-2">
@@ -820,7 +883,7 @@ function StoryDetailsContent() {
                       key={amt}
                       type="button"
                       onClick={() => setTipAmount(amt)}
-                      className={`rounded-xl border py-2.5 text-center text-xs font-black transition-all ${
+                      className={`rounded-xl border py-2.5 text-center text-xs font-black transition-all cursor-pointer ${
                         tipAmount === amt
                           ? "border-amber-400 bg-amber-500/20 text-amber-300 shadow-md shadow-amber-500/10"
                           : "border-white/10 bg-slate-800/80 text-slate-300 hover:text-white"
@@ -831,13 +894,23 @@ function StoryDetailsContent() {
                   ))}
                 </div>
 
+                {tipError && (
+                  <div className="rounded-xl border border-red-500/40 bg-red-500/15 p-3 text-xs font-bold text-red-300 flex items-center justify-between gap-2">
+                    <span>{tipError}</span>
+                    <Link href="/premium#sparks-store" className="underline text-amber-300 shrink-0">
+                      Buy Sparks →
+                    </Link>
+                  </div>
+                )}
+
                 <div className="pt-2">
                   <button
                     type="button"
+                    disabled={tipSubmitting}
                     onClick={handleSendTip}
-                    className="w-full rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 hover:from-amber-400 hover:to-orange-400 transition-all"
+                    className="w-full rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 hover:from-amber-400 hover:to-orange-400 transition-all cursor-pointer disabled:opacity-50"
                   >
-                    Confirm Tip ({tipAmount} Sparks)
+                    {tipSubmitting ? "Sending Sparks..." : `Confirm Tip (${tipAmount} Sparks)`}
                   </button>
                 </div>
               </div>
