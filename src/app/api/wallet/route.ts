@@ -309,7 +309,7 @@ export async function POST(req: NextRequest) {
           },
         });
 
-        await creditCreatorEarnings(
+        const { creatorUsd } = await creditCreatorEarnings(
           tx,
           chapter.story.authorId,
           priceSparks,
@@ -317,6 +317,37 @@ export async function POST(req: NextRequest) {
           chapter.id,
           `Fast Pass unlock on "${chapter.story.title}" Ch. ${chapter.chapterNumber} by @${senderUser.username}`
         );
+
+        const chapterLabel = chapter.title ? `Ch. ${chapter.chapterNumber}: ${chapter.title}` : `Chapter ${chapter.chapterNumber}`;
+        const storyLabel = `${chapter.story.title} — ${chapterLabel}`;
+
+        await tx.notification.create({
+          data: {
+            userId: chapter.story.authorId,
+            type: "SYSTEM",
+            title: `📖⚡ Fast Pass Unlocked: ${chapterLabel} (+${priceSparks} Sparks)`,
+            message: `@${senderUser.username} spent ${priceSparks} Sparks to unlock ${chapterLabel} of "${chapter.story.title}" early. Your Creator Vault was credited $${creatorUsd.toFixed(2)} USD (82% creator split) in pending verification.`,
+            storyId: chapter.story.id,
+            storyTitle: storyLabel,
+            storySlug: chapter.story.slug,
+            actionTaken: `Fast Pass Chapter Unlock (+${priceSparks} ⚡)`,
+            isAppealable: false,
+          },
+        });
+
+        await tx.notification.create({
+          data: {
+            userId: senderUser.id,
+            type: "SYSTEM",
+            title: `🔓 Unlocked ${chapterLabel} via Fast Pass (-${priceSparks} Sparks)`,
+            message: `You spent ${priceSparks} Sparks to unlock ${chapterLabel} of "${chapter.story.title}". Remaining balance: ${updatedWallet.balanceSparks.toLocaleString()} Sparks.`,
+            storyId: chapter.story.id,
+            storyTitle: storyLabel,
+            storySlug: chapter.story.slug,
+            actionTaken: `Fast Pass Spent (-${priceSparks} ⚡)`,
+            isAppealable: false,
+          },
+        });
 
         return { newBalance: updatedWallet.balanceSparks };
       });

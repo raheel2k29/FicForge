@@ -454,6 +454,11 @@ export default function Navbar() {
                               <p className="text-[11px] text-slate-400 line-clamp-2 mt-0.5 leading-relaxed">
                                 {item.message}
                               </p>
+                              {item.storyTitle && (
+                                <span className="block text-[10px] font-semibold text-amber-300/90 mt-1 truncate">
+                                  Story: {item.storyTitle}
+                                </span>
+                              )}
                               <div className="flex items-center gap-2 mt-1 text-[10px] font-mono text-slate-500">
                                 {item.actionTaken && (
                                   <span className="text-slate-300 font-bold">{item.actionTaken}</span>

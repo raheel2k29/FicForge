@@ -562,7 +562,17 @@ export default function AccountPage() {
 
                         {notice.storyTitle && (
                           <p className="text-xs text-slate-400">
-                            Target Story: <strong className="text-slate-200">{notice.storyTitle}</strong>
+                            {isSparksNotice ? "Story / Chapter:" : "Target Story:"}{" "}
+                            {notice.storySlug ? (
+                              <Link
+                                href={`/story/${notice.storySlug}`}
+                                className="font-bold text-amber-300 hover:text-amber-200 underline decoration-amber-500/40 underline-offset-2"
+                              >
+                                {notice.storyTitle}
+                              </Link>
+                            ) : (
+                              <strong className="text-slate-200">{notice.storyTitle}</strong>
+                            )}
                           </p>
                         )}
 
