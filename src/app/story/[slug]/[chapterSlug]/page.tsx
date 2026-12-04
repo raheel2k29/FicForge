@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useState, useEffect, Suspense } from "react";
 import { getStoryBySlug, deleteChapter, syncStoriesWithServer } from "@/lib/storyStore";
 import { isStoryBookmarked, toggleStoryBookmark } from "@/lib/bookmarkStore";
-import { getCurrentUser, UserSession, canManageChapter } from "@/lib/authStore";
+import { getCurrentUser, syncServerSession, UserSession, canManageChapter } from "@/lib/authStore";
 import { StoryData, ChapterData } from "@/data/mockStories";
 import AuthRequiredModal from "@/components/AuthRequiredModal";
 import GifPickerModal from "@/components/GifPickerModal";
@@ -303,8 +303,8 @@ function ChapterReaderContent() {
     );
   }
 
-  // Scheduled Chapter Lock Gate (Enforces scheduled release: ONLY author/admin can preview)
-  if (chapter.isScheduled && !isAuthor) {
+  // Scheduled Chapter Lock Gate: ONLY blocks readers when chapter is scheduled AND NOT unlockable via Fast Pass
+  if (chapter.isScheduled && !isAuthor && !chapter.isFastPass && !isUnlocked) {
     return (
       <div className="min-h-screen bg-[#050B16] text-white flex flex-col items-center justify-center p-6 text-center">
         <div className="max-w-md w-full rounded-3xl border border-amber-500/30 bg-slate-900/95 p-8 shadow-2xl backdrop-blur-xl">
@@ -379,7 +379,20 @@ function ChapterReaderContent() {
         if (typeof data.sparksBalance === "number") {
           setUserSparks(data.sparksBalance);
         }
+        if (Array.isArray(data.chapterContent) && data.chapterContent.length > 0) {
+          setChapter((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  isFastPass: false,
+                  isScheduled: false,
+                  content: data.chapterContent,
+                }
+              : prev
+          );
+        }
         setIsUnlocked(true);
+        await syncServerSession();
       } else {
         setFastPassError(data.message || "Unable to unlock Fast Pass chapter.");
       }
@@ -836,7 +849,7 @@ function ChapterReaderContent() {
     mono: "font-mono",
   };
 
-  const isLocked = chapter.isFastPass && !isUnlocked;
+  const isLocked = Boolean(chapter.isFastPass && !isAuthor && !isUnlocked);
 
   return (
     <div className={`min-h-screen transition-colors duration-200 ${themeStyles[theme]}`}>
@@ -1124,7 +1137,7 @@ function ChapterReaderContent() {
             </p>
 
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 text-xs font-bold text-amber-400 mb-6">
-              ⏰ {chapter.fastPassUnlockAt}
+              ⏰ {chapter.fastPassUnlockAt || (chapter.isScheduled ? `Free release: ${chapter.publishedAt}` : "Auto-unlocks on schedule")}
             </div>
 
             <div className="max-w-xs mx-auto space-y-3">
@@ -1163,11 +1176,14 @@ function ChapterReaderContent() {
             className={`${fontFamilies[fontFamily]} space-y-6 transition-all`}
             style={{ fontSize: `${fontSize}px`, lineHeight: lineHeight }}
           >
-            {chapter.content.map((paragraph, idx) => (
-              <p key={idx} className="leading-relaxed">
-                {paragraph}
-              </p>
-            ))}
+            {chapter.content
+              .flatMap((paragraph) => paragraph.split(/\n\n+/))
+              .filter(Boolean)
+              .map((paragraph, idx) => (
+                <p key={idx} className="leading-relaxed">
+                  {paragraph}
+                </p>
+              ))}
           </article>
         )}
 

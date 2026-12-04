@@ -4,9 +4,18 @@ import { mockStories, StoryData } from "@/data/mockStories";
 import { getServerSession } from "@/lib/session";
 import { recordAuditLog } from "@/lib/auditLogger";
 
-function mapDbChapter(ch: any, isAuthorOrStaff: boolean = false) {
+function mapDbChapter(
+  ch: any,
+  isAuthorOrStaff: boolean = false,
+  unlockedChapterIds: Set<string> = new Set()
+) {
   const now = new Date();
   const isSched = !ch.isPublished && Boolean(ch.scheduledPublishAt && new Date(ch.scheduledPublishAt) > now);
+  const fastPassActive = Boolean(
+    ch.isFastPass && (!ch.fastPassUnlockAt || new Date(ch.fastPassUnlockAt) > now)
+  );
+  const hasUnlocked = unlockedChapterIds.has(ch.id);
+
   let pubDateFormatted = "Recently";
   if (isSched && ch.scheduledPublishAt) {
     pubDateFormatted = `Scheduled for ${new Date(ch.scheduledPublishAt).toLocaleDateString("en-US", {
@@ -23,9 +32,10 @@ function mapDbChapter(ch: any, isAuthorOrStaff: boolean = false) {
   }
 
   // ZERO-TRUST CONTENT REDACTION:
-  // If the chapter is scheduled and the requester is NOT the author or platform staff,
-  // the manuscript content is completely redacted on the server (empty array []).
-  const content = isSched && !isAuthorOrStaff ? [] : [ch.content];
+  // If the chapter is scheduled OR locked by Fast Pass and the requester is NOT the author/staff/unlocker,
+  // redact manuscript content on the server (empty array []).
+  const isLockedForViewer = (isSched || fastPassActive) && !isAuthorOrStaff && !hasUnlocked;
+  const content = isLockedForViewer ? [] : [ch.content];
 
   return {
     number: ch.chapterNumber,
@@ -36,9 +46,13 @@ function mapDbChapter(ch: any, isAuthorOrStaff: boolean = false) {
     isScheduled: isSched,
     scheduledPublishAt: ch.scheduledPublishAt ? new Date(ch.scheduledPublishAt).toISOString() : undefined,
     publishedAt: pubDateFormatted,
-    isFastPass: ch.isFastPass,
-    fastPassPriceSparks: ch.fastPassPriceSparks,
-    fastPassUnlockAt: ch.fastPassUnlockAt ? new Date(ch.fastPassUnlockAt).toLocaleDateString() : undefined,
+    isFastPass: fastPassActive && !hasUnlocked,
+    fastPassPriceSparks: fastPassActive ? ch.fastPassPriceSparks || 50 : undefined,
+    fastPassUnlockAt: ch.fastPassUnlockAt
+      ? `Free on ${new Date(ch.fastPassUnlockAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
+      : isSched && ch.scheduledPublishAt
+      ? `Free on ${new Date(ch.scheduledPublishAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
+      : undefined,
     topAuthorNote: ch.topAuthorNote || undefined,
     bottomAuthorNote: ch.bottomAuthorNote || undefined,
     content,
@@ -51,6 +65,16 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const slug = searchParams.get("slug");
     const authorUsername = searchParams.get("authorUsername");
+
+    // Resolve unlocked Fast Pass chapter IDs for the current user
+    const unlockedChapterIds = new Set<string>();
+    if (session?.id) {
+      const unlocks = await prisma.fastPassUnlock.findMany({
+        where: { userId: session.id },
+        select: { chapterId: true },
+      }).catch(() => []);
+      unlocks.forEach((u) => unlockedChapterIds.add(u.chapterId));
+    }
 
     if (slug) {
       const s = await prisma.story.findUnique({
@@ -109,7 +133,7 @@ export async function GET(request: Request) {
             general: ["Serialized", "Popular"],
           },
           updatedAt: s.updatedAt ? new Date(s.updatedAt).toLocaleDateString() : "Recently",
-          chapters: s.chapters.map((ch) => mapDbChapter(ch, isAuthorOrStaff)),
+          chapters: s.chapters.map((ch) => mapDbChapter(ch, isAuthorOrStaff, unlockedChapterIds)),
         };
 
         return NextResponse.json(
@@ -197,7 +221,7 @@ export async function GET(request: Request) {
               general: ["Serialized", "Popular"],
             },
             updatedAt: s.updatedAt ? new Date(s.updatedAt).toLocaleDateString() : "Recently",
-            chapters: s.chapters.map((ch) => mapDbChapter(ch, isAuthorOrStaff)),
+            chapters: s.chapters.map((ch) => mapDbChapter(ch, isAuthorOrStaff, unlockedChapterIds)),
           };
         }
 
@@ -336,6 +360,11 @@ export async function POST(request: Request) {
 
     // Save/sync chapters directly to PostgreSQL
     if (story.chapters && Array.isArray(story.chapters)) {
+      const canMonetizeFastPass =
+        dbStory.classification === "ORIGINAL" &&
+        dbStory.rating !== "EXPLICIT" &&
+        !dbStory.isExplicit18Plus;
+
       for (const ch of story.chapters) {
         const chNum = Number(ch.number) || 1;
         const isSched = Boolean(ch.isScheduled || (ch.publishedAt && String(ch.publishedAt).startsWith("Scheduled")));
@@ -348,6 +377,20 @@ export async function POST(request: Request) {
         const pubDate = isPub
           ? (ch.publishedAt && !String(ch.publishedAt).startsWith("Scheduled") ? new Date(ch.publishedAt) : new Date())
           : null;
+
+        const allowFastPass = Boolean(canMonetizeFastPass && ch.isFastPass);
+        const fpPrice = allowFastPass ? Math.max(10, Number(ch.fastPassPriceSparks) || 50) : 0;
+        let fpUnlockAt: Date | null = null;
+        if (allowFastPass) {
+          const parsedFpDate = ch.fastPassUnlockAt ? new Date(ch.fastPassUnlockAt) : null;
+          if (parsedFpDate && !isNaN(parsedFpDate.getTime())) {
+            fpUnlockAt = parsedFpDate;
+          } else if (schedDate) {
+            fpUnlockAt = schedDate;
+          } else {
+            fpUnlockAt = new Date(Date.now() + 7 * 86400000);
+          }
+        }
 
         await prisma.chapter.upsert({
           where: {
@@ -362,9 +405,14 @@ export async function POST(request: Request) {
             content: Array.isArray(ch.content) ? ch.content.join("\n\n") : (ch.content || ""),
             wordCount: ch.wordCount || 0,
             orderIndex: chNum,
+            topAuthorNote: ch.topAuthorNote || null,
+            bottomAuthorNote: ch.bottomAuthorNote || null,
             isPublished: isPub,
             publishedAt: pubDate,
             scheduledPublishAt: schedDate,
+            isFastPass: allowFastPass,
+            fastPassPriceSparks: fpPrice,
+            fastPassUnlockAt: fpUnlockAt,
           },
           create: {
             storyId: dbStory.id,
@@ -374,9 +422,14 @@ export async function POST(request: Request) {
             wordCount: ch.wordCount || 0,
             chapterNumber: chNum,
             orderIndex: chNum,
+            topAuthorNote: ch.topAuthorNote || null,
+            bottomAuthorNote: ch.bottomAuthorNote || null,
             isPublished: isPub,
             publishedAt: pubDate,
             scheduledPublishAt: schedDate,
+            isFastPass: allowFastPass,
+            fastPassPriceSparks: fpPrice,
+            fastPassUnlockAt: fpUnlockAt,
           },
         });
       }

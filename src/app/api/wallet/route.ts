@@ -266,6 +266,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({
           success: true,
           unlocked: true,
+          chapterContent: chapter.content ? [chapter.content] : [],
           message: "Chapter is already freely unlocked.",
         });
       }
@@ -279,6 +280,7 @@ export async function POST(req: NextRequest) {
           success: true,
           unlocked: true,
           sparksBalance: wallet.balanceSparks,
+          chapterContent: chapter.content ? [chapter.content] : [],
           message: "Chapter already unlocked on your account.",
         });
       }
@@ -323,6 +325,7 @@ export async function POST(req: NextRequest) {
         success: true,
         unlocked: true,
         sparksBalance: result.newBalance,
+        chapterContent: chapter.content ? [chapter.content] : [],
         message: `Unlocked Chapter ${chapter.chapterNumber} for ${priceSparks} Sparks!`,
       });
     }

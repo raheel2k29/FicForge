@@ -765,26 +765,26 @@ function StoryDetailsContent() {
                   </div>
 
                   <div className="flex items-center gap-3 self-end sm:self-auto">
-                    {ch.isScheduled ? (
-                      <span className="text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-500/40 rounded-full px-2.5 py-0.5 flex items-center gap-1">
-                        <Lock className="h-3 w-3" /> Scheduled
-                      </span>
-                    ) : ch.isFastPass ? (
+                    {ch.isFastPass ? (
                       <div className="flex items-center gap-2">
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-xs font-black text-amber-300">
-                          <Lock className="h-3 w-3" /> Fast Pass · {ch.fastPassPriceSparks} Sparks
+                          <Zap className="h-3 w-3 fill-amber-400 text-amber-400" /> Fast Pass · {ch.fastPassPriceSparks || 50} Sparks
                         </span>
                         <span className="hidden md:inline text-[11px] text-slate-400">
                           {ch.fastPassUnlockAt}
                         </span>
                       </div>
+                    ) : ch.isScheduled ? (
+                      <span className="text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-500/40 rounded-full px-2.5 py-0.5 flex items-center gap-1">
+                        <Lock className="h-3 w-3" /> Scheduled
+                      </span>
                     ) : (
                       <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2.5 py-0.5">
                         Free Chapter
                       </span>
                     )}
 
-                    {ch.isScheduled && !isAuthor ? (
+                    {ch.isScheduled && !ch.isFastPass && !isAuthor ? (
                       <button
                         type="button"
                         disabled
@@ -797,14 +797,20 @@ function StoryDetailsContent() {
                       <Link
                         href={`/story/${story.slug}/${ch.slug}`}
                         className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-all flex items-center gap-1 ${
-                          ch.isScheduled && isAuthor
+                          ch.isFastPass && !isAuthor
+                            ? "bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black hover:opacity-95 shadow-sm"
+                            : ch.isScheduled && isAuthor
                             ? "bg-amber-500/20 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30"
                             : "bg-white/5 border border-white/10 text-slate-200 hover:bg-[#6D5DFB] hover:border-[#6D5DFB] hover:text-white"
                         }`}
                       >
-                        {ch.isScheduled && isAuthor ? (
+                        {isAuthor && (ch.isScheduled || ch.isFastPass) ? (
                           <>
                             <Eye className="h-3 w-3" /> Author Preview
+                          </>
+                        ) : ch.isFastPass ? (
+                          <>
+                            <Zap className="h-3 w-3 fill-slate-950" /> Unlock ({ch.fastPassPriceSparks || 50} ⚡)
                           </>
                         ) : (
                           "Read"
