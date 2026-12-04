@@ -1,10 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { getCurrentUser, logoutUser, UserSession, isUserAdmin } from "@/lib/authStore";
 import { getBookmarkCount } from "@/lib/bookmarkStore";
 import { getAllStories, syncStoriesWithServer, filterStoriesForAuthor } from "@/lib/storyStore";
+import {
+  categorizeNotification,
+  NotificationCategory,
+} from "@/lib/notificationCategories";
 import {
   User,
   ShieldCheck,
@@ -25,6 +29,8 @@ import {
   Send,
   Check,
   Heart,
+  Zap,
+  Bell,
 } from "lucide-react";
 
 interface ModerationNotice {
@@ -57,6 +63,7 @@ export default function AccountPage() {
   // Official Policy Notices & Appeals State
   const [notifications, setNotifications] = useState<ModerationNotice[]>([]);
   const [unreadNoticesCount, setUnreadNoticesCount] = useState(0);
+  const [activeNotifTab, setActiveNotifTab] = useState<"ALL" | NotificationCategory>("ALL");
   const [appealingNoticeId, setAppealingNoticeId] = useState<string | null>(null);
   const [appealText, setAppealText] = useState("");
   const [appealSubmitting, setAppealSubmitting] = useState(false);
@@ -159,6 +166,14 @@ export default function AccountPage() {
   };
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      const t = sp.get("notifTab")?.toUpperCase();
+      if (t === "SPARKS" || t === "COMMUNITY" || t === "POLICY") {
+        setActiveNotifTab(t);
+      }
+    }
+
     const user = getCurrentUser();
     setCurrentUser(user);
     setHasCheckedAuth(true);
@@ -175,6 +190,19 @@ export default function AccountPage() {
       fetchUserNotifications(user.id);
     }
   }, []);
+
+  const filteredNotifications = useMemo(() => {
+    if (activeNotifTab === "ALL") return notifications;
+    return notifications.filter((n) => categorizeNotification(n) === activeNotifTab);
+  }, [notifications, activeNotifTab]);
+
+  const tabCounts = useMemo(() => {
+    const counts = { ALL: notifications.length, SPARKS: 0, COMMUNITY: 0, POLICY: 0 };
+    notifications.forEach((n) => {
+      counts[categorizeNotification(n)] += 1;
+    });
+    return counts;
+  }, [notifications]);
 
   const handleLogout = () => {
     logoutUser();
@@ -375,22 +403,22 @@ export default function AccountPage() {
           </div>
         )}
 
-        {/* Official Trust & Safety Policy Notices & In-App Appeals */}
+        {/* Categorized Notification & Policy Center */}
         <div id="notices" className="rounded-3xl border border-white/10 bg-slate-900/90 p-6 sm:p-8 space-y-6 shadow-2xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
             <div className="flex items-center gap-3">
               <div
                 className={`p-2.5 rounded-2xl ${
                   unreadNoticesCount > 0
-                    ? "bg-rose-500/15 border border-rose-500/30 text-rose-400"
+                    ? "bg-orange-500/15 border border-orange-500/30 text-[#F97316]"
                     : "bg-white/5 border border-white/10 text-slate-300"
                 }`}
               >
-                <AlertTriangle className="h-5 w-5" />
+                <Bell className="h-5 w-5" />
               </div>
               <div>
                 <h2 className="text-xl font-black text-white flex items-center gap-2">
-                  Official Moderation & Policy Notices
+                  Notifications &amp; Account Activity
                   {unreadNoticesCount > 0 && (
                     <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 animate-pulse">
                       {unreadNoticesCount} Unread
@@ -398,7 +426,7 @@ export default function AccountPage() {
                   )}
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Official determinations issued by the FicForge Trust & Safety desk explaining policy violations, report updates, and corrective actions.
+                  Track Sparks transactions, Community warnings, and Trust &amp; Safety policy updates in one organized inbox.
                 </p>
               </div>
             </div>
@@ -414,17 +442,66 @@ export default function AccountPage() {
             )}
           </div>
 
-          {notifications.length === 0 ? (
+          {/* Category Filter Tabs */}
+          <div className="flex flex-wrap gap-2">
+            {[
+              { id: "ALL" as const, label: "All Activity", count: tabCounts.ALL },
+              { id: "SPARKS" as const, label: "⚡ Sparks & Wallet", count: tabCounts.SPARKS },
+              { id: "COMMUNITY" as const, label: "⚠️ Community & Warnings", count: tabCounts.COMMUNITY },
+              { id: "POLICY" as const, label: "🛡️ Safety & Policy", count: tabCounts.POLICY },
+            ].map((t) => {
+              const active = activeNotifTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveNotifTab(t.id)}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-extrabold border transition-all cursor-pointer ${
+                    active
+                      ? t.id === "SPARKS"
+                        ? "border-amber-500/50 bg-amber-500/20 text-amber-300"
+                        : t.id === "COMMUNITY"
+                        ? "border-purple-500/50 bg-purple-500/20 text-purple-300"
+                        : t.id === "POLICY"
+                        ? "border-rose-500/50 bg-rose-500/20 text-rose-300"
+                        : "border-[#6D5DFB]/50 bg-[#6D5DFB]/20 text-white"
+                      : "border-white/10 bg-slate-950/50 text-slate-400 hover:text-white hover:border-white/20"
+                  }`}
+                >
+                  <span>{t.label}</span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-black/30 text-[10px] font-mono">
+                    {t.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {filteredNotifications.length === 0 ? (
             <div className="py-8 text-center text-slate-400 border border-white/5 rounded-2xl bg-slate-950/40 p-6 space-y-2">
-              <ShieldCheck className="h-10 w-10 text-emerald-400 mx-auto" />
-              <h4 className="text-sm font-bold text-white">Your Account is in Good Standing</h4>
+              {activeNotifTab === "SPARKS" ? (
+                <Zap className="h-10 w-10 text-amber-400 mx-auto" />
+              ) : (
+                <ShieldCheck className="h-10 w-10 text-emerald-400 mx-auto" />
+              )}
+              <h4 className="text-sm font-bold text-white">
+                {activeNotifTab === "SPARKS"
+                  ? "No Sparks Wallet Notifications Yet"
+                  : activeNotifTab === "COMMUNITY"
+                  ? "Clean Community Standing"
+                  : "No Policy Notices in This Category"}
+              </h4>
               <p className="text-xs text-slate-400 max-w-md mx-auto">
-                No active policy warnings, comment removals, or pending reports on your profile. Any moderation updates or report determinations will appear here in real time.
+                {activeNotifTab === "SPARKS"
+                  ? "Sparks tips sent or received, PayPal purchases, and Creator Vault payouts will appear here."
+                  : "No active items to display here right now."}
               </p>
             </div>
           ) : (
             <div className="space-y-4">
-              {notifications.map((notice) => {
+              {filteredNotifications.map((notice) => {
+                const category = categorizeNotification(notice);
+                const isSparksNotice = category === "SPARKS";
                 let badgeStyle = "bg-red-500/20 border-red-500/30 text-red-300";
                 let integrityMessage = "Author Written Prose Integrity: Chapter prose remains 100% untouched and preserved in your account.";
 
@@ -490,14 +567,18 @@ export default function AccountPage() {
                         )}
 
                         <div className="rounded-xl border border-white/10 bg-slate-900/80 p-3.5 text-xs text-slate-300 leading-relaxed space-y-1">
-                          <strong className="text-[11px] font-mono text-amber-300 uppercase tracking-wider block">
-                            Official Moderation Finding:
+                          <strong
+                            className={`text-[11px] font-mono uppercase tracking-wider block ${
+                              isSparksNotice ? "text-emerald-400" : "text-amber-300"
+                            }`}
+                          >
+                            {isSparksNotice ? "Wallet & Transaction Details:" : "Official Moderation Finding:"}
                           </strong>
                           <p className="whitespace-pre-line">{notice.message || notice.reason}</p>
                         </div>
 
                         <div className="flex items-center gap-2 pt-1 text-[11px] font-mono text-emerald-400">
-                          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                          {isSparksNotice ? <Zap className="h-3.5 w-3.5 shrink-0" /> : <ShieldCheck className="h-3.5 w-3.5 shrink-0" />}
                           <span>{integrityMessage}</span>
                         </div>
                       </div>
@@ -517,9 +598,23 @@ export default function AccountPage() {
                     </div>
                   </div>
 
-                  {/* Appeal Status Section */}
+                  {/* Appeal / Quick Links Section */}
                   <div className="mt-4 pt-4 border-t border-white/10">
-                    {notice.type === "COMMENT_REMOVED" || notice.type === "COMMENT_MUTED" || notice.type === "COMMENT_UNMUTED" ? (
+                    {isSparksNotice ? (
+                      <div className="flex items-center justify-between flex-wrap gap-2 text-xs">
+                        <span className="text-slate-400 font-mono text-[11px]">
+                          Recorded to Neon PostgreSQL Sparks &amp; Vault Ledger
+                        </span>
+                        <div className="flex items-center gap-3">
+                          <Link href="/creator-earnings" className="font-bold text-emerald-400 hover:underline">
+                            Creator Earnings →
+                          </Link>
+                          <Link href="/premium#sparks-store" className="font-bold text-amber-400 hover:underline">
+                            Sparks Storefront →
+                          </Link>
+                        </div>
+                      </div>
+                    ) : notice.type === "COMMENT_REMOVED" || notice.type === "COMMENT_MUTED" || notice.type === "COMMENT_UNMUTED" ? (
                       <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400 bg-white/[0.02] p-2.5 rounded-xl border border-white/5">
                         <span className="h-1.5 w-1.5 rounded-full bg-purple-400 shrink-0" />
                         <span>Community Moderation Record: Comment conduct enforcements are temporary community safety measures and not eligible for DMCA / Safe Harbor appeal.</span>

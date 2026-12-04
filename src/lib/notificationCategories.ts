@@ -1,0 +1,80 @@
+export type NotificationCategory = "SPARKS" | "COMMUNITY" | "POLICY";
+
+export interface AppNotification {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  storyId?: string | null;
+  storyTitle?: string | null;
+  storySlug?: string | null;
+  policyViolated?: string | null;
+  actionTaken?: string | null;
+  reason?: string | null;
+  moderatorNotes?: string | null;
+  isAppealable: boolean;
+  appealStatus: "NONE" | "PENDING" | "UNDER_REVIEW" | "ACCEPTED" | "REJECTED";
+  appealReason?: string | null;
+  appealSubmittedAt?: string | null;
+  appealDecisionNote?: string | null;
+  isRead: boolean;
+  createdAt: string;
+}
+
+const COMMUNITY_TYPES = new Set([
+  "USER_WARNING",
+  "COMMENT_REMOVED",
+  "COMMENT_MUTED",
+  "COMMENT_UNMUTED",
+  "COMMENT_MUTED_INDEFINITE",
+  "ACCOUNT_SUSPENDED",
+  "ACCOUNT_UNSUSPENDED",
+]);
+
+const SPARKS_TYPES = new Set(["SYSTEM"]);
+
+export function categorizeNotification(n: Pick<AppNotification, "type" | "title" | "actionTaken">): NotificationCategory {
+  if (SPARKS_TYPES.has(n.type)) {
+    return "SPARKS";
+  }
+  if (COMMUNITY_TYPES.has(n.type)) {
+    return "COMMUNITY";
+  }
+  const combined = `${n.title || ""} ${n.actionTaken || ""}`.toLowerCase();
+  if (
+    combined.includes("spark") ||
+    combined.includes("paypal") ||
+    combined.includes("payout") ||
+    combined.includes("withdrawal") ||
+    combined.includes("membership")
+  ) {
+    return "SPARKS";
+  }
+  return "POLICY";
+}
+
+export const NOTIFICATION_TAB_META: Array<{
+  id: NotificationCategory;
+  label: string;
+  shortLabel: string;
+  description: string;
+}> = [
+  {
+    id: "SPARKS",
+    label: "Sparks & Wallet",
+    shortLabel: "Sparks",
+    description: "Sparks earned, creator tips sent, PayPal purchases, and payout updates.",
+  },
+  {
+    id: "COMMUNITY",
+    label: "Community & Warnings",
+    shortLabel: "Community",
+    description: "Official community warnings, comment moderation notices, and account standing.",
+  },
+  {
+    id: "POLICY",
+    label: "Safety & Policy",
+    shortLabel: "Safety",
+    description: "Story rating updates, content reviews, DMCA compliance, and report resolutions.",
+  },
+];
