@@ -268,7 +268,7 @@ export default function PremiumStoreClient() {
             Built for Readers. Powered for Creators.
           </h1>
           <p className="mt-4 text-lg text-slate-300 leading-relaxed">
-            Upgrade your FicForge experience with monthly Sparks, an ad-free reading experience, exclusive creator studio tools, formatting plugins, deep analytics, and early access to new platform features.
+            Upgrade your FicForge experience with monthly Sparks stipends, 100% ad-free reading, Story Spotlight promo credits, Fast Pass chapter monetization, and Creator Vault payouts.
           </p>
 
           <div className="mt-6 flex flex-wrap gap-4">
@@ -298,8 +298,8 @@ export default function PremiumStoreClient() {
                 Looking to publish on FicForge?
               </h3>
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">
-                Premium memberships are not just for readers — they unlock our{" "}
-                <strong className="text-white">Creator Suite &amp; Plugins</strong>: the Smart Bulk Importer, deep Readership Analytics, custom story styling, and priority discovery algorithms that free accounts cannot access.
+                Memberships pair seamlessly with our{" "}
+                <strong className="text-white">Creator Studio Suite</strong>: the Smart Bulk Chapter Importer (.txt / .md), Staggered Chapter Release Scheduler, Fast Pass Early Access, Story Spotlight Credits, and 82% Creator Vault PayPal payouts.
               </p>
             </div>
             <a
@@ -375,7 +375,7 @@ export default function PremiumStoreClient() {
                     {plan.perks.map((perk, idx) => (
                       <li key={idx} className="flex items-start gap-2">
                         <span className="text-[#F97316] font-black">
-                          {perk.includes("Spotlight") || perk.includes("Plugin") || perk.includes("Bulk") ? "★" : "✓"}
+                          {perk.includes("Spotlight") || perk.includes("Bulk") || perk.includes("Fast Pass Monetization") || perk.includes("Scheduler") ? "★" : "✓"}
                         </span>
                         <span className={perk.includes("Spotlight") ? "font-bold text-orange-300" : ""}>
                           {perk}
