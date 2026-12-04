@@ -165,10 +165,14 @@ export default function Navbar() {
           {currentUser ? (
             <div className="flex items-center gap-3">
               {/* Sparks pill */}
-              <div className="flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-300">
+              <Link
+                href="/premium#sparks-store"
+                title="View Sparks Wallet & Buy Sparks"
+                className="flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-300 transition-all"
+              >
                 <span>⚡</span>
                 <span>{currentUser.sparksBalance} Sparks</span>
-              </div>
+              </Link>
 
               {/* Creator Studio Shortcut (Visible for all regular creators and moderators) */}
               {currentUser.role !== "SUPER_ADMIN" && (

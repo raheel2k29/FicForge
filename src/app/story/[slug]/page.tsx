@@ -903,7 +903,7 @@ function StoryDetailsContent() {
                   </div>
                 )}
 
-                <div className="pt-2">
+                <div className="pt-2 space-y-2.5">
                   <button
                     type="button"
                     disabled={tipSubmitting}
@@ -912,6 +912,12 @@ function StoryDetailsContent() {
                   >
                     {tipSubmitting ? "Sending Sparks..." : `Confirm Tip (${tipAmount} Sparks)`}
                   </button>
+                  <Link
+                    href="/support-creator"
+                    className="block text-center text-[11px] font-bold text-slate-400 hover:text-[#F97316] transition-colors"
+                  >
+                    Or browse all creators on Support Creators →
+                  </Link>
                 </div>
               </div>
             )}

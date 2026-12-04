@@ -112,6 +112,11 @@ export default function Footer() {
                   </Link>
                 </li>
                 <li>
+                  <Link href="/support-creator" className="text-slate-400 hover:text-[#F97316] transition-colors">
+                    Support Creators (Tip Sparks)
+                  </Link>
+                </li>
+                <li>
                   <Link href="/help-center" className="text-slate-400 hover:text-white transition-colors">
                     Help Center
                   </Link>

@@ -24,6 +24,7 @@ import {
   Clock,
   Send,
   Check,
+  Heart,
 } from "lucide-react";
 
 interface ModerationNotice {
@@ -726,6 +727,24 @@ export default function AccountPage() {
             </p>
             <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-amber-400">
               Manage Tier ({currentUser.membershipTier || "FREE"}) <ArrowRight className="h-3.5 w-3.5" />
+            </span>
+          </Link>
+
+          <Link
+            href="/support-creator"
+            className="rounded-2xl border border-white/10 bg-slate-900/80 p-6 hover:border-rose-500/40 hover:bg-slate-900 transition-all group"
+          >
+            <div className="h-10 w-10 rounded-xl bg-rose-500/20 border border-rose-500/30 flex items-center justify-center text-rose-400 mb-4 group-hover:scale-105 transition-transform">
+              <Heart className="h-5 w-5" />
+            </div>
+            <h3 className="text-lg font-black text-white group-hover:text-rose-300 transition-colors">
+              Support Creators
+            </h3>
+            <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+              Gift Sparks to your favorite authors across FicForge to back their serialized writing.
+            </p>
+            <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-rose-400">
+              Tip with Sparks <ArrowRight className="h-3.5 w-3.5" />
             </span>
           </Link>
 
