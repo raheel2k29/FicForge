@@ -7,6 +7,7 @@ import { getCurrentUser, logoutUser, UserSession, isUserAdmin } from "@/lib/auth
 import { getBookmarkCount } from "@/lib/bookmarkStore";
 import {
   categorizeNotification,
+  getNotificationHref,
   NotificationCategory,
   AppNotification,
 } from "@/lib/notificationCategories";
@@ -408,64 +409,79 @@ export default function Navbar() {
                           item.title?.toLowerCase().includes("received") ||
                           item.title?.toLowerCase().includes("added") ||
                           item.title?.toLowerCase().includes("welcome");
+                        const targetHref = getNotificationHref(item);
                         return (
                           <div
                             key={item.id}
-                            className={`px-4 py-3 flex items-start gap-3 transition-colors hover:bg-white/[0.04] ${
+                            className={`px-4 py-3 flex items-start gap-3 transition-colors hover:bg-white/[0.06] group ${
                               !item.isRead ? "bg-white/[0.03]" : ""
                             }`}
                           >
-                            <div
-                              className={`mt-0.5 h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 ${
-                                activeNotifTab === "SPARKS"
-                                  ? isEarn
-                                    ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-400"
-                                    : "bg-amber-500/15 border-amber-500/30 text-amber-400"
-                                  : activeNotifTab === "COMMUNITY"
-                                  ? "bg-purple-500/15 border-purple-500/30 text-purple-400"
-                                  : "bg-rose-500/15 border-rose-500/30 text-rose-400"
-                              }`}
+                            <Link
+                              href={targetHref}
+                              onClick={() => {
+                                if (!item.isRead) handleMarkSingleRead(item.id);
+                                setNotifOpen(false);
+                              }}
+                              className="flex items-start gap-3 flex-1 min-w-0 cursor-pointer"
                             >
-                              {activeNotifTab === "SPARKS" ? (
-                                <Zap className="h-4 w-4" />
-                              ) : activeNotifTab === "COMMUNITY" ? (
-                                <AlertTriangle className="h-4 w-4" />
-                              ) : (
-                                <ShieldCheck className="h-4 w-4" />
-                              )}
-                            </div>
+                              <div
+                                className={`mt-0.5 h-8 w-8 rounded-xl border flex items-center justify-center shrink-0 ${
+                                  activeNotifTab === "SPARKS"
+                                    ? isEarn
+                                      ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-400"
+                                      : "bg-amber-500/15 border-amber-500/30 text-amber-400"
+                                    : activeNotifTab === "COMMUNITY"
+                                    ? "bg-purple-500/15 border-purple-500/30 text-purple-400"
+                                    : "bg-rose-500/15 border-rose-500/30 text-rose-400"
+                                }`}
+                              >
+                                {activeNotifTab === "SPARKS" ? (
+                                  <Zap className="h-4 w-4" />
+                                ) : activeNotifTab === "COMMUNITY" ? (
+                                  <AlertTriangle className="h-4 w-4" />
+                                ) : (
+                                  <ShieldCheck className="h-4 w-4" />
+                                )}
+                              </div>
 
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center justify-between gap-2">
-                                <strong className="text-xs font-extrabold text-white truncate">
-                                  {item.title}
-                                </strong>
-                                {!item.isRead && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleMarkSingleRead(item.id)}
-                                    title="Mark as read"
-                                    className="p-1 rounded-md text-slate-400 hover:text-emerald-300 hover:bg-white/10 shrink-0 cursor-pointer"
-                                  >
-                                    <Check className="h-3 w-3" />
-                                  </button>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <strong className="text-xs font-extrabold text-white group-hover:text-amber-300 transition-colors truncate">
+                                    {item.title}
+                                  </strong>
+                                  <ArrowRight className="h-3 w-3 text-slate-500 group-hover:text-amber-300 group-hover:translate-x-0.5 transition-all shrink-0" />
+                                </div>
+                                <p className="text-[11px] text-slate-400 line-clamp-2 mt-0.5 leading-relaxed">
+                                  {item.message}
+                                </p>
+                                {item.storyTitle && (
+                                  <span className="block text-[10px] font-semibold text-amber-300/90 mt-1 truncate">
+                                    Story: {item.storyTitle}
+                                  </span>
                                 )}
+                                <div className="flex items-center gap-2 mt-1 text-[10px] font-mono text-slate-500">
+                                  {item.actionTaken && (
+                                    <span className="text-slate-300 font-bold">{item.actionTaken}</span>
+                                  )}
+                                  <span>· {new Date(item.createdAt).toLocaleDateString()}</span>
+                                </div>
                               </div>
-                              <p className="text-[11px] text-slate-400 line-clamp-2 mt-0.5 leading-relaxed">
-                                {item.message}
-                              </p>
-                              {item.storyTitle && (
-                                <span className="block text-[10px] font-semibold text-amber-300/90 mt-1 truncate">
-                                  Story: {item.storyTitle}
-                                </span>
-                              )}
-                              <div className="flex items-center gap-2 mt-1 text-[10px] font-mono text-slate-500">
-                                {item.actionTaken && (
-                                  <span className="text-slate-300 font-bold">{item.actionTaken}</span>
-                                )}
-                                <span>· {new Date(item.createdAt).toLocaleDateString()}</span>
-                              </div>
-                            </div>
+                            </Link>
+
+                            {!item.isRead && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleMarkSingleRead(item.id);
+                                }}
+                                title="Mark as read"
+                                className="p-1.5 rounded-md text-slate-400 hover:text-emerald-300 hover:bg-white/10 shrink-0 cursor-pointer"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                           </div>
                         );
                       })

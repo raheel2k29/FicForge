@@ -7,6 +7,7 @@ import { getBookmarkCount } from "@/lib/bookmarkStore";
 import { getAllStories, syncStoriesWithServer, filterStoriesForAuthor } from "@/lib/storyStore";
 import {
   categorizeNotification,
+  getNotificationHref,
   NotificationCategory,
 } from "@/lib/notificationCategories";
 import {
@@ -557,7 +558,28 @@ export default function AccountPage() {
                         </div>
 
                         <h3 className="text-base font-black text-white">
-                          {notice.title}
+                          {notice.storySlug || isSparksNotice ? (
+                            <Link
+                              href={getNotificationHref(notice, "/premium#sparks-store")}
+                              onClick={() => {
+                                if (!notice.isRead) handleMarkNoticeRead(notice.id);
+                              }}
+                              className={`transition-colors inline-flex items-center gap-1.5 group ${
+                                notice.storySlug ? "hover:text-amber-300" : "hover:text-emerald-300"
+                              }`}
+                            >
+                              <span>{notice.title}</span>
+                              <span
+                                className={`text-xs opacity-75 group-hover:opacity-100 ${
+                                  notice.storySlug ? "text-amber-400" : "text-emerald-400"
+                                }`}
+                              >
+                                →
+                              </span>
+                            </Link>
+                          ) : (
+                            notice.title
+                          )}
                         </h3>
 
                         {notice.storyTitle && (
@@ -616,6 +638,11 @@ export default function AccountPage() {
                           Recorded to Neon PostgreSQL Sparks &amp; Vault Ledger
                         </span>
                         <div className="flex items-center gap-3">
+                          {notice.storySlug && (
+                            <Link href={`/story/${notice.storySlug}`} className="font-bold text-indigo-300 hover:underline">
+                              Open Story →
+                            </Link>
+                          )}
                           <Link href="/creator-earnings" className="font-bold text-emerald-400 hover:underline">
                             Creator Earnings →
                           </Link>

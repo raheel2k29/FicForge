@@ -78,3 +78,29 @@ export const NOTIFICATION_TAB_META: Array<{
     description: "Story rating updates, content reviews, DMCA compliance, and report resolutions.",
   },
 ];
+
+export function getNotificationHref(
+  n: Pick<AppNotification, "type" | "title" | "actionTaken" | "storySlug">,
+  sparksDefaultHref = "/account?notifTab=SPARKS#notices"
+): string {
+  if (n.storySlug) {
+    return `/story/${n.storySlug}`;
+  }
+
+  const category = categorizeNotification(n);
+  if (category === "SPARKS") {
+    const combined = `${n.title || ""} ${n.actionTaken || ""}`.toLowerCase();
+    if (
+      combined.includes("received") ||
+      combined.includes("payout") ||
+      combined.includes("withdrawal") ||
+      combined.includes("vault") ||
+      combined.includes("earning")
+    ) {
+      return "/creator-earnings";
+    }
+    return sparksDefaultHref;
+  }
+
+  return `/account?notifTab=${category}#notices`;
+}
