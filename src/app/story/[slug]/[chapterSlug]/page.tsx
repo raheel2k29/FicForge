@@ -1079,7 +1079,7 @@ function ChapterReaderContent() {
       <main className={`mx-auto px-4 sm:px-6 py-12 ${widthStyles[readerWidth]}`}>
         
         {/* Author Scheduled Preview Alert */}
-        {chapter.isScheduled && (
+        {chapter.isScheduled && isAuthor && (
           <div className="mb-8 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-200 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/20 text-amber-400 font-bold shrink-0">
