@@ -8,6 +8,7 @@ import {
   creditCreatorEarnings,
 } from "@/lib/walletHelper";
 import { CREATOR_SPLIT_RATIO, MIN_FAST_PASS_SPARKS, SPARK_USD_RATE } from "@/lib/commerce";
+import { isStoryPaidEligible } from "@/lib/storyPaidHelper";
 
 export async function GET(req: NextRequest) {
   try {
@@ -260,15 +261,16 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, message: "Chapter not found." }, { status: 404 });
       }
 
-      // Safe Harbor Hard-Lock: Fanfiction must ALWAYS be 100% free!
-      if (chapter.story.classification === "FANFICTION") {
-        return NextResponse.json(
-          {
-            success: false,
-            message: "Safe Harbor Compliance: Fanfiction chapters are 100% free and cannot be Fast Passed.",
-          },
-          { status: 403 }
-        );
+      // Safe Harbor & Eligibility Guard: Paid unlocks apply ONLY to Original + Explicit (18+) stories
+      if (!isStoryPaidEligible(chapter.story.classification, chapter.story.rating)) {
+        const wallet = await ensureSparksWallet(senderUser.id);
+        return NextResponse.json({
+          success: true,
+          unlocked: true,
+          sparksBalance: wallet.balanceSparks,
+          chapterContent: chapter.content ? [chapter.content] : [],
+          message: "This chapter is free to read (no Sparks deducted).",
+        });
       }
 
       if (!chapter.isFastPass || (chapter.fastPassUnlockAt && chapter.fastPassUnlockAt <= new Date())) {

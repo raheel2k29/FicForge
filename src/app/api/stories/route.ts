@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { mockStories, StoryData } from "@/data/mockStories";
-import { getServerSession } from "@/lib/session";
+import { getServerSession, isStaffRole } from "@/lib/session";
 import { recordAuditLog } from "@/lib/auditLogger";
 import { MIN_FAST_PASS_SPARKS } from "@/lib/commerce";
 import { ensureStoryPaidColumns, isStoryPaidEligible } from "@/lib/storyPaidHelper";
@@ -9,7 +9,8 @@ import { ensureStoryPaidColumns, isStoryPaidEligible } from "@/lib/storyPaidHelp
 function mapDbChapter(
   ch: any,
   isAuthorOrStaff: boolean = false,
-  unlockedChapterIds: Set<string> = new Set()
+  unlockedChapterIds: Set<string> = new Set(),
+  storyPaidEligible: boolean = true
 ) {
   const now = new Date();
   const isFirstChapter = Number(ch.chapterNumber) === 1;
@@ -18,6 +19,7 @@ function mapDbChapter(
     !ch.isPublished &&
     Boolean(ch.scheduledPublishAt && new Date(ch.scheduledPublishAt) > now);
   const fastPassActive =
+    storyPaidEligible &&
     !isFirstChapter &&
     Boolean(ch.isFastPass && (!ch.fastPassUnlockAt || new Date(ch.fastPassUnlockAt) > now));
   const isPermanent = Boolean(fastPassActive && !ch.fastPassUnlockAt);
@@ -144,7 +146,14 @@ export async function GET(request: Request) {
             general: ["Serialized", "Popular"],
           },
           updatedAt: s.updatedAt ? new Date(s.updatedAt).toLocaleDateString() : "Recently",
-          chapters: s.chapters.map((ch) => mapDbChapter(ch, isAuthorOrStaff, unlockedChapterIds)),
+          chapters: s.chapters.map((ch) =>
+            mapDbChapter(
+              ch,
+              isAuthorOrStaff,
+              unlockedChapterIds,
+              isStoryPaidEligible(s.classification, s.rating)
+            )
+          ),
         };
 
         return NextResponse.json(
@@ -234,7 +243,14 @@ export async function GET(request: Request) {
               general: ["Serialized", "Popular"],
             },
             updatedAt: s.updatedAt ? new Date(s.updatedAt).toLocaleDateString() : "Recently",
-            chapters: s.chapters.map((ch) => mapDbChapter(ch, isAuthorOrStaff, unlockedChapterIds)),
+            chapters: s.chapters.map((ch) =>
+              mapDbChapter(
+                ch,
+                isAuthorOrStaff,
+                unlockedChapterIds,
+                isStoryPaidEligible(s.classification, s.rating)
+              )
+            ),
           };
         }
 
@@ -265,6 +281,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    await ensureStoryPaidColumns();
     const session = await getServerSession();
     const body = await request.json();
     const { story } = body;
@@ -276,7 +293,10 @@ export async function POST(request: Request) {
     // Check if story already exists to protect against unauthorized modifications
     const existingStory = await prisma.story.findUnique({
       where: { slug: story.slug },
-      include: { author: true },
+      include: {
+        author: true,
+        chapters: { select: { isFastPass: true } },
+      },
     });
 
     if (existingStory) {
@@ -367,6 +387,36 @@ export async function POST(request: Request) {
         },
         { status: 400 }
       );
+    }
+
+    const isStaff = isStaffRole(session?.role);
+
+    if (existingStory && !isStaff) {
+      const existingIsPaid =
+        isStoryPaidEligible(existingStory.classification, existingStory.rating) &&
+        ((existingStory as any).monetizationMode !== "FREE" ||
+          existingStory.chapters.some((c) => c.isFastPass));
+
+      if (existingIsPaid) {
+        const attemptedMetadataChange =
+          (story.rating && story.rating !== existingStory.rating) ||
+          (story.classification && story.classification !== existingStory.classification) ||
+          (story.title && story.title.trim() !== existingStory.title.trim()) ||
+          (story.synopsis !== undefined && story.synopsis.trim() !== existingStory.synopsis.trim()) ||
+          (story.monetizationMode &&
+            story.monetizationMode !== ((existingStory as any).monetizationMode || "FREE"));
+
+        if (attemptedMetadataChange) {
+          return NextResponse.json(
+            {
+              success: false,
+              message:
+                "Paid Original + 18+ stories are locked against editing after publishing. You can add chapters or delete the story.",
+            },
+            { status: 403 }
+          );
+        }
+      }
     }
 
     // Upsert story in PostgreSQL

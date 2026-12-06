@@ -5,7 +5,8 @@ import { useParams, useRouter, notFound } from "next/navigation";
 import { useState, useEffect, Suspense } from "react";
 import { getStoryBySlug, deleteStory, deleteChapter, syncStoriesWithServer, saveStory } from "@/lib/storyStore";
 import { isStoryBookmarked, toggleStoryBookmark } from "@/lib/bookmarkStore";
-import { getCurrentUser, syncServerSession, UserSession, canManageStory } from "@/lib/authStore";
+import { getCurrentUser, syncServerSession, UserSession, canManageStory, isUserAdmin } from "@/lib/authStore";
+import { isStoryPaidEligible } from "@/lib/storyPaidHelper";
 import AuthRequiredModal from "@/components/AuthRequiredModal";
 import { StoryData } from "@/data/mockStories";
 import {
@@ -516,20 +517,35 @@ function StoryDetailsContent() {
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditTitle(story.title);
-                        setEditSynopsis(story.synopsis || "");
-                        setEditCoverImageUrl(story.coverImageUrl || "");
-                        setEditRating(story.rating || "TEEN");
-                        setEditClassification(story.classification || "FANFICTION");
-                        setEditModalOpen(true);
-                      }}
-                      className="flex-1 min-w-[90px] text-center py-2 px-2.5 text-xs font-bold text-amber-300 hover:text-amber-200 bg-amber-500/10 hover:bg-amber-500/20 rounded-xl transition-all border border-amber-500/30 flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      <Pencil className="h-3 w-3" /> Edit Details
-                    </button>
+                    {!(
+                      !isUserAdmin(currentUser) &&
+                      isStoryPaidEligible(story.classification, story.rating) &&
+                      (story.monetizationMode === "SCHEDULED" ||
+                        story.monetizationMode === "COMPLETE_PAID" ||
+                        story.chapters.some((c) => c.isFastPass))
+                    ) ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditTitle(story.title);
+                          setEditSynopsis(story.synopsis || "");
+                          setEditCoverImageUrl(story.coverImageUrl || "");
+                          setEditRating(story.rating || "TEEN");
+                          setEditClassification(story.classification || "FANFICTION");
+                          setEditModalOpen(true);
+                        }}
+                        className="flex-1 min-w-[90px] text-center py-2 px-2.5 text-xs font-bold text-amber-300 hover:text-amber-200 bg-amber-500/10 hover:bg-amber-500/20 rounded-xl transition-all border border-amber-500/30 flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Pencil className="h-3 w-3" /> Edit Details
+                      </button>
+                    ) : (
+                      <span
+                        title="Paid stories are locked against editing. You can still add chapters or delete this story."
+                        className="flex-1 min-w-[110px] text-center py-2 px-2.5 text-[11px] font-bold text-slate-400 bg-slate-900/80 rounded-xl border border-white/10 flex items-center justify-center gap-1"
+                      >
+                        🔒 Paid (Delete Only)
+                      </span>
+                    )}
                     <Link
                       href={`/write/chapter?storySlug=${story.slug}`}
                       className="flex-1 min-w-[90px] text-center py-2 px-2.5 text-xs font-bold text-slate-200 hover:text-white bg-slate-800/90 hover:bg-slate-700/90 rounded-xl transition-all border border-white/10 flex items-center justify-center gap-1"

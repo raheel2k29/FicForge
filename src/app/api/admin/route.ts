@@ -4,6 +4,7 @@ import { getServerSession, isStaffRole } from "@/lib/session";
 import { recordAuditLog } from "@/lib/auditLogger";
 import { createPayPalPayoutBatch, isPayPalConfigured, getPayPalMode } from "@/lib/paypal";
 import { MIN_PAYOUT_THRESHOLD_USD } from "@/lib/commerce";
+import { ensureStoryPaidColumns, isStoryPaidEligible } from "@/lib/storyPaidHelper";
 
 async function authorizeStaffRequest() {
   const session = await getServerSession();
@@ -443,7 +444,9 @@ export async function POST(request: NextRequest) {
 
     // 1. UPDATE STORY RATING (Escalation with Official Author Notification)
     if (action === "UPDATE_STORY_RATING" && storySlug) {
-      const isExplicit = rating === "EXPLICIT";
+      await ensureStoryPaidColumns();
+      const normalizedRating = rating || "GENERAL";
+      const isExplicit = normalizedRating === "EXPLICIT";
       const story = await prisma.story.findUnique({
         where: { slug: storySlug },
         include: { author: true },
@@ -453,20 +456,39 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: false, message: "Story not found." }, { status: 404 });
       }
 
+      const remainsPaidEligible = isStoryPaidEligible(story.classification, normalizedRating);
+
       const updated = await prisma.story.update({
         where: { slug: storySlug },
         data: {
-          rating: rating || "GENERAL",
+          rating: normalizedRating,
           isExplicit18Plus: isExplicit,
+          ...(!remainsPaidEligible ? { monetizationMode: "FREE" } : {}),
         },
       });
+
+      if (!remainsPaidEligible) {
+        await prisma.chapter.updateMany({
+          where: { storyId: story.id, isFastPass: true },
+          data: {
+            isFastPass: false,
+            fastPassPriceSparks: 0,
+            fastPassUnlockAt: null,
+            isPublished: true,
+            scheduledPublishAt: null,
+          },
+        });
+      }
 
       // Dispatch official notification to author
       if (notifyAuthor && story.authorId) {
         const policyTitle = policyViolated || "FicForge TOS §3.1 — Accurate Age Rating Classification";
-        const explanation =
+        const baseExplanation =
           reason ||
-          `Following safety inspection or reader reports, the content rating for your story "${story.title}" has been updated to ${rating} to reflect mature or explicit themes. Chapter prose remains untouched.`;
+          `Following safety inspection or reader reports, the content rating for your story "${story.title}" has been updated to ${normalizedRating} to reflect mature or explicit themes. Chapter prose remains untouched.`;
+        const explanation = !remainsPaidEligible
+          ? `${baseExplanation} Because this story is no longer Original + Explicit (18+), Paid / Fast Pass chapter locks have been released to Free.`
+          : baseExplanation;
 
         await prisma.notification.create({
           data: {
