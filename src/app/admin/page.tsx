@@ -3,7 +3,18 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
-import { getCurrentUser, isUserAdmin, logoutUser, UserSession } from "@/lib/authStore";
+import {
+  getCurrentUser,
+  isUserAdmin,
+  logoutUserAsync,
+  saveLocalAuthState,
+  clearLocalAuthState,
+  AUTH_CHANNEL_NAME,
+  AUTH_STORAGE_KEY,
+  LEGACY_AUTH_STORAGE_KEY,
+  ADMIN_STORAGE_KEY,
+  UserSession,
+} from "@/lib/authStore";
 import { getAllStories, syncStoriesWithServer, deleteStory } from "@/lib/storyStore";
 import { getAllSpotlightCampaigns, syncSpotlightsWithServer, endSpotlightCampaign, resetTestCooldowns } from "@/lib/promotionStore";
 import { StoryData } from "@/data/mockStories";
@@ -347,31 +358,86 @@ export default function AdminDashboardPage() {
   });
 
   useEffect(() => {
-    const user = getCurrentUser();
-    setCurrentUser(user);
-    setHasCheckedAuth(true);
+    const forceRedirectToAdminLogin = () => {
+      clearLocalAuthState();
+      setCurrentUser(null);
+      window.location.replace("/admin/login");
+    };
 
-    // If not authenticated as administrator in localStorage, verify with server session before redirecting
-    if (!isUserAdmin(user)) {
-      fetch("/api/auth/session")
-        .then((r) => r.json())
+    const verifyAdminWithServer = (initialLoad = false) => {
+      fetch("/api/auth/session", { cache: "no-store", credentials: "include" })
+        .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
-          if (data.authenticated && data.user && isUserAdmin(data.user)) {
-            localStorage.setItem("ficforge_auth_session", JSON.stringify(data.user));
-            localStorage.setItem("ficforge_user_session", JSON.stringify(data.user));
+          if (data?.authenticated && data.user && isUserAdmin(data.user)) {
+            saveLocalAuthState(data.user, true);
             setCurrentUser(data.user);
-            fetchAdminData();
+            setHasCheckedAuth(true);
+            if (initialLoad) {
+              fetchAdminData();
+            }
           } else {
-            window.location.href = "/admin/login";
+            forceRedirectToAdminLogin();
           }
         })
         .catch(() => {
-          window.location.href = "/admin/login";
+          forceRedirectToAdminLogin();
         });
-      return;
+    };
+
+    const localUser = getCurrentUser();
+    if (isUserAdmin(localUser)) {
+      setCurrentUser(localUser);
+      setHasCheckedAuth(true);
     }
 
-    fetchAdminData();
+    // Always verify authoritative HTTP-only staff cookie on mount
+    verifyAdminWithServer(true);
+
+    const handleStorage = (e: StorageEvent) => {
+      if (
+        e.key === null ||
+        e.key === AUTH_STORAGE_KEY ||
+        e.key === LEGACY_AUTH_STORAGE_KEY ||
+        e.key === ADMIN_STORAGE_KEY
+      ) {
+        if (!e.newValue) {
+          forceRedirectToAdminLogin();
+        } else {
+          verifyAdminWithServer(false);
+        }
+      }
+    };
+
+    const handleVisibilityOrFocus = () => {
+      if (typeof document === "undefined" || !document.hidden) {
+        verifyAdminWithServer(false);
+      }
+    };
+
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        channel = new BroadcastChannel(AUTH_CHANNEL_NAME);
+        channel.onmessage = (event) => {
+          if (event.data?.type === "LOGOUT") {
+            forceRedirectToAdminLogin();
+          } else if (event.data?.type === "LOGIN") {
+            verifyAdminWithServer(false);
+          }
+        };
+      } catch {}
+    }
+
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+
+    return () => {
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      if (channel) channel.close();
+    };
   }, [router]);
 
   const fetchAdminData = async () => {
@@ -1055,9 +1121,10 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleAdminLogout = () => {
-    logoutUser();
-    window.location.href = "/admin/login";
+  const handleAdminLogout = async () => {
+    setCurrentUser(null);
+    await logoutUserAsync();
+    window.location.replace("/admin/login");
   };
 
   // 1. STORY MODERATION: PERMANENT PURGE

@@ -3,7 +3,17 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useEffect, useRef, useMemo } from "react";
-import { getCurrentUser, logoutUser, UserSession, isUserAdmin } from "@/lib/authStore";
+import {
+  getCurrentUser,
+  logoutUserAsync,
+  clearLocalAuthState,
+  saveLocalAuthState,
+  AUTH_CHANNEL_NAME,
+  AUTH_STORAGE_KEY,
+  LEGACY_AUTH_STORAGE_KEY,
+  UserSession,
+  isUserAdmin,
+} from "@/lib/authStore";
 import { getBookmarkCount } from "@/lib/bookmarkStore";
 import {
   categorizeNotification,
@@ -53,72 +63,115 @@ export default function Navbar() {
   };
 
   useEffect(() => {
-    const check = () => {
-      const user = getCurrentUser();
-      setCurrentUser(user);
+    const applyLoggedOutUi = () => {
+      setCurrentUser(null);
+      setNotifications([]);
+      setUnreadNoticeCount(0);
+      setNotifOpen(false);
+    };
+
+    const verifyWithServer = () => {
+      const localUser = getCurrentUser();
+      setCurrentUser(localUser);
       setBookmarkCount(getBookmarkCount());
 
-      if (user) {
-        fetchNotificationsForUser(user.id);
+      if (localUser) {
+        fetchNotificationsForUser(localUser.id);
       } else {
         setNotifications([]);
         setUnreadNoticeCount(0);
       }
 
-      // Always proactively verify server HTTP-only session cookie and re-sync live role & Sparks from DB
-      fetch("/api/auth/session", { cache: "no-store" })
-        .then((res) => res.json())
+      // Server HTTP-only JWT cookie is the single source of truth.
+      // Never auto-call /api/auth/login from localStorage; clear client state if server is unauthenticated.
+      fetch("/api/auth/session", { cache: "no-store", credentials: "include" })
+        .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
+          if (!data) return;
           if (data.authenticated && data.user) {
             if (
-              !user ||
-              data.user.role !== user.role ||
-              data.user.id !== user.id ||
-              data.user.sparksBalance !== user.sparksBalance ||
-              data.user.membershipTier !== user.membershipTier
+              !localUser ||
+              data.user.role !== localUser.role ||
+              data.user.id !== localUser.id ||
+              data.user.sparksBalance !== localUser.sparksBalance ||
+              data.user.membershipTier !== localUser.membershipTier
             ) {
-              localStorage.setItem("ficforge_auth_session_v1", JSON.stringify(data.user));
-              localStorage.setItem("ficforge_user_session_v1", JSON.stringify(data.user));
+              saveLocalAuthState(data.user);
               setCurrentUser(data.user);
+              fetchNotificationsForUser(data.user.id);
             }
-          } else if (!data.authenticated && user) {
-            fetch("/api/auth/login", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                email: user.email,
-                username: user.username,
-                role: user.role,
-                isDemo: user.username === "valerius_f",
-              }),
-            })
-              .then((r) => r.json())
-              .then((d) => {
-                if (
-                  d.user &&
-                  (!user ||
-                    d.user.role !== user.role ||
-                    d.user.sparksBalance !== user.sparksBalance ||
-                    d.user.membershipTier !== user.membershipTier)
-                ) {
-                  localStorage.setItem("ficforge_auth_session_v1", JSON.stringify(d.user));
-                  localStorage.setItem("ficforge_user_session_v1", JSON.stringify(d.user));
-                  setCurrentUser(d.user);
-                }
-              })
-              .catch(() => {});
+          } else {
+            if (localUser) {
+              clearLocalAuthState();
+            }
+            applyLoggedOutUi();
           }
         })
         .catch(() => {});
     };
-    check();
-    window.addEventListener("ficforge_auth_changed", check);
-    window.addEventListener("ficforge_bookmarks_updated", check);
-    window.addEventListener("storage", check);
+
+    const syncLocalOnly = () => {
+      const user = getCurrentUser();
+      setCurrentUser(user);
+      setBookmarkCount(getBookmarkCount());
+      if (user) {
+        fetchNotificationsForUser(user.id);
+      } else {
+        applyLoggedOutUi();
+      }
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      if (
+        e.key === null ||
+        e.key === AUTH_STORAGE_KEY ||
+        e.key === LEGACY_AUTH_STORAGE_KEY
+      ) {
+        if (!e.newValue) {
+          applyLoggedOutUi();
+        } else {
+          verifyWithServer();
+        }
+      } else {
+        syncLocalOnly();
+      }
+    };
+
+    const handleVisibilityOrFocus = () => {
+      if (typeof document === "undefined" || !document.hidden) {
+        verifyWithServer();
+      }
+    };
+
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        channel = new BroadcastChannel(AUTH_CHANNEL_NAME);
+        channel.onmessage = (event) => {
+          if (event.data?.type === "LOGOUT") {
+            clearLocalAuthState();
+            applyLoggedOutUi();
+          } else if (event.data?.type === "LOGIN") {
+            verifyWithServer();
+          }
+        };
+      } catch {}
+    }
+
+    verifyWithServer();
+    window.addEventListener("ficforge_auth_changed", syncLocalOnly);
+    window.addEventListener("ficforge_bookmarks_updated", syncLocalOnly);
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+
     return () => {
-      window.removeEventListener("ficforge_auth_changed", check);
-      window.removeEventListener("ficforge_bookmarks_updated", check);
-      window.removeEventListener("storage", check);
+      window.removeEventListener("ficforge_auth_changed", syncLocalOnly);
+      window.removeEventListener("ficforge_bookmarks_updated", syncLocalOnly);
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      if (channel) channel.close();
     };
   }, []);
 
@@ -200,8 +253,12 @@ export default function Navbar() {
     }, 220);
   };
 
-  const handleLogout = () => {
-    logoutUser();
+  const handleLogout = async () => {
+    setNotifOpen(false);
+    setCurrentUser(null);
+    setNotifications([]);
+    setUnreadNoticeCount(0);
+    await logoutUserAsync();
   };
 
   // Suppress public reader navbar on administrative console routes

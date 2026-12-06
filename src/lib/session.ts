@@ -87,3 +87,11 @@ export async function clearServerSessionCookie(): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.delete(SESSION_COOKIE_NAME);
 }
+
+const STAFF_ROLES = new Set(["ADMIN", "SUPER_ADMIN", "MODERATOR"]);
+
+export function isStaffRole(role?: string | null): boolean {
+  if (!role) return false;
+  return STAFF_ROLES.has(role.toUpperCase());
+}
+

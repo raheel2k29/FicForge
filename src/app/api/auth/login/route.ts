@@ -1,26 +1,155 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { setServerSessionCookie, SessionPayload } from "@/lib/session";
+import { setServerSessionCookie, SessionPayload, isStaffRole } from "@/lib/session";
 import { mapDbTierToSessionTier } from "@/lib/commerce";
+import { verifyPassword, verifyMasterKey } from "@/lib/password";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const { email, username, role, isDemo, isAdmin } = body;
+    const { email, username, adminKey, password, isDemo, isAdmin } = body;
 
     let targetEmail = email?.trim() || "";
     let targetUsername = username?.trim() || "";
-    let targetRole: SessionPayload["role"] = (role as any) || "USER";
+    const targetRole: SessionPayload["role"] = "USER";
 
-    // Handle 1-Click Demo Profiles
+    // Handle Verified Staff / Admin Portal Login (/admin/login)
     if (isAdmin) {
-      targetEmail = "admin@ficforge.org";
-      targetUsername = "admin_forge";
-      targetRole = "SUPER_ADMIN";
-    } else if (isDemo || (!targetEmail && !targetUsername)) {
+      const identifier = (adminKey || targetEmail || targetUsername || "").trim();
+      const secretInput = typeof password === "string" ? password : "";
+
+      if (!identifier || !secretInput) {
+        return NextResponse.json(
+          { success: false, message: "Staff Email / Admin ID and Master Security Key are required." },
+          { status: 400 }
+        );
+      }
+
+      const configuredAdminEmail = (process.env.ADMIN_EMAIL || "admin@ficforge.org").trim().toLowerCase();
+      const envMasterKey = process.env.ADMIN_MASTER_KEY;
+
+      const staffUser = await prisma.user.findFirst({
+        where: {
+          OR: [
+            { email: { equals: identifier, mode: "insensitive" } },
+            { username: { equals: identifier, mode: "insensitive" } },
+          ],
+        },
+        include: { profile: true, wallet: true, membership: true },
+      });
+
+      const identifierLower = identifier.toLowerCase();
+      const matchesDefaultAdminId =
+        identifierLower === configuredAdminEmail ||
+        identifierLower === "admin@ficforge.org" ||
+        identifierLower === "admin_forge";
+
+      const isAuthorizedAccount = Boolean(
+        (staffUser && isStaffRole(staffUser.role)) || matchesDefaultAdminId
+      );
+
+      if (!isAuthorizedAccount) {
+        return NextResponse.json(
+          { success: false, message: "Invalid Staff ID or unauthorized account." },
+          { status: 401 }
+        );
+      }
+
+      const hasAnyConfiguredSecret = Boolean(envMasterKey || staffUser?.passwordHash);
+      if (!hasAnyConfiguredSecret) {
+        return NextResponse.json(
+          {
+            success: false,
+            message:
+              "Admin security credentials are not initialized on the server. Configure ADMIN_MASTER_KEY or User.passwordHash.",
+          },
+          { status: 503 }
+        );
+      }
+
+      const validPassword =
+        (envMasterKey ? verifyMasterKey(secretInput, envMasterKey) : false) ||
+        (staffUser?.passwordHash ? verifyPassword(secretInput, staffUser.passwordHash) : false);
+
+      if (!validPassword) {
+        return NextResponse.json(
+          { success: false, message: "Invalid Admin ID or Master Security Key." },
+          { status: 401 }
+        );
+      }
+
+      if (staffUser && staffUser.suspendedUntil && staffUser.suspendedUntil > new Date()) {
+        return NextResponse.json(
+          { success: false, message: "This staff account is currently suspended." },
+          { status: 403 }
+        );
+      }
+
+      let resolvedStaff = staffUser;
+      if (!resolvedStaff) {
+        resolvedStaff = await prisma.user.create({
+          data: {
+            email: configuredAdminEmail,
+            username: "admin_forge",
+            role: "SUPER_ADMIN",
+            isVerified: true,
+            profile: {
+              create: {
+                displayName: "FicForge Staff Admin",
+                bio: "FicForge System Operations & Trust & Safety Administrator",
+                avatarUrl:
+                  "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80",
+              },
+            },
+            wallet: {
+              create: {
+                balanceSparks: 9999,
+                purchasedSparks: 9999,
+                bonusSparks: 0,
+                earnedSparks: 0,
+              },
+            },
+          },
+          include: { profile: true, wallet: true, membership: true },
+        });
+      }
+
+      const adminSparks = resolvedStaff.wallet
+        ? resolvedStaff.wallet.purchasedSparks +
+          resolvedStaff.wallet.bonusSparks +
+          resolvedStaff.wallet.earnedSparks
+        : 9999;
+
+      const adminSession: SessionPayload = {
+        id: resolvedStaff.id,
+        name: resolvedStaff.profile?.displayName || "FicForge Staff Admin",
+        username: resolvedStaff.username,
+        email: resolvedStaff.email,
+        role: isStaffRole(resolvedStaff.role) ? (resolvedStaff.role as any) : "SUPER_ADMIN",
+        avatarUrl:
+          resolvedStaff.profile?.avatarUrl ||
+          "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80",
+        sparksBalance: adminSparks,
+        membershipTier: "ELITE",
+        membershipPlan:
+          resolvedStaff.membership && resolvedStaff.membership.status === "ACTIVE"
+            ? resolvedStaff.membership.tier
+            : "FREE",
+      };
+
+      await setServerSessionCookie(adminSession);
+
+      return NextResponse.json({
+        success: true,
+        user: adminSession,
+        message: "Authenticated successfully with encrypted HTTP-only staff session.",
+      });
+    }
+
+    // Handle 1-Click Standard Demo Profile (Non-privileged Creator/Reader only)
+    if (isDemo || (!targetEmail && !targetUsername)) {
       targetEmail = "valerius@ficforge.org";
       targetUsername = "valerius_f";
-      targetRole = "USER";
     } else {
       if (!targetUsername && targetEmail) {
         targetUsername = targetEmail.split("@")[0].replace(/[^a-zA-Z0-9_]/g, "_");
@@ -43,33 +172,38 @@ export async function POST(req: NextRequest) {
         include: { profile: true, wallet: true, membership: true },
       });
 
+      // Block signing into a privileged Staff/Admin account via the standard non-admin login endpoint
+      if (dbUser && isStaffRole(dbUser.role)) {
+        return NextResponse.json(
+          {
+            success: false,
+            message:
+              "Staff and Administrator accounts cannot sign in here. Please authenticate at /admin/login with your Security Key.",
+          },
+          { status: 403 }
+        );
+      }
+
       if (!dbUser) {
         dbUser = await prisma.user.create({
           data: {
             email: targetEmail,
             username: targetUsername,
-            role: targetRole === "SUPER_ADMIN" ? "SUPER_ADMIN" : "CREATOR",
+            role: "CREATOR",
             isVerified: true,
             profile: {
               create: {
-                displayName: isAdmin
-                  ? "FicForge Staff Admin"
-                  : targetUsername === "valerius_f"
-                  ? "Valerius Frost"
-                  : targetUsername,
-                bio: isAdmin
-                  ? "FicForge System Operations & Trust & Safety Administrator"
-                  : "Story author and avid fanfiction reader on FicForge.",
-                avatarUrl: isAdmin
-                  ? "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80"
-                  : "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+                displayName: targetUsername === "valerius_f" ? "Valerius Frost" : targetUsername,
+                bio: "Story author and avid fanfiction reader on FicForge.",
+                avatarUrl:
+                  "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
               },
             },
             wallet: {
               create: {
-                balanceSparks: isAdmin ? 9999 : 450,
-                purchasedSparks: isAdmin ? 9999 : 250,
-                bonusSparks: isAdmin ? 0 : 200,
+                balanceSparks: 450,
+                purchasedSparks: 250,
+                bonusSparks: 200,
                 earnedSparks: 0,
               },
             },
@@ -115,15 +249,11 @@ export async function POST(req: NextRequest) {
     // Compute live Sparks & Membership from PostgreSQL
     const liveSparks = dbUser?.wallet
       ? dbUser.wallet.purchasedSparks + dbUser.wallet.bonusSparks + dbUser.wallet.earnedSparks
-      : isAdmin
-      ? 9999
       : 450;
 
     const liveTier =
       dbUser?.membership && dbUser.membership.status === "ACTIVE"
         ? mapDbTierToSessionTier(dbUser.membership.tier)
-        : isAdmin
-        ? "ELITE"
         : "FREE";
 
     // Build session payload
@@ -131,15 +261,13 @@ export async function POST(req: NextRequest) {
       id: dbUser?.id || `user-${Date.now()}`,
       name:
         dbUser?.profile?.displayName ||
-        (isAdmin ? "FicForge Staff Admin" : targetUsername === "valerius_f" ? "Valerius Frost" : targetUsername),
+        (targetUsername === "valerius_f" ? "Valerius Frost" : targetUsername),
       username: dbUser?.username || targetUsername,
       email: dbUser?.email || targetEmail,
       role: dbUser?.role ? (dbUser.role as any) : targetRole,
       avatarUrl:
         dbUser?.profile?.avatarUrl ||
-        (isAdmin
-          ? "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80"
-          : "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80"),
+        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
       sparksBalance: liveSparks,
       membershipTier: liveTier,
       membershipPlan:

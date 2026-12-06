@@ -1,48 +1,48 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
-import { getCurrentUser, isUserAdmin, loginAsAdminAsync } from "@/lib/authStore";
-import { ShieldCheck, Lock, Key, ArrowRight, ArrowLeft, AlertTriangle } from "lucide-react";
+import { isUserAdmin, loginAsAdminAsync, saveLocalAuthState } from "@/lib/authStore";
+import { ShieldCheck, Lock, Key, ArrowRight, ArrowLeft, AlertTriangle, Eye, EyeOff } from "lucide-react";
 
 export default function AdminLoginPage() {
-  const router = useRouter();
   const [adminKey, setAdminKey] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [alreadyAdmin, setAlreadyAdmin] = useState(false);
 
   useEffect(() => {
-    const user = getCurrentUser();
-    if (isUserAdmin(user)) {
-      setAlreadyAdmin(true);
-      window.location.href = "/admin";
-    }
+    fetch("/api/auth/session", { cache: "no-store", credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.authenticated && data.user && isUserAdmin(data.user)) {
+          saveLocalAuthState(data.user, true);
+          setAlreadyAdmin(true);
+          window.location.replace("/admin");
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const handleAdminAuth = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!adminKey.trim() || !password) {
+      setError("Please enter both your Staff Email / Admin UID and Master Security Key.");
+      return;
+    }
+
     setIsLoading(true);
     setError(null);
 
     try {
-      await loginAsAdminAsync();
-    } catch (err) {
-      console.warn("Admin auth sync warning:", err);
+      await loginAsAdminAsync(adminKey.trim(), password);
+      window.location.replace("/admin");
+    } catch (err: any) {
+      setError(err?.message || "Invalid Staff ID or Master Security Key.");
+      setIsLoading(false);
     }
-    window.location.href = "/admin";
-  };
-
-  const handleQuickAdminAccess = async () => {
-    setIsLoading(true);
-    try {
-      await loginAsAdminAsync();
-    } catch (err) {
-      console.warn("Quick admin access sync warning:", err);
-    }
-    window.location.href = "/admin";
   };
 
   if (alreadyAdmin) {
@@ -128,37 +128,37 @@ export default function AdminLoginPage() {
               <div className="relative">
                 <Key className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
                 <input
-                  type="password"
+                  type={showPassword ? "text" : "password"}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••••••"
-                  className="w-full h-11 rounded-xl border border-white/10 bg-[#020617] pl-10 pr-4 text-sm text-white placeholder-slate-600 outline-none focus:border-red-500 font-mono transition-colors"
+                  className="w-full h-11 rounded-xl border border-white/10 bg-[#020617] pl-10 pr-11 text-sm text-white placeholder-slate-600 outline-none focus:border-red-500 font-mono transition-colors"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide security key" : "Show security key"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </div>
             </div>
 
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full h-12 rounded-xl bg-gradient-to-r from-red-600 to-orange-600 hover:from-red-500 hover:to-orange-500 text-sm font-black text-white shadow-lg shadow-red-950/50 transition-all flex items-center justify-center gap-2 cursor-pointer mt-4"
+              className="w-full h-12 rounded-xl bg-gradient-to-r from-red-600 to-orange-600 hover:from-red-500 hover:to-orange-500 disabled:opacity-60 text-sm font-black text-white shadow-lg shadow-red-950/50 transition-all flex items-center justify-center gap-2 cursor-pointer mt-4"
             >
-              <span>Authenticate & Enter Console</span>
+              <span>{isLoading ? "Verifying Credentials..." : "Authenticate & Enter Console"}</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
 
-          {/* Quick Authorized Access Button for Local Dev / Review */}
-          <div className="mt-6 pt-5 border-t border-white/10 text-center">
-            <button
-              type="button"
-              onClick={handleQuickAdminAccess}
-              className="w-full py-2.5 px-3 rounded-xl border border-red-500/30 bg-red-500/10 text-xs font-bold text-red-300 hover:bg-red-500/20 transition-all cursor-pointer flex items-center justify-center gap-2"
-            >
-              <ShieldCheck className="h-3.5 w-3.5 text-red-400" />
-              <span>1-Click Authorized Staff Sign In</span>
-            </button>
-          </div>
+          <p className="mt-5 pt-4 border-t border-white/10 text-center text-[11px] font-mono text-slate-500">
+            Protected by HTTP-only JWT verification &amp; scrypt credential hashing.
+          </p>
 
         </div>
       </div>

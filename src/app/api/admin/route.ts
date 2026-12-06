@@ -1,19 +1,67 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getServerSession } from "@/lib/session";
+import { getServerSession, isStaffRole } from "@/lib/session";
 import { recordAuditLog } from "@/lib/auditLogger";
 import { createPayPalPayoutBatch, isPayPalConfigured, getPayPalMode } from "@/lib/paypal";
 import { MIN_PAYOUT_THRESHOLD_USD } from "@/lib/commerce";
 
+async function authorizeStaffRequest() {
+  const session = await getServerSession();
+  if (!session) {
+    return {
+      session: null,
+      errorResponse: NextResponse.json(
+        { success: false, message: "Authentication required. Please sign in at /admin/login." },
+        { status: 401 }
+      ),
+    };
+  }
+
+  if (!isStaffRole(session.role)) {
+    return {
+      session: null,
+      errorResponse: NextResponse.json(
+        { success: false, message: "Forbidden: Administrator or Moderator privileges required." },
+        { status: 403 }
+      ),
+    };
+  }
+
+  // Re-verify staff role & suspension status directly in Neon PostgreSQL
+  const dbStaff = await prisma.user.findUnique({
+    where: { id: session.id },
+    select: { id: true, role: true, suspendedUntil: true },
+  });
+
+  if (dbStaff) {
+    if (!isStaffRole(dbStaff.role)) {
+      return {
+        session: null,
+        errorResponse: NextResponse.json(
+          { success: false, message: "Forbidden: Staff role revoked." },
+          { status: 403 }
+        ),
+      };
+    }
+    if (dbStaff.suspendedUntil && dbStaff.suspendedUntil > new Date()) {
+      return {
+        session: null,
+        errorResponse: NextResponse.json(
+          { success: false, message: "Forbidden: Staff account is suspended." },
+          { status: 403 }
+        ),
+      };
+    }
+  }
+
+  return { session, errorResponse: null };
+}
+
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession();
-    // Allow access if staff role or if in dev/demo mode
-    const isStaff = session && (
-      session.role === "SUPER_ADMIN" ||
-      session.role === "ADMIN" ||
-      session.role === "MODERATOR"
-    );
+    const auth = await authorizeStaffRequest();
+    if (auth.errorResponse) return auth.errorResponse;
+    const session = auth.session;
 
     const { searchParams } = new URL(request.url);
     const tab = searchParams.get("tab") || "overview";
@@ -367,7 +415,9 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession();
+    const auth = await authorizeStaffRequest();
+    if (auth.errorResponse) return auth.errorResponse;
+    const session = auth.session;
     const body = await request.json().catch(() => ({}));
     const {
       action,

@@ -24,9 +24,43 @@ export interface UserSession {
   commentMutedIndefinite?: boolean;
 }
 
-const AUTH_STORAGE_KEY = "ficforge_auth_session_v1";
-const LEGACY_AUTH_STORAGE_KEY = "ficforge_user_session_v1";
-const ADMIN_STORAGE_KEY = "ficforge_admin_session_v1";
+export const AUTH_STORAGE_KEY = "ficforge_auth_session_v1";
+export const LEGACY_AUTH_STORAGE_KEY = "ficforge_user_session_v1";
+export const ADMIN_STORAGE_KEY = "ficforge_admin_session_v1";
+export const AUTH_CHANNEL_NAME = "ficforge_auth_channel";
+
+export function broadcastAuthEvent(type: "LOGIN" | "LOGOUT"): void {
+  if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return;
+  try {
+    const channel = new BroadcastChannel(AUTH_CHANNEL_NAME);
+    channel.postMessage({ type, ts: Date.now() });
+    channel.close();
+  } catch {}
+}
+
+export function saveLocalAuthState(user: UserSession, includeAdminKey = false): void {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
+  localStorage.setItem(LEGACY_AUTH_STORAGE_KEY, JSON.stringify(user));
+  if (includeAdminKey || isUserAdmin(user)) {
+    localStorage.setItem(ADMIN_STORAGE_KEY, JSON.stringify(user));
+  } else {
+    localStorage.removeItem(ADMIN_STORAGE_KEY);
+  }
+  syncClientAuthCookie(true);
+  window.dispatchEvent(new Event("ficforge_auth_changed"));
+}
+
+export function clearLocalAuthState(): void {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem(AUTH_STORAGE_KEY);
+  localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
+  localStorage.removeItem(ADMIN_STORAGE_KEY);
+  localStorage.removeItem("ficforge_auth_session");
+  localStorage.removeItem("ficforge_user_session");
+  syncClientAuthCookie(false);
+  window.dispatchEvent(new Event("ficforge_auth_changed"));
+}
 
 /**
  * Standard Demo User: Valerius Frost (Author & Reader in ONE Account)
@@ -181,51 +215,40 @@ export function loginUser(email: string, usernameOrName?: string): UserSession {
 }
 
 export async function loginUserAsync(email: string, name?: string): Promise<UserSession> {
-  const session = loginUser(email, name);
-  try {
-    const res = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, username: session.username, role: "USER" }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      if (typeof window !== "undefined") {
-        localStorage.removeItem(AUTH_STORAGE_KEY);
-        localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
-        syncClientAuthCookie(false);
-        window.dispatchEvent(new Event("ficforge_auth_changed"));
-      }
-      const err = new Error(data?.message || "Login failed.");
-      (err as any).isSuspended = Boolean(data?.isSuspended);
-      (err as any).suspendedUntil = data?.suspendedUntil;
-      (err as any).reason = data?.reason;
-      throw err;
-    }
-    if (data?.user) {
-      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(data.user));
-      localStorage.setItem(LEGACY_AUTH_STORAGE_KEY, JSON.stringify(data.user));
-      window.dispatchEvent(new Event("ficforge_auth_changed"));
-      return data.user;
-    }
-  } catch (err: any) {
-    if (err?.isSuspended) throw err;
-    console.warn("Async server cookie sync warning:", err);
+  const fallbackUsername = email.split("@")[0].replace(/[^a-zA-Z0-9_]/g, "_");
+  const username = name?.trim().replace(/\s+/g, "_") || fallbackUsername;
+
+  const res = await fetch("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ email, username }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.user) {
+    clearLocalAuthState();
+    const err = new Error(data?.message || "Login failed.");
+    (err as any).isSuspended = Boolean(data?.isSuspended);
+    (err as any).suspendedUntil = data?.suspendedUntil;
+    (err as any).reason = data?.reason;
+    throw err;
   }
-  return session;
+
+  saveLocalAuthState(data.user);
+  broadcastAuthEvent("LOGIN");
+  return data.user;
 }
 
 export function loginAsDemoUser(): UserSession {
   if (typeof window !== "undefined") {
-    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(DEMO_USER));
-    localStorage.setItem(LEGACY_AUTH_STORAGE_KEY, JSON.stringify(DEMO_USER));
-    syncClientAuthCookie(true);
-    window.dispatchEvent(new Event("ficforge_auth_changed"));
+    saveLocalAuthState(DEMO_USER);
+    broadcastAuthEvent("LOGIN");
 
     // Server-side HTTP-only session cookie sync
     fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "include",
       body: JSON.stringify({ isDemo: true }),
     }).catch(console.error);
   }
@@ -233,110 +256,77 @@ export function loginAsDemoUser(): UserSession {
 }
 
 export async function loginAsDemoUserAsync(): Promise<UserSession> {
-  const session = loginAsDemoUser();
-  try {
-    const res = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isDemo: true }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      if (typeof window !== "undefined") {
-        localStorage.removeItem(AUTH_STORAGE_KEY);
-        localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
-        syncClientAuthCookie(false);
-        window.dispatchEvent(new Event("ficforge_auth_changed"));
-      }
-      const err = new Error(data?.message || "Login failed.");
-      (err as any).isSuspended = Boolean(data?.isSuspended);
-      (err as any).suspendedUntil = data?.suspendedUntil;
-      (err as any).reason = data?.reason;
-      throw err;
-    }
-    if (data?.user) {
-      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(data.user));
-      localStorage.setItem(LEGACY_AUTH_STORAGE_KEY, JSON.stringify(data.user));
-      window.dispatchEvent(new Event("ficforge_auth_changed"));
-      return data.user;
-    }
-  } catch (err: any) {
-    if (err?.isSuspended) throw err;
-    console.warn("Async demo server cookie sync warning:", err);
+  const res = await fetch("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ isDemo: true }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.user) {
+    clearLocalAuthState();
+    const err = new Error(data?.message || "Login failed.");
+    (err as any).isSuspended = Boolean(data?.isSuspended);
+    (err as any).suspendedUntil = data?.suspendedUntil;
+    (err as any).reason = data?.reason;
+    throw err;
   }
-  return session;
+
+  saveLocalAuthState(data.user);
+  broadcastAuthEvent("LOGIN");
+  return data.user;
 }
 
 export const loginAsDemoCreator = loginAsDemoUser;
 export const loginAsDemoReader = loginAsDemoUser;
 
 /**
- * Dedicated Admin Portal Login for /admin
+ * Verified Staff / Admin Portal Login for /admin
  */
-export function loginAsAdmin(): UserSession {
-  if (typeof window !== "undefined") {
-    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(DEMO_ADMIN));
-    localStorage.setItem(LEGACY_AUTH_STORAGE_KEY, JSON.stringify(DEMO_ADMIN));
-    localStorage.setItem(ADMIN_STORAGE_KEY, JSON.stringify(DEMO_ADMIN));
-    syncClientAuthCookie(true);
-    window.dispatchEvent(new Event("ficforge_auth_changed"));
+export async function loginAsAdminAsync(
+  adminKey: string,
+  password: string
+): Promise<UserSession> {
+  const res = await fetch("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({
+      isAdmin: true,
+      adminKey: adminKey.trim(),
+      password,
+    }),
+  });
 
-    // Server-side HTTP-only session cookie sync
-    fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isAdmin: true }),
-    }).catch(console.error);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.success || !data?.user) {
+    clearLocalAuthState();
+    throw new Error(data?.message || "Invalid Staff ID or Master Security Key.");
   }
-  return DEMO_ADMIN;
-}
 
-export async function loginAsAdminAsync(): Promise<UserSession> {
-  const session = loginAsAdmin();
-  try {
-    const res = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isAdmin: true }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data?.user) {
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(data.user));
-        localStorage.setItem(LEGACY_AUTH_STORAGE_KEY, JSON.stringify(data.user));
-        localStorage.setItem(ADMIN_STORAGE_KEY, JSON.stringify(data.user));
-        window.dispatchEvent(new Event("ficforge_auth_changed"));
-        return data.user;
-      }
-    }
-  } catch (err) {
-    console.warn("Async admin server cookie sync warning:", err);
-  }
-  return session;
-}
-
-export const loginAsDemoAdmin = loginAsAdmin;
-
-export function logoutUser(): void {
-  if (typeof window !== "undefined") {
-    localStorage.removeItem(AUTH_STORAGE_KEY);
-    localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
-    localStorage.removeItem(ADMIN_STORAGE_KEY);
-    syncClientAuthCookie(false);
-    window.dispatchEvent(new Event("ficforge_auth_changed"));
-
-    // Server-side cookie clearance
-    fetch("/api/auth/logout", { method: "POST" }).catch(console.error);
-  }
+  saveLocalAuthState(data.user, true);
+  broadcastAuthEvent("LOGIN");
+  return data.user;
 }
 
 export async function logoutUserAsync(): Promise<void> {
-  logoutUser();
-  try {
-    await fetch("/api/auth/logout", { method: "POST" });
-  } catch (err) {
-    console.warn("Async logout cookie clearance warning:", err);
+  if (typeof window !== "undefined") {
+    clearLocalAuthState();
+    broadcastAuthEvent("LOGOUT");
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+      });
+    } catch (err) {
+      console.warn("Async logout cookie clearance warning:", err);
+    }
   }
+}
+
+export function logoutUser(): void {
+  void logoutUserAsync();
 }
 
 /**
@@ -345,20 +335,18 @@ export async function logoutUserAsync(): Promise<void> {
 export async function syncServerSession(): Promise<UserSession | null> {
   if (typeof window === "undefined") return null;
   try {
-    const res = await fetch("/api/auth/session", { cache: "no-store" });
+    const res = await fetch("/api/auth/session", {
+      cache: "no-store",
+      credentials: "include",
+    });
     if (res.ok) {
       const data = await res.json();
       if (data?.authenticated && data?.user) {
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(data.user));
-        localStorage.setItem(LEGACY_AUTH_STORAGE_KEY, JSON.stringify(data.user));
-        window.dispatchEvent(new Event("ficforge_auth_changed"));
+        saveLocalAuthState(data.user);
         return data.user;
-      } else if (!data?.authenticated) {
-        // If server says logged out, clean up local
-        localStorage.removeItem(AUTH_STORAGE_KEY);
-        localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
-        localStorage.removeItem(ADMIN_STORAGE_KEY);
-        window.dispatchEvent(new Event("ficforge_auth_changed"));
+      } else {
+        clearLocalAuthState();
+        return null;
       }
     }
   } catch (err) {

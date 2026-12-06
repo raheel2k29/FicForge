@@ -2,7 +2,17 @@
 
 import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
-import { getCurrentUser, logoutUser, UserSession, isUserAdmin } from "@/lib/authStore";
+import {
+  getCurrentUser,
+  logoutUserAsync,
+  syncServerSession,
+  clearLocalAuthState,
+  AUTH_CHANNEL_NAME,
+  AUTH_STORAGE_KEY,
+  LEGACY_AUTH_STORAGE_KEY,
+  UserSession,
+  isUserAdmin,
+} from "@/lib/authStore";
 import { getBookmarkCount } from "@/lib/bookmarkStore";
 import { getAllStories, syncStoriesWithServer, filterStoriesForAuthor } from "@/lib/storyStore";
 import {
@@ -175,21 +185,72 @@ export default function AccountPage() {
       }
     }
 
-    const user = getCurrentUser();
-    setCurrentUser(user);
-    setHasCheckedAuth(true);
+    const loadUserData = (user: UserSession | null) => {
+      setCurrentUser(user);
+      setHasCheckedAuth(true);
+      if (user) {
+        setBookmarkCount(getBookmarkCount());
+        const allStories = Object.values(getAllStories());
+        setUserStoryCount(filterStoriesForAuthor(allStories, user).length);
+        syncStoriesWithServer().then((serverStories) => {
+          if (serverStories) {
+            setUserStoryCount(filterStoriesForAuthor(serverStories, user).length);
+          }
+        });
+        fetchUserNotifications(user.id);
+      } else {
+        setNotifications([]);
+        setUnreadNoticesCount(0);
+      }
+    };
 
-    if (user) {
-      setBookmarkCount(getBookmarkCount());
-      const allStories = Object.values(getAllStories());
-      setUserStoryCount(filterStoriesForAuthor(allStories, user).length);
-      syncStoriesWithServer().then((serverStories) => {
-        if (serverStories) {
-          setUserStoryCount(filterStoriesForAuthor(serverStories, user).length);
+    loadUserData(getCurrentUser());
+    syncServerSession().then((verifiedUser) => {
+      loadUserData(verifiedUser);
+    });
+
+    const handleAuthSync = () => loadUserData(getCurrentUser());
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === AUTH_STORAGE_KEY || e.key === LEGACY_AUTH_STORAGE_KEY) {
+        if (!e.newValue) {
+          loadUserData(null);
+        } else {
+          syncServerSession().then(loadUserData);
         }
-      });
-      fetchUserNotifications(user.id);
+      }
+    };
+    const handleFocus = () => {
+      if (typeof document === "undefined" || !document.hidden) {
+        syncServerSession().then(loadUserData);
+      }
+    };
+
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        channel = new BroadcastChannel(AUTH_CHANNEL_NAME);
+        channel.onmessage = (event) => {
+          if (event.data?.type === "LOGOUT") {
+            clearLocalAuthState();
+            loadUserData(null);
+          } else if (event.data?.type === "LOGIN") {
+            syncServerSession().then(loadUserData);
+          }
+        };
+      } catch {}
     }
+
+    window.addEventListener("ficforge_auth_changed", handleAuthSync);
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleFocus);
+    return () => {
+      window.removeEventListener("ficforge_auth_changed", handleAuthSync);
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleFocus);
+      if (channel) channel.close();
+    };
   }, []);
 
   const filteredNotifications = useMemo(() => {
@@ -205,9 +266,9 @@ export default function AccountPage() {
     return counts;
   }, [notifications]);
 
-  const handleLogout = () => {
-    logoutUser();
-    window.location.href = "/login";
+  const handleLogout = async () => {
+    await logoutUserAsync();
+    window.location.replace("/login");
   };
 
   // Auth loading state
