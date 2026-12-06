@@ -175,6 +175,9 @@ export default function PayPalButtonGroup({
             return actions.subscription.create({
               plan_id: planData.paypalPlanId,
               custom_id: planData.customId,
+              application_context: {
+                shipping_preference: "NO_SHIPPING",
+              },
             });
           };
 
