@@ -38,6 +38,8 @@ function mapDbChapter(
   const isLockedForViewer = (isSched || fastPassActive) && !isAuthorOrStaff && !hasUnlocked;
   const content = isLockedForViewer ? [] : [ch.content];
 
+  const isPermanent = Boolean(ch.isFastPass && !ch.fastPassUnlockAt);
+
   return {
     number: ch.chapterNumber,
     slug: ch.slug,
@@ -48,11 +50,12 @@ function mapDbChapter(
     scheduledPublishAt: ch.scheduledPublishAt ? new Date(ch.scheduledPublishAt).toISOString() : undefined,
     publishedAt: pubDateFormatted,
     isFastPass: fastPassActive && !hasUnlocked,
+    fastPassPermanent: isPermanent,
     fastPassPriceSparks: fastPassActive ? ch.fastPassPriceSparks || 50 : undefined,
     fastPassUnlockAt: ch.fastPassUnlockAt
       ? `Free on ${new Date(ch.fastPassUnlockAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
-      : isSched && ch.scheduledPublishAt
-      ? `Free on ${new Date(ch.scheduledPublishAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
+      : ch.isFastPass
+      ? "Locked forever until paid"
       : undefined,
     topAuthorNote: ch.topAuthorNote || undefined,
     bottomAuthorNote: ch.bottomAuthorNote || undefined,
@@ -399,8 +402,9 @@ export async function POST(request: Request) {
         const fpPrice = allowFastPass
           ? Math.max(MIN_FAST_PASS_SPARKS, Number(ch.fastPassPriceSparks) || 50)
           : 0;
+        const isPermanentFastPass = Boolean(allowFastPass && ch.fastPassPermanent);
         let fpUnlockAt: Date | null = null;
-        if (allowFastPass) {
+        if (allowFastPass && !isPermanentFastPass) {
           const parsedFpDate = ch.fastPassUnlockAt ? new Date(ch.fastPassUnlockAt) : null;
           if (parsedFpDate && !isNaN(parsedFpDate.getTime())) {
             fpUnlockAt = parsedFpDate;

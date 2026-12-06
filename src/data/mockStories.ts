@@ -8,6 +8,7 @@ export interface ChapterData {
   isScheduled?: boolean;
   scheduledPublishAt?: string;
   isFastPass?: boolean;
+  fastPassPermanent?: boolean;
   fastPassPriceSparks?: number;
   fastPassUnlockAt?: string; // countdown
   topAuthorNote?: string;

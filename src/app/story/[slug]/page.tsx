@@ -765,10 +765,18 @@ function StoryDetailsContent() {
                     {ch.isFastPass ? (
                       <div className="flex items-center gap-2">
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-xs font-black text-amber-300">
-                          <Zap className="h-3 w-3 fill-amber-400 text-amber-400" /> Fast Pass · {ch.fastPassPriceSparks || 50} Sparks
+                          {ch.fastPassPermanent ? (
+                            <>
+                              <Lock className="h-3 w-3 text-amber-400" /> Paid Chapter · {ch.fastPassPriceSparks || 50} Sparks
+                            </>
+                          ) : (
+                            <>
+                              <Zap className="h-3 w-3 fill-amber-400 text-amber-400" /> Fast Pass · {ch.fastPassPriceSparks || 50} Sparks
+                            </>
+                          )}
                         </span>
                         <span className="hidden md:inline text-[11px] text-slate-400">
-                          {ch.fastPassUnlockAt}
+                          {ch.fastPassPermanent ? "Locked until paid" : ch.fastPassUnlockAt}
                         </span>
                       </div>
                     ) : ch.isScheduled ? (

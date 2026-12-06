@@ -1131,13 +1131,19 @@ function ChapterReaderContent() {
               <Lock className="h-7 w-7" />
             </div>
 
-            <h2 className="text-2xl font-black mb-2">Fast Pass Early Access</h2>
+            <h2 className="text-2xl font-black mb-2">
+              {chapter.fastPassPermanent ? "Paid Premium Chapter" : "Fast Pass Early Access"}
+            </h2>
             <p className="text-sm max-w-md mx-auto mb-4 opacity-80">
-              This chapter is an advance release for readers who want to read ahead of the schedule.
+              {chapter.fastPassPermanent
+                ? "This chapter is permanently locked by the author and requires Sparks to unlock."
+                : "This chapter is an advance release for readers who want to read ahead of the schedule."}
             </p>
 
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 text-xs font-bold text-amber-400 mb-6">
-              ⏰ {chapter.fastPassUnlockAt || (chapter.isScheduled ? `Free release: ${chapter.publishedAt}` : "Auto-unlocks on schedule")}
+              {chapter.fastPassPermanent
+                ? "🔒 Locked forever until unlocked with Sparks"
+                : `⏰ ${chapter.fastPassUnlockAt || (chapter.isScheduled ? `Free release: ${chapter.publishedAt}` : "Auto-unlocks on schedule")}`}
             </div>
 
             <div className="max-w-xs mx-auto space-y-3">

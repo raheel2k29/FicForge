@@ -37,7 +37,13 @@ function ChapterEditorContent() {
   const [topNote, setTopNote] = useState("");
   const [bottomNote, setBottomNote] = useState("");
   const [isFastPass, setIsFastPass] = useState(false);
-  const [fastPassPrice, setFastPassPrice] = useState(50);
+  const [fastPassMode, setFastPassMode] = useState<"SCHEDULED" | "FOREVER">("SCHEDULED");
+  const [scheduleDate, setScheduleDate] = useState<string>(() => {
+    const d = new Date(Date.now() + 7 * 86400000);
+    return d.toISOString().split("T")[0];
+  });
+  const [fastPassPrice, setFastPassPrice] = useState<string>("50");
+  const [chapterError, setChapterError] = useState<string | null>(null);
   const [lastSaved, setLastSaved] = useState<string>("Unsaved draft");
   const [isPublishing, setIsPublishing] = useState(false);
 
@@ -117,18 +123,27 @@ function ChapterEditorContent() {
     return () => clearTimeout(timer);
   }, [chapterTitle, chapterBody, topNote, bottomNote]);
 
-  const handlePublish = (e: React.FormEvent) => {
+  const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!chapterTitle.trim() || !chapterBody.trim() || !selectedStorySlug) return;
-    if (
+
+    const isOriginalNonExplicit =
       selectedStory?.classification === "ORIGINAL" &&
+      selectedStory?.rating !== "EXPLICIT";
+    const parsedPrice = Number(fastPassPrice);
+
+    if (
+      isOriginalNonExplicit &&
       isFastPass &&
-      fastPassPrice < MIN_FAST_PASS_SPARKS
+      (!fastPassPrice.trim() || !Number.isFinite(parsedPrice) || parsedPrice < MIN_FAST_PASS_SPARKS)
     ) {
-      alert(`Minimum Fast Pass unlock fee is ${MIN_FAST_PASS_SPARKS} Sparks.`);
+      setChapterError(
+        `Minimum Fast Pass unlock fee is ${MIN_FAST_PASS_SPARKS} Sparks. Please set ${MIN_FAST_PASS_SPARKS} Sparks or higher.`
+      );
       return;
     }
 
+    setChapterError(null);
     setIsPublishing(true);
 
     const paragraphs = chapterBody
@@ -136,25 +151,51 @@ function ChapterEditorContent() {
       .map((p) => p.trim())
       .filter(Boolean);
 
+    const enableFp = Boolean(isOriginalNonExplicit && isFastPass);
+    const isForever = Boolean(enableFp && fastPassMode === "FOREVER");
+    let schedDateObj: Date | null = null;
+    if (enableFp && !isForever) {
+      const parsed = scheduleDate ? new Date(`${scheduleDate}T23:59:59Z`) : null;
+      schedDateObj =
+        parsed && !isNaN(parsed.getTime()) && parsed > new Date()
+          ? parsed
+          : new Date(Date.now() + 7 * 86400000);
+    }
+
     const newChapter: ChapterData = {
       number: nextChapterNumber,
       slug: `chapter-${nextChapterNumber}`,
       title: chapterTitle.trim(),
       wordCount,
-      publishedAt: new Date().toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      }),
+      isPublished: enableFp && !isForever ? false : true,
+      isScheduled: Boolean(enableFp && !isForever),
+      scheduledPublishAt: schedDateObj ? schedDateObj.toISOString() : undefined,
+      publishedAt:
+        enableFp && !isForever && schedDateObj
+          ? `Scheduled for ${schedDateObj.toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            })}`
+          : new Date().toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            }),
       topAuthorNote: topNote.trim() || undefined,
       bottomAuthorNote: bottomNote.trim() || undefined,
-      isFastPass: selectedStory?.classification === "ORIGINAL" && isFastPass,
-      fastPassPriceSparks: isFastPass ? Math.max(MIN_FAST_PASS_SPARKS, fastPassPrice) : undefined,
-      fastPassUnlockAt: isFastPass ? "Auto-unlocks in 7 days" : undefined,
+      isFastPass: enableFp,
+      fastPassPermanent: isForever,
+      fastPassPriceSparks: enableFp ? Math.floor(parsedPrice) : undefined,
+      fastPassUnlockAt: isForever
+        ? undefined
+        : schedDateObj
+        ? schedDateObj.toISOString()
+        : undefined,
       content: paragraphs.length > 0 ? paragraphs : [chapterBody],
     };
 
-    saveChapter(selectedStorySlug, newChapter);
+    await saveChapter(selectedStorySlug, newChapter);
     router.push(`/story/${selectedStorySlug}/${newChapter.slug}`);
   };
 
@@ -330,26 +371,120 @@ function ChapterEditorContent() {
               </div>
 
               {isFastPass && (
-                <div className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-6 text-xs">
-                  <div>
-                    <span className="block text-slate-400 font-bold mb-1">Sparks Price</span>
-                    <select
-                      value={fastPassPrice}
-                      onChange={(e) => setFastPassPrice(Number(e.target.value))}
-                      className="h-9 rounded-lg border border-white/15 bg-[#020617] px-3 text-white font-bold outline-none"
+                <div className="pt-3 border-t border-white/10 space-y-4 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setFastPassMode("SCHEDULED")}
+                      className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
+                        fastPassMode === "SCHEDULED"
+                          ? "border-amber-400 bg-amber-500/15"
+                          : "border-white/10 bg-[#020617]/70 hover:border-white/20"
+                      }`}
                     >
-                      <option value={25}>25 Sparks</option>
-                      <option value={50}>50 Sparks (Recommended)</option>
-                      <option value={100}>100 Sparks</option>
-                    </select>
+                      <div className="flex items-center justify-between">
+                        <strong className="text-white">⏰ Unlock After Schedule</strong>
+                        {fastPassMode === "SCHEDULED" && (
+                          <span className="text-[10px] font-black uppercase text-amber-300">Selected</span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-1">
+                        Readers can pay Sparks early, or wait until your scheduled date to read free.
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setFastPassMode("FOREVER")}
+                      className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
+                        fastPassMode === "FOREVER"
+                          ? "border-orange-500 bg-orange-500/15"
+                          : "border-white/10 bg-[#020617]/70 hover:border-white/20"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <strong className="text-white">🔒 Locked Forever Until Paid</strong>
+                        {fastPassMode === "FOREVER" && (
+                          <span className="text-[10px] font-black uppercase text-orange-300">Selected</span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-1">
+                        Never auto-unlocks for free — stays locked until reader unlocks with Sparks.
+                      </p>
+                    </button>
                   </div>
 
-                  <div>
-                    <span className="block text-slate-400 font-bold mb-1">Free Auto-Unlock Timer</span>
-                    <span className="inline-block py-1.5 px-3 rounded-lg bg-white/5 border border-white/10 text-slate-300 font-mono">
-                      7 Days (168 Hours)
-                    </span>
+                  <div className="flex flex-wrap items-end gap-6">
+                    <div>
+                      <span className="block text-slate-400 font-bold mb-1">
+                        Sparks Price (min {MIN_FAST_PASS_SPARKS})
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min={MIN_FAST_PASS_SPARKS}
+                          max={500}
+                          value={fastPassPrice}
+                          onChange={(e) => {
+                            setFastPassPrice(e.target.value);
+                            if (chapterError) setChapterError(null);
+                          }}
+                          className={`w-24 h-9 rounded-lg border bg-[#020617] px-3 font-black outline-none ${
+                            !fastPassPrice.trim() ||
+                            !Number.isFinite(Number(fastPassPrice)) ||
+                            Number(fastPassPrice) < MIN_FAST_PASS_SPARKS
+                              ? "border-red-500 text-red-300"
+                              : "border-white/15 text-amber-300"
+                          }`}
+                        />
+                        {[25, 50, 100].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              setFastPassPrice(String(preset));
+                              if (chapterError) setChapterError(null);
+                            }}
+                            className={`h-9 px-2.5 rounded-lg border text-xs font-bold cursor-pointer ${
+                              Number(fastPassPrice) === preset
+                                ? "border-amber-400 bg-amber-500/20 text-amber-300"
+                                : "border-white/10 bg-white/5 text-slate-300 hover:text-white"
+                            }`}
+                          >
+                            {preset} ⚡
+                          </button>
+                        ))}
+                      </div>
+                      {(!fastPassPrice.trim() ||
+                        !Number.isFinite(Number(fastPassPrice)) ||
+                        Number(fastPassPrice) < MIN_FAST_PASS_SPARKS) && (
+                        <span className="block text-[11px] font-bold text-red-400 mt-1">
+                          Minimum unlock fee is {MIN_FAST_PASS_SPARKS} Sparks.
+                        </span>
+                      )}
+                    </div>
+
+                    {fastPassMode === "SCHEDULED" && (
+                      <div>
+                        <span className="block text-slate-400 font-bold mb-1">
+                          Free Auto-Unlock Date
+                        </span>
+                        <input
+                          type="date"
+                          value={scheduleDate}
+                          min={new Date(Date.now() + 86400000).toISOString().split("T")[0]}
+                          onChange={(e) => setScheduleDate(e.target.value)}
+                          className="h-9 rounded-lg border border-white/15 bg-[#020617] px-3 text-white font-bold outline-none"
+                        />
+                      </div>
+                    )}
                   </div>
+
+                  {chapterError && (
+                    <div className="rounded-xl border border-red-500/40 bg-red-500/15 p-3 text-xs font-bold text-red-300">
+                      ⚠️ {chapterError}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
