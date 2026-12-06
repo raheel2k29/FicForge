@@ -367,6 +367,22 @@ export async function POST(request: Request) {
         !dbStory.isExplicit18Plus;
 
       for (const ch of story.chapters) {
+        const allowFastPassCheck = Boolean(canMonetizeFastPass && ch.isFastPass);
+        if (allowFastPassCheck && ch.fastPassPriceSparks !== undefined && ch.fastPassPriceSparks !== null) {
+          const submittedPrice = Number(ch.fastPassPriceSparks);
+          if (!Number.isFinite(submittedPrice) || submittedPrice < MIN_FAST_PASS_SPARKS) {
+            return NextResponse.json(
+              {
+                success: false,
+                message: `Minimum Fast Pass unlock fee is ${MIN_FAST_PASS_SPARKS} Sparks for Original Fiction.`,
+              },
+              { status: 400 }
+            );
+          }
+        }
+      }
+
+      for (const ch of story.chapters) {
         const chNum = Number(ch.number) || 1;
         const isSched = Boolean(ch.isScheduled || (ch.publishedAt && String(ch.publishedAt).startsWith("Scheduled")));
         const isPub = isSched ? false : (ch.isPublished !== undefined ? ch.isPublished : true);

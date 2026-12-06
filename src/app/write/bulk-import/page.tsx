@@ -56,7 +56,8 @@ function BulkImportContent() {
   const [enableScheduling, setEnableScheduling] = useState(false);
   const [scheduleIntervalDays, setScheduleIntervalDays] = useState(2); // every 2 days
   const [enableFastPass, setEnableFastPass] = useState(true);
-  const [fastPassPrice, setFastPassPrice] = useState(50);
+  const [fastPassPrice, setFastPassPrice] = useState<string>("50");
+  const [batchError, setBatchError] = useState<string | null>(null);
   const [showFormatGuide, setShowFormatGuide] = useState(true);
 
   useEffect(() => {
@@ -410,6 +411,24 @@ function BulkImportContent() {
   const handlePublishBatch = async () => {
     if (!selectedStorySlug || detectedChapters.length === 0) return;
 
+    const isOriginalNonExplicit =
+      selectedStory?.classification === "ORIGINAL" &&
+      selectedStory?.rating !== "EXPLICIT";
+    const parsedPrice = Number(fastPassPrice);
+
+    if (
+      enableScheduling &&
+      isOriginalNonExplicit &&
+      enableFastPass &&
+      (!fastPassPrice.trim() || !Number.isFinite(parsedPrice) || parsedPrice < MIN_FAST_PASS_SPARKS)
+    ) {
+      setBatchError(
+        `Minimum Fast Pass unlock fee is ${MIN_FAST_PASS_SPARKS} Sparks. Please set ${MIN_FAST_PASS_SPARKS} Sparks or higher before publishing.`
+      );
+      return;
+    }
+
+    setBatchError(null);
     setIsProcessing(true);
     const now = new Date();
 
@@ -430,10 +449,6 @@ function BulkImportContent() {
       let fastPassPriceSparks: number | undefined = undefined;
       let fastPassUnlockAt: string | undefined = undefined;
 
-      const isOriginalNonExplicit =
-        selectedStory?.classification === "ORIGINAL" &&
-        selectedStory?.rating !== "EXPLICIT";
-
       if (enableScheduling && idx > 0) {
         isScheduled = true;
         const futureDate = new Date(now);
@@ -447,7 +462,7 @@ function BulkImportContent() {
 
         if (isOriginalNonExplicit && enableFastPass) {
           isFastPass = true;
-          fastPassPriceSparks = Math.max(MIN_FAST_PASS_SPARKS, Number(fastPassPrice) || 50);
+          fastPassPriceSparks = Math.floor(parsedPrice);
           fastPassUnlockAt = futureDate.toISOString();
         }
       }
@@ -1002,25 +1017,38 @@ function BulkImportContent() {
                         </label>
 
                         {enableFastPass && (
-                          <div className="flex items-center gap-2">
-                            <span className="text-[11px] font-mono text-slate-400">Price:</span>
-                            <input
-                              type="number"
-                              min={MIN_FAST_PASS_SPARKS}
-                              max={500}
-                              step={5}
-                              value={fastPassPrice}
-                              onChange={(e) => setFastPassPrice(Number(e.target.value))}
-                              onBlur={() =>
-                                setFastPassPrice((p) =>
-                                  Math.max(MIN_FAST_PASS_SPARKS, Number(p) || 50)
-                                )
-                              }
-                              className="w-20 h-8 rounded-lg border border-amber-500/40 bg-[#020617] px-2.5 text-xs font-black text-amber-300 outline-none"
-                            />
-                            <span className="text-[11px] font-bold text-amber-400">
-                              Sparks (min {MIN_FAST_PASS_SPARKS})
-                            </span>
+                          <div className="flex flex-col items-start sm:items-end gap-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-[11px] font-mono text-slate-400">Price:</span>
+                              <input
+                                type="number"
+                                min={MIN_FAST_PASS_SPARKS}
+                                max={500}
+                                step={1}
+                                value={fastPassPrice}
+                                onChange={(e) => {
+                                  setFastPassPrice(e.target.value);
+                                  if (batchError) setBatchError(null);
+                                }}
+                                className={`w-20 h-8 rounded-lg border bg-[#020617] px-2.5 text-xs font-black outline-none ${
+                                  !fastPassPrice.trim() ||
+                                  !Number.isFinite(Number(fastPassPrice)) ||
+                                  Number(fastPassPrice) < MIN_FAST_PASS_SPARKS
+                                    ? "border-red-500 text-red-300"
+                                    : "border-amber-500/40 text-amber-300"
+                                }`}
+                              />
+                              <span className="text-[11px] font-bold text-amber-400">
+                                Sparks (min {MIN_FAST_PASS_SPARKS})
+                              </span>
+                            </div>
+                            {(!fastPassPrice.trim() ||
+                              !Number.isFinite(Number(fastPassPrice)) ||
+                              Number(fastPassPrice) < MIN_FAST_PASS_SPARKS) && (
+                              <span className="text-[11px] font-bold text-red-400">
+                                Minimum unlock fee is {MIN_FAST_PASS_SPARKS} Sparks.
+                              </span>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1030,6 +1058,12 @@ function BulkImportContent() {
                       Safe Harbor Notice: Scheduled chapters on Fanfiction or Explicit (18+) stories unlock strictly on schedule for free (Fast Pass Sparks locking is available for General/Teen/Mature Original Fiction only).
                     </div>
                   )}
+                </div>
+              )}
+
+              {batchError && (
+                <div className="rounded-xl border border-red-500/40 bg-red-500/15 px-4 py-3 text-xs font-bold text-red-300">
+                  ⚠️ {batchError}
                 </div>
               )}
 

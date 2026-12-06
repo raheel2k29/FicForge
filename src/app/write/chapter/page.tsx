@@ -120,6 +120,14 @@ function ChapterEditorContent() {
   const handlePublish = (e: React.FormEvent) => {
     e.preventDefault();
     if (!chapterTitle.trim() || !chapterBody.trim() || !selectedStorySlug) return;
+    if (
+      selectedStory?.classification === "ORIGINAL" &&
+      isFastPass &&
+      fastPassPrice < MIN_FAST_PASS_SPARKS
+    ) {
+      alert(`Minimum Fast Pass unlock fee is ${MIN_FAST_PASS_SPARKS} Sparks.`);
+      return;
+    }
 
     setIsPublishing(true);
 
