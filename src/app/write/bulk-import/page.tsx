@@ -6,6 +6,7 @@ import { useState, useEffect, Suspense, useMemo } from "react";
 import { getAllStories, bulkSaveChapters, syncStoriesWithServer, filterStoriesForAuthor } from "@/lib/storyStore";
 import { getCurrentUser } from "@/lib/authStore";
 import { StoryData, ChapterData } from "@/data/mockStories";
+import { MIN_FAST_PASS_SPARKS } from "@/lib/commerce";
 import WriterAuthGate from "@/components/WriterAuthGate";
 import CreatorStudioHeader from "@/components/CreatorStudioHeader";
 import {
@@ -446,7 +447,7 @@ function BulkImportContent() {
 
         if (isOriginalNonExplicit && enableFastPass) {
           isFastPass = true;
-          fastPassPriceSparks = Math.max(10, Number(fastPassPrice) || 50);
+          fastPassPriceSparks = Math.max(MIN_FAST_PASS_SPARKS, Number(fastPassPrice) || 50);
           fastPassUnlockAt = futureDate.toISOString();
         }
       }
@@ -1005,14 +1006,21 @@ function BulkImportContent() {
                             <span className="text-[11px] font-mono text-slate-400">Price:</span>
                             <input
                               type="number"
-                              min={10}
+                              min={MIN_FAST_PASS_SPARKS}
                               max={500}
                               step={5}
                               value={fastPassPrice}
-                              onChange={(e) => setFastPassPrice(Number(e.target.value) || 50)}
+                              onChange={(e) => setFastPassPrice(Number(e.target.value))}
+                              onBlur={() =>
+                                setFastPassPrice((p) =>
+                                  Math.max(MIN_FAST_PASS_SPARKS, Number(p) || 50)
+                                )
+                              }
                               className="w-20 h-8 rounded-lg border border-amber-500/40 bg-[#020617] px-2.5 text-xs font-black text-amber-300 outline-none"
                             />
-                            <span className="text-[11px] font-bold text-amber-400">Sparks</span>
+                            <span className="text-[11px] font-bold text-amber-400">
+                              Sparks (min {MIN_FAST_PASS_SPARKS})
+                            </span>
                           </div>
                         )}
                       </div>

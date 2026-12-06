@@ -170,6 +170,7 @@ export const PLATFORM_FEE_RATIO = 0.18;
 export const SPARK_USD_RATE = 0.01; // 100 Sparks = $1.00 gross face value
 export const MIN_PAYOUT_THRESHOLD_USD = 50.0;
 export const MIN_PAYOUT_THRESHOLD_SPARKS = 5000;
+export const MIN_FAST_PASS_SPARKS = 25;
 
 export function getSparksPackageById(id: string): SparksPackage | undefined {
   return SPARKS_PACKAGES.find((p) => p.id === id);

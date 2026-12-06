@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { mockStories, StoryData } from "@/data/mockStories";
 import { getServerSession } from "@/lib/session";
 import { recordAuditLog } from "@/lib/auditLogger";
+import { MIN_FAST_PASS_SPARKS } from "@/lib/commerce";
 
 function mapDbChapter(
   ch: any,
@@ -379,7 +380,9 @@ export async function POST(request: Request) {
           : null;
 
         const allowFastPass = Boolean(canMonetizeFastPass && ch.isFastPass);
-        const fpPrice = allowFastPass ? Math.max(10, Number(ch.fastPassPriceSparks) || 50) : 0;
+        const fpPrice = allowFastPass
+          ? Math.max(MIN_FAST_PASS_SPARKS, Number(ch.fastPassPriceSparks) || 50)
+          : 0;
         let fpUnlockAt: Date | null = null;
         if (allowFastPass) {
           const parsedFpDate = ch.fastPassUnlockAt ? new Date(ch.fastPassUnlockAt) : null;

@@ -7,7 +7,7 @@ import {
   deductSpendableSparks,
   creditCreatorEarnings,
 } from "@/lib/walletHelper";
-import { CREATOR_SPLIT_RATIO, SPARK_USD_RATE } from "@/lib/commerce";
+import { CREATOR_SPLIT_RATIO, MIN_FAST_PASS_SPARKS, SPARK_USD_RATE } from "@/lib/commerce";
 
 export async function GET(req: NextRequest) {
   try {
@@ -294,7 +294,7 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      const priceSparks = Math.max(10, chapter.fastPassPriceSparks || 50);
+      const priceSparks = Math.max(MIN_FAST_PASS_SPARKS, chapter.fastPassPriceSparks || 50);
 
       const result = await prisma.$transaction(async (tx) => {
         const updatedWallet = await deductSpendableSparks(tx, senderUser.id, priceSparks);

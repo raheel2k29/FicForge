@@ -6,6 +6,7 @@ import { useState, useEffect, Suspense, useMemo } from "react";
 import { getAllStories, saveChapter, deleteChapter, syncStoriesWithServer, filterStoriesForAuthor } from "@/lib/storyStore";
 import { getCurrentUser } from "@/lib/authStore";
 import { StoryData, ChapterData } from "@/data/mockStories";
+import { MIN_FAST_PASS_SPARKS } from "@/lib/commerce";
 import WriterAuthGate from "@/components/WriterAuthGate";
 import {
   ArrowLeft,
@@ -140,7 +141,7 @@ function ChapterEditorContent() {
       topAuthorNote: topNote.trim() || undefined,
       bottomAuthorNote: bottomNote.trim() || undefined,
       isFastPass: selectedStory?.classification === "ORIGINAL" && isFastPass,
-      fastPassPriceSparks: isFastPass ? fastPassPrice : undefined,
+      fastPassPriceSparks: isFastPass ? Math.max(MIN_FAST_PASS_SPARKS, fastPassPrice) : undefined,
       fastPassUnlockAt: isFastPass ? "Auto-unlocks in 7 days" : undefined,
       content: paragraphs.length > 0 ? paragraphs : [chapterBody],
     };
