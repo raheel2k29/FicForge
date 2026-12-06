@@ -1,20 +1,822 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import WriterAuthGate from "@/components/WriterAuthGate";
+import { syncServerSession } from "@/lib/authStore";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Crown,
+  ExternalLink,
+  Globe,
+  Image as ImageIcon,
+  Loader2,
+  Save,
+  Sparkles,
+  Trash2,
+  Upload,
+  User,
+  AlertCircle,
+} from "lucide-react";
 
-const rawHtml = "<section class=\"ff-edit-profile-page\">\n  <style>\n    .ff-edit-profile-page {\n      width: 100%;\n      max-width: 1180px;\n      margin: 0 auto;\n      color: #FFFFFF;\n      font-family: inherit;\n    }\n\n    .ff-edit-shell {\n      display: grid;\n      grid-template-columns: 300px 1fr;\n      gap: 18px;\n    }\n\n    .ff-edit-sidebar,\n    .ff-profile-preview,\n    .ff-edit-card,\n    .ff-badge-card,\n    .ff-cosmetic-card {\n      background: rgba(15, 23, 42, 0.82);\n      border: 1px solid rgba(255, 255, 255, 0.11);\n      border-radius: 24px;\n      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.24);\n    }\n\n    .ff-edit-sidebar {\n      padding: 20px;\n      height: fit-content;\n      position: sticky;\n      top: 24px;\n    }\n\n    .ff-edit-logo {\n      display: flex;\n      align-items: center;\n      gap: 11px;\n      margin-bottom: 22px;\n    }\n\n    .ff-logo-mark {\n      width: 42px;\n      height: 42px;\n      border-radius: 14px;\n      background: linear-gradient(135deg, #6D5DFB, #F97316);\n      display: flex;\n      align-items: center;\n      justify-content: center;\n      color: #FFFFFF;\n      font-weight: 900;\n      box-shadow: 0 0 24px rgba(109, 93, 251, 0.28);\n    }\n\n    .ff-edit-logo strong {\n      display: block;\n      color: #FFFFFF;\n      font-size: 18px;\n      line-height: 1.1;\n    }\n\n    .ff-edit-logo span {\n      display: block;\n      color: #94A3B8;\n      font-size: 12px;\n      margin-top: 3px;\n    }\n\n    .ff-side-nav {\n      display: grid;\n      gap: 8px;\n    }\n\n    .ff-side-nav a {\n      color: #CBD5E1 !important;\n      text-decoration: none !important;\n      padding: 12px 13px;\n      border-radius: 13px;\n      font-size: 14px;\n      font-weight: 850;\n      background: rgba(2, 6, 23, 0.30);\n      border: 1px solid transparent;\n    }\n\n    .ff-side-nav a.active,\n    .ff-side-nav a:hover {\n      color: #FFFFFF !important;\n      background: rgba(109, 93, 251, 0.22);\n      border-color: rgba(109, 93, 251, 0.38);\n    }\n\n    .ff-sidebar-note {\n      margin-top: 20px;\n      padding: 14px;\n      border-radius: 15px;\n      background: rgba(249, 115, 22, 0.10);\n      border: 1px solid rgba(249, 115, 22, 0.24);\n    }\n\n    .ff-sidebar-note strong {\n      color: #FDBA74;\n      display: block;\n      font-size: 13px;\n      margin-bottom: 6px;\n      font-weight: 900;\n    }\n\n    .ff-sidebar-note p {\n      color: #CBD5E1;\n      font-size: 12.5px;\n      line-height: 1.55;\n      margin: 0;\n    }\n\n    .ff-edit-main {\n      display: grid;\n      gap: 18px;\n    }\n\n    .ff-edit-hero {\n      display: flex;\n      justify-content: space-between;\n      align-items: flex-start;\n      gap: 16px;\n    }\n\n    .ff-label {\n      display: inline-flex;\n      width: fit-content;\n      color: #F97316;\n      background: rgba(249, 115, 22, 0.12);\n      border: 1px solid rgba(249, 115, 22, 0.28);\n      border-radius: 999px;\n      padding: 7px 12px;\n      margin-bottom: 10px;\n      font-size: 12px;\n      font-weight: 900;\n      letter-spacing: 0.08em;\n      text-transform: uppercase;\n    }\n\n    .ff-edit-hero h1 {\n      color: #FFFFFF;\n      font-size: 46px;\n      line-height: 1.05;\n      margin: 0;\n      font-weight: 900;\n      letter-spacing: -0.045em;\n    }\n\n    .ff-edit-hero p {\n      color: #94A3B8;\n      font-size: 15px;\n      line-height: 1.65;\n      margin: 9px 0 0 0;\n      max-width: 720px;\n    }\n\n    .ff-btn {\n      display: inline-flex;\n      align-items: center;\n      justify-content: center;\n      color: #FFFFFF !important;\n      text-decoration: none !important;\n      background: rgba(15, 23, 42, 0.86);\n      border: 1px solid rgba(255, 255, 255, 0.13);\n      border-radius: 14px;\n      padding: 13px 16px;\n      font-size: 14px;\n      font-weight: 900;\n      transition: 0.18s ease;\n      white-space: nowrap;\n      cursor: pointer;\n    }\n\n    .ff-btn.primary {\n      background: linear-gradient(135deg, #6D5DFB, #7C3AED);\n      border-color: rgba(109, 93, 251, 0.78);\n      box-shadow: 0 0 26px rgba(109, 93, 251, 0.20);\n    }\n\n    .ff-btn.orange {\n      background: linear-gradient(135deg, #F97316, #EA580C);\n      border-color: rgba(249, 115, 22, 0.76);\n    }\n\n    .ff-btn:hover {\n      color: #FFFFFF !important;\n      transform: translateY(-1px);\n      border-color: rgba(249, 115, 22, 0.50);\n    }\n\n    .ff-profile-preview {\n      overflow: hidden;\n    }\n\n    .ff-preview-banner {\n      height: 170px;\n      background:\n        radial-gradient(circle at 16% 20%, rgba(249, 115, 22, 0.48), transparent 26%),\n        radial-gradient(circle at 84% 18%, rgba(109, 93, 251, 0.58), transparent 32%),\n        linear-gradient(135deg, #111827, #020617);\n      border-bottom: 1px solid rgba(255, 255, 255, 0.10);\n      position: relative;\n    }\n\n    .ff-preview-banner::after {\n      content: \"Profile Banner\";\n      position: absolute;\n      right: 18px;\n      bottom: 16px;\n      color: #FFFFFF;\n      background: rgba(2, 6, 23, 0.58);\n      border: 1px solid rgba(255, 255, 255, 0.13);\n      border-radius: 999px;\n      padding: 8px 11px;\n      font-size: 12px;\n      font-weight: 900;\n    }\n\n    .ff-preview-body {\n      padding: 24px;\n    }\n\n    .ff-avatar-frame {\n      width: 108px;\n      height: 108px;\n      border-radius: 50%;\n      padding: 5px;\n      background: linear-gradient(135deg, #6D5DFB, #F97316);\n      box-shadow: 0 0 38px rgba(109, 93, 251, 0.28);\n      margin: 0 0 18px 0;\n      box-sizing: border-box;\n    }\n\n    .ff-avatar {\n      width: 100%;\n      height: 100%;\n      border-radius: 50%;\n      background: #0F172A;\n      border: 5px solid #050B16;\n      display: flex;\n      align-items: center;\n      justify-content: center;\n      color: #FFFFFF;\n      font-size: 36px;\n      font-weight: 900;\n      box-sizing: border-box;\n    }\n\n    .ff-preview-body h2 {\n      color: #FFFFFF;\n      font-size: 32px;\n      margin: 0 0 5px 0;\n      font-weight: 900;\n      letter-spacing: -0.03em;\n    }\n\n    .ff-handle {\n      color: #94A3B8;\n      display: block;\n      font-size: 14px;\n      margin-bottom: 13px;\n      font-weight: 800;\n    }\n\n    .ff-badge-row {\n      display: flex;\n      gap: 8px;\n      flex-wrap: wrap;\n      margin-bottom: 14px;\n    }\n\n    .ff-small-status {\n      display: inline-flex;\n      color: #FFFFFF;\n      background: rgba(109, 93, 251, 0.22);\n      border: 1px solid rgba(109, 93, 251, 0.42);\n      border-radius: 999px;\n      padding: 7px 10px;\n      font-size: 12px;\n      font-weight: 900;\n    }\n\n    .ff-small-status.gold {\n      color: #FDBA74;\n      background: rgba(249, 115, 22, 0.14);\n      border-color: rgba(249, 115, 22, 0.38);\n    }\n\n    .ff-small-status.green {\n      color: #86EFAC;\n      background: rgba(34, 197, 94, 0.13);\n      border-color: rgba(34, 197, 94, 0.34);\n    }\n\n    .ff-small-status.red {\n      color: #FDA4AF;\n      background: rgba(244, 63, 94, 0.13);\n      border-color: rgba(244, 63, 94, 0.34);\n    }\n\n    .ff-preview-body p {\n      color: #CBD5E1;\n      font-size: 15px;\n      line-height: 1.65;\n      margin: 0;\n      max-width: 760px;\n    }\n\n    .ff-edit-grid {\n      display: grid;\n      grid-template-columns: 1fr 1fr;\n      gap: 18px;\n    }\n\n    .ff-edit-card,\n    .ff-badge-card,\n    .ff-cosmetic-card {\n      padding: 22px;\n    }\n\n    .ff-edit-card h2,\n    .ff-badge-card h2,\n    .ff-cosmetic-card h2 {\n      color: #FFFFFF;\n      font-size: 28px;\n      line-height: 1.1;\n      margin: 0 0 10px 0;\n      font-weight: 900;\n      letter-spacing: -0.03em;\n    }\n\n    .ff-edit-card p,\n    .ff-badge-card p,\n    .ff-cosmetic-card p {\n      color: #94A3B8;\n      font-size: 14px;\n      line-height: 1.65;\n      margin: 0 0 18px 0;\n    }\n\n    .ff-form-grid {\n      display: grid;\n      gap: 14px;\n    }\n\n    .ff-field label {\n      display: block;\n      color: #CBD5E1;\n      font-size: 13px;\n      font-weight: 900;\n      margin-bottom: 7px;\n    }\n\n    .ff-field input,\n    .ff-field textarea,\n    .ff-field select {\n      width: 100%;\n      color: #FFFFFF;\n      background: rgba(2, 6, 23, 0.62);\n      border: 1px solid rgba(255, 255, 255, 0.12);\n      border-radius: 13px;\n      padding: 14px;\n      font-size: 15px;\n      outline: none;\n      box-sizing: border-box;\n      font-family: inherit;\n    }\n\n    .ff-field textarea {\n      min-height: 130px;\n      resize: vertical;\n    }\n\n    .ff-field input::placeholder,\n    .ff-field textarea::placeholder {\n      color: #64748B;\n    }\n\n    .ff-field input:focus,\n    .ff-field textarea:focus,\n    .ff-field select:focus {\n      border-color: rgba(109, 93, 251, 0.70);\n      box-shadow: 0 0 0 3px rgba(109, 93, 251, 0.14);\n    }\n\n    .ff-upload-box {\n      background: rgba(2, 6, 23, 0.42);\n      border: 1px dashed rgba(255, 255, 255, 0.20);\n      border-radius: 16px;\n      padding: 18px;\n      text-align: center;\n    }\n\n    .ff-upload-box strong {\n      display: block;\n      color: #FFFFFF;\n      font-size: 15px;\n      font-weight: 900;\n      margin-bottom: 6px;\n    }\n\n    .ff-upload-box span {\n      display: block;\n      color: #94A3B8;\n      font-size: 12.5px;\n      line-height: 1.55;\n    }\n\n    .ff-badge-top {\n      display: flex;\n      justify-content: space-between;\n      gap: 14px;\n      align-items: flex-start;\n      margin-bottom: 20px;\n    }\n\n    .ff-displayed-badges {\n      display: grid;\n      grid-template-columns: repeat(4, 1fr);\n      gap: 14px;\n      margin-top: 18px;\n    }\n\n    .ff-badge-slot {\n      background: rgba(2, 6, 23, 0.42);\n      border: 1px solid rgba(255, 255, 255, 0.10);\n      border-radius: 18px;\n      padding: 18px 14px;\n      text-align: center;\n      min-height: 184px;\n      display: flex;\n      flex-direction: column;\n      align-items: center;\n      justify-content: center;\n      position: relative;\n      overflow: hidden;\n    }\n\n    .ff-badge-slot.locked {\n      opacity: 0.55;\n      border-style: dashed;\n    }\n\n    .ff-badge-symbol {\n      width: 112px;\n      height: 78px;\n      border-radius: 999px;\n      margin-bottom: 12px;\n      display: flex;\n      align-items: center;\n      justify-content: center;\n      font-size: 34px;\n      font-weight: 900;\n      position: relative;\n      box-shadow: 0 0 24px rgba(0, 0, 0, 0.32);\n      border: 2px solid rgba(255, 255, 255, 0.14);\n      overflow: hidden;\n    }\n\n    .ff-badge-symbol.reader {\n      background:\n        radial-gradient(circle at 35% 25%, rgba(255, 255, 255, 0.28), transparent 28%),\n        linear-gradient(135deg, #312E81, #6D5DFB, #111827);\n      color: #FFFFFF;\n    }\n\n    .ff-badge-symbol.writer {\n      background:\n        radial-gradient(circle at 35% 25%, rgba(255, 255, 255, 0.26), transparent 28%),\n        linear-gradient(135deg, #7C2D12, #F97316, #111827);\n      color: #FFFFFF;\n    }\n\n    .ff-badge-symbol.member {\n      background:\n        radial-gradient(circle at 35% 25%, rgba(255, 255, 255, 0.25), transparent 28%),\n        linear-gradient(135deg, #334155, #94A3B8, #111827);\n      color: #FFFFFF;\n    }\n\n    .ff-badge-symbol.locked-symbol {\n      background:\n        linear-gradient(135deg, rgba(30, 41, 59, 0.72), rgba(2, 6, 23, 0.94));\n      color: #475569;\n      border: 2px dashed rgba(148, 163, 184, 0.28);\n      box-shadow: none;\n    }\n\n    .ff-badge-slot strong {\n      color: #FFFFFF;\n      display: block;\n      font-size: 15px;\n      font-weight: 900;\n      margin-bottom: 5px;\n    }\n\n    .ff-badge-slot span {\n      color: #94A3B8;\n      display: block;\n      font-size: 12.5px;\n      line-height: 1.4;\n      font-weight: 800;\n    }\n\n    .ff-badge-slot.locked strong,\n    .ff-badge-slot.locked span {\n      color: #64748B;\n    }\n\n    .ff-badge-note {\n      margin-top: 18px;\n      padding: 16px;\n      border-radius: 16px;\n      background: rgba(109, 93, 251, 0.10);\n      border: 1px solid rgba(109, 93, 251, 0.24);\n    }\n\n    .ff-badge-note p {\n      margin: 0;\n      color: #CBD5E1;\n      font-size: 14px;\n      line-height: 1.6;\n    }\n\n    .ff-cosmetic-grid {\n      display: grid;\n      grid-template-columns: repeat(4, 1fr);\n      gap: 12px;\n      margin-top: 14px;\n    }\n\n    .ff-cosmetic-item {\n      background: rgba(2, 6, 23, 0.42);\n      border: 1px solid rgba(255, 255, 255, 0.09);\n      border-radius: 16px;\n      padding: 14px;\n      text-align: center;\n    }\n\n    .ff-cosmetic-preview {\n      height: 58px;\n      border-radius: 14px;\n      margin-bottom: 10px;\n      background:\n        radial-gradient(circle at top left, rgba(249, 115, 22, 0.40), transparent 34%),\n        linear-gradient(135deg, rgba(109, 93, 251, 0.50), rgba(2, 6, 23, 0.80));\n      border: 1px solid rgba(255, 255, 255, 0.10);\n      position: relative;\n      overflow: hidden;\n    }\n\n    .ff-cosmetic-preview.border-demo::after {\n      content: \"\";\n      position: absolute;\n      width: 42px;\n      height: 42px;\n      left: 50%;\n      top: 50%;\n      transform: translate(-50%, -50%);\n      border-radius: 999px;\n      border: 4px solid rgba(255, 255, 255, 0.78);\n      box-shadow: 0 0 18px rgba(255, 255, 255, 0.18);\n    }\n\n    .ff-cosmetic-preview.badge-demo::after {\n      content: \"★\";\n      position: absolute;\n      width: 46px;\n      height: 32px;\n      left: 50%;\n      top: 50%;\n      transform: translate(-50%, -50%);\n      border-radius: 999px;\n      background: rgba(2, 6, 23, 0.54);\n      border: 1px solid rgba(255, 255, 255, 0.18);\n      display: flex;\n      align-items: center;\n      justify-content: center;\n      color: #FFFFFF;\n      font-size: 17px;\n      font-weight: 900;\n    }\n\n    .ff-cosmetic-item strong {\n      color: #FFFFFF;\n      display: block;\n      font-size: 13px;\n      font-weight: 900;\n      margin-bottom: 4px;\n    }\n\n    .ff-cosmetic-item span {\n      color: #94A3B8;\n      display: block;\n      font-size: 12px;\n      line-height: 1.4;\n    }\n\n    .ff-action-bar {\n      display: flex;\n      justify-content: space-between;\n      gap: 18px;\n      align-items: center;\n      background: rgba(15, 23, 42, 0.82);\n      border: 1px solid rgba(255, 255, 255, 0.11);\n      border-radius: 22px;\n      padding: 18px;\n      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.24);\n    }\n\n    .ff-action-bar p {\n      color: #94A3B8;\n      font-size: 13.5px;\n      line-height: 1.55;\n      margin: 0;\n      max-width: 690px;\n    }\n\n    .ff-bottom-actions {\n      display: flex;\n      gap: 10px;\n      flex-wrap: wrap;\n      align-items: center;\n      justify-content: flex-end;\n      flex: 0 0 auto;\n    }\n\n    @media (max-width: 1050px) {\n      .ff-edit-shell {\n        grid-template-columns: 1fr;\n      }\n\n      .ff-edit-sidebar {\n        position: static;\n      }\n\n      .ff-side-nav {\n        grid-template-columns: repeat(3, 1fr);\n      }\n\n      .ff-edit-grid {\n        grid-template-columns: 1fr;\n      }\n\n      .ff-displayed-badges,\n      .ff-cosmetic-grid {\n        grid-template-columns: repeat(2, 1fr);\n      }\n\n      .ff-action-bar {\n        flex-direction: column;\n        align-items: flex-start;\n      }\n\n      .ff-bottom-actions {\n        width: 100%;\n        justify-content: flex-start;\n      }\n    }\n\n    @media (max-width: 767px) {\n      .ff-edit-hero,\n      .ff-badge-top {\n        flex-direction: column;\n        align-items: flex-start;\n      }\n\n      .ff-edit-hero h1 {\n        font-size: 38px;\n      }\n\n      .ff-side-nav,\n      .ff-cosmetic-grid,\n      .ff-displayed-badges {\n        grid-template-columns: 1fr;\n      }\n\n      .ff-btn {\n        width: 100%;\n      }\n\n      .ff-badge-symbol {\n        width: 120px;\n        height: 80px;\n      }\n\n      .ff-bottom-actions {\n        flex-direction: column;\n      }\n    }\n  </style>\n\n  <div class=\"ff-edit-shell\">\n    <aside class=\"ff-edit-sidebar\">\n      <div class=\"ff-edit-logo\">\n        <div class=\"ff-logo-mark\">F</div>\n        <div>\n          <strong>FicForge</strong>\n          <span>Edit Profile</span>\n        </div>\n      </div>\n\n      <nav class=\"ff-side-nav\">\n        <a href=\"/account/\">Account Hub</a>\n        <a class=\"active\" href=\"/edit-profile/\">Edit Profile</a>\n        <a href=\"/my-stories/\">My Stories</a>\n        <a href=\"/library/\">Saved Library</a>\n        <a href=\"/support-creator/\">Support Creator</a>\n        <a href=\"/premium/\">Membership</a>\n       \n      </nav>\n\n      <div class=\"ff-sidebar-note\">\n        <strong>Profile identity</strong>\n        <p>\n          Edit your avatar, bio, banner,  \n        </p>\n      </div>\n    </aside>\n\n    <main class=\"ff-edit-main\">\n      <section class=\"ff-edit-hero\">\n        <div>\n          <span class=\"ff-label\">Profile Settings</span>\n          <h1>Edit your FicForge profile.</h1>\n          <p>\n            Customize your public identity, profile look, bio, avatar, banner.\n          </p>\n        </div>\n\n        <a class=\"ff-btn primary\" href=\"/account/\">Back to Account</a>\n      </section>\n\n      <section class=\"ff-profile-preview\">\n        <div class=\"ff-preview-banner\"></div>\n\n        <div class=\"ff-preview-body\">\n          <div class=\"ff-avatar-frame\">\n            <div class=\"ff-avatar\">F</div>\n          </div>\n\n          <h2>Your Display Name</h2>\n          <span class=\"ff-handle\">@ficforge-member</span>\n\n          <div class=\"ff-badge-row\">\n            <span class=\"ff-small-status\">Reader</span>\n            <span class=\"ff-small-status gold\">New Member</span>\n            <span class=\"ff-small-status green\">Unlocked Badge Slot</span>\n            <span class=\"ff-small-status red\">Cosmetic Slot</span>\n          </div>\n\n          <p>\n            Your profile preview appears here. Your avatar circle is fully visible.\n          </p>\n        </div>\n      </section>\n\n      <div class=\"ff-edit-grid\">\n        <section class=\"ff-edit-card\">\n          <span class=\"ff-label\">Basic Info</span>\n          <h2>Profile details</h2>\n          <p>\n            Update your display name, profile handle, short bio, and public creator/reader identity.\n          </p>\n\n          <div class=\"ff-form-grid\">\n            <div class=\"ff-field\">\n              <label>Display Name</label>\n              <input type=\"text\" placeholder=\"Your public display name\">\n            </div>\n\n            <div class=\"ff-field\">\n              <label>Username / Handle</label>\n              <input type=\"text\" placeholder=\"@ficforge-member\">\n            </div>\n\n            <div class=\"ff-field\">\n              <label>Profile Type</label>\n              <select>\n                <option>Reader</option>\n                <option>Writer</option>\n                <option>Reader & Writer</option>\n              </select>\n            </div>\n\n            <div class=\"ff-field\">\n              <label>Bio</label>\n              <textarea placeholder=\"Tell readers and creators a little about yourself.\"></textarea>\n            </div>\n          </div>\n        </section>\n\n        <section class=\"ff-edit-card\">\n          <span class=\"ff-label\">Avatar & Banner</span>\n          <h2>Profile visuals</h2>\n          <p>\n            Prepare your avatar, profile banner, and visual identity. Upload fields can be connected later.\n          </p>\n\n          <div class=\"ff-form-grid\">\n            <div class=\"ff-upload-box\">\n              <strong>Avatar Upload</strong>\n              <span>Recommended: square image. This becomes the user’s profile picture.</span>\n            </div>\n\n            <div class=\"ff-upload-box\">\n              <strong>Profile Banner Upload</strong>\n              <span>Recommended: wide banner image for profile header styling.</span>\n            </div>\n\n            <div class=\"ff-field\">\n              <label>Profile Accent</label>\n              <select>\n                <option>FicForge Purple</option>\n                <option>Ember Orange</option>\n                <option>Arcane Blue</option>\n                <option>Royal Gold</option>\n                <option>Shadow Red</option>\n              </select>\n            </div>\n          </div>\n        </section>\n      </div>\n\n      <section class=\"ff-badge-card\">\n        <div class=\"ff-badge-top\">\n          <div>\n            <span class=\"ff-label\">Displayed Badges</span>\n            <h2>Badges shown on your profile</h2>\n            <p>\n              This area should only show badges the user has unlocked, earned, received through membership. \n        \n\n        <div class=\"ff-displayed-badges\">\n          <div class=\"ff-badge-slot\">\n            <div class=\"ff-badge-symbol reader\">📖</div>\n            <strong>Reader</strong>\n            <span>Default Badge</span>\n          </div>\n\n          <div class=\"ff-badge-slot\">\n            <div class=\"ff-badge-symbol writer\">✒</div>\n            <strong>Writer</strong>\n            <span>Default Badge</span>\n          </div>\n\n          <div class=\"ff-badge-slot\">\n            <div class=\"ff-badge-symbol member\">★</div>\n            <strong>New Member</strong>\n            <span>Account Badge</span>\n          </div>\n\n          <div class=\"ff-badge-slot locked\">\n            <div class=\"ff-badge-symbol locked-symbol\"\n          >?</div>\n            <strong>Empty Slot</strong>\n            <span> To be updated</span>\n          </div>  \n        </div>\n        <section class=\"ff-membership-badges-inline\">\n  <style>\n    .ff-membership-badges-inline {\n      width: 100%;\n      margin-top: 22px;\n      color: #ffffff;\n      font-family: inherit;\n    }\n\n    .ff-membership-badges-box {\n      width: 100%;\n      background:\n        radial-gradient(circle at top right, rgba(249, 115, 22, 0.10), transparent 34%),\n        linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(2, 6, 23, 0.94));\n      border: 1px solid rgba(255, 255, 255, 0.09);\n      border-radius: 22px;\n      padding: 22px;\n      box-sizing: border-box;\n    }\n\n    .ff-membership-badges-head {\n      margin-bottom: 20px;\n    }\n\n    .ff-membership-badges-head span {\n      display: inline-flex;\n      color: #FDBA74;\n      background: rgba(249, 115, 22, 0.12);\n      border: 1px solid rgba(249, 115, 22, 0.28);\n      border-radius: 999px;\n      padding: 6px 10px;\n      font-size: 11px;\n      font-weight: 950;\n      text-transform: uppercase;\n      letter-spacing: 0.08em;\n      margin-bottom: 10px;\n    }\n\n    .ff-membership-badges-head h3 {\n      color: #ffffff;\n      font-size: 26px;\n      line-height: 1.15;\n      margin: 0;\n      font-weight: 950;\n      letter-spacing: -0.03em;\n    }\n\n    .ff-membership-badges-head p {\n      color: #94A3B8;\n      font-size: 14px;\n      line-height: 1.6;\n      margin: 8px 0 0;\n      max-width: 760px;\n    }\n\n    .ff-membership-badge-grid {\n      display: grid;\n      grid-template-columns: repeat(4, 1fr);\n      gap: 16px;\n    }\n\n    .ff-membership-badge-card {\n      position: relative;\n      text-align: center;\n      background: rgba(2, 6, 23, 0.42);\n      border: 1px solid rgba(255, 255, 255, 0.08);\n      border-radius: 18px;\n      padding: 22px 12px 18px;\n      overflow: hidden;\n      box-sizing: border-box;\n    }\n\n    .ff-membership-badge-card::before {\n      content: \"\";\n      position: absolute;\n      inset: 0;\n      background: radial-gradient(circle at top, rgba(255, 255, 255, 0.07), transparent 38%);\n      pointer-events: none;\n    }\n\n    .ff-membership-badge-status {\n      position: absolute;\n      top: 12px;\n      right: 12px;\n      color: #94A3B8;\n      background: rgba(15, 23, 42, 0.78);\n      border: 1px solid rgba(148, 163, 184, 0.22);\n      border-radius: 999px;\n      padding: 4px 7px;\n      font-size: 9px;\n      font-weight: 950;\n      text-transform: uppercase;\n      letter-spacing: 0.04em;\n      z-index: 4;\n    }\n\n    .ff-membership-badge-status::before {\n      content: \"Locked\";\n    }\n\n    .ff-membership-badge-art {\n      width: 132px;\n      height: 92px;\n      border-radius: 999px;\n      margin: 0 auto 15px;\n      display: flex;\n      align-items: center;\n      justify-content: center;\n      position: relative;\n      overflow: hidden;\n      border: 2px solid rgba(148, 163, 184, 0.20);\n      box-shadow:\n        0 14px 24px rgba(0, 0, 0, 0.22),\n        inset 0 -18px 30px rgba(0, 0, 0, 0.26);\n      filter: grayscale(1) brightness(0.55);\n      opacity: 0.58;\n      transition: 0.25s ease;\n    }\n\n    .ff-membership-badge-art::before {\n      content: \"\";\n      position: absolute;\n      inset: 8px;\n      border-radius: 999px;\n      border: 1px solid rgba(255, 255, 255, 0.14);\n      z-index: 1;\n    }\n\n    .ff-membership-badge-art::after {\n      content: \"\";\n      position: absolute;\n      width: 64px;\n      height: 22px;\n      top: 9px;\n      left: 20px;\n      background: rgba(255, 255, 255, 0.16);\n      border-radius: 999px;\n      filter: blur(9px);\n      transform: rotate(-16deg);\n      z-index: 1;\n    }\n\n    .ff-membership-badge-icon {\n      position: relative;\n      z-index: 2;\n      color: #ffffff;\n      font-size: 36px;\n      font-weight: 950;\n      line-height: 1;\n      text-shadow: 0 0 12px rgba(255, 255, 255, 0.25);\n    }\n\n    .ff-membership-badge-tier {\n      display: inline-flex;\n      color: #94A3B8;\n      background: rgba(15, 23, 42, 0.68);\n      border: 1px solid rgba(255, 255, 255, 0.08);\n      border-radius: 999px;\n      padding: 5px 9px;\n      font-size: 10px;\n      font-weight: 950;\n      text-transform: uppercase;\n      letter-spacing: 0.08em;\n      margin-bottom: 9px;\n    }\n\n    .ff-membership-badge-card h4 {\n      color: #CBD5E1;\n      font-size: 18px;\n      font-weight: 950;\n      line-height: 1.2;\n      margin: 0 0 7px;\n      letter-spacing: -0.02em;\n    }\n\n    .ff-membership-badge-card p {\n      color: #64748B;\n      font-size: 13px;\n      line-height: 1.5;\n      margin: 0;\n    }\n\n    .ff-reader-membership .ff-membership-badge-art {\n      background:\n        radial-gradient(circle at 32% 24%, rgba(147, 197, 253, 0.58), transparent 26%),\n        linear-gradient(135deg, #0B1B46, #2563EB 52%, #020617);\n    }\n\n    .ff-supporter-membership .ff-membership-badge-art {\n      background:\n        radial-gradient(circle at 32% 24%, rgba(187, 247, 208, 0.55), transparent 26%),\n        linear-gradient(135deg, #052E16, #22C55E 52%, #020617);\n    }\n\n    .ff-plus-membership .ff-membership-badge-art {\n      background:\n        radial-gradient(circle at 32% 24%, rgba(233, 213, 255, 0.58), transparent 26%),\n        linear-gradient(135deg, #2E1065, #9333EA 52%, #020617);\n    }\n\n    .ff-elite-membership .ff-membership-badge-art {\n      background:\n        radial-gradient(circle at 32% 24%, rgba(254, 240, 138, 0.60), transparent 26%),\n        linear-gradient(135deg, #451A03, #F97316 48%, #020617);\n    }\n\n    .ff-membership-badge-card.active {\n      border-color: rgba(109, 93, 251, 0.36);\n      background:\n        radial-gradient(circle at top, rgba(109, 93, 251, 0.13), transparent 40%),\n        rgba(15, 23, 42, 0.72);\n    }\n\n    .ff-membership-badge-card.active .ff-membership-badge-art {\n      filter: none;\n      opacity: 1;\n      border-color: rgba(255, 255, 255, 0.26);\n      box-shadow:\n        0 18px 34px rgba(0, 0, 0, 0.42),\n        0 0 26px rgba(109, 93, 251, 0.22),\n        inset 0 -18px 30px rgba(0, 0, 0, 0.26);\n    }\n\n    .ff-membership-badge-card.active .ff-membership-badge-status {\n      color: #86EFAC;\n      background: rgba(34, 197, 94, 0.16);\n      border-color: rgba(34, 197, 94, 0.34);\n    }\n\n    .ff-membership-badge-card.active .ff-membership-badge-status::before {\n      content: \"Active\";\n    }\n\n    .ff-membership-badge-card.active h4 {\n      color: #ffffff;\n    }\n\n    .ff-membership-badge-card.active p {\n      color: #94A3B8;\n    }\n\n    @media (max-width: 980px) {\n      .ff-membership-badge-grid {\n        grid-template-columns: repeat(2, 1fr);\n      }\n    }\n\n    @media (max-width: 640px) {\n      .ff-membership-badge-grid {\n        grid-template-columns: 1fr;\n      }\n\n      .ff-membership-badges-box {\n        padding: 20px;\n      }\n    }\n  </style>\n\n  <div class=\"ff-membership-badges-box\">\n    <div class=\"ff-membership-badges-head\">\n      <span>Membership Badges</span>\n      <h3>Membership badges</h3>\n      <p>\n        These badges appear below your displayed badges. They stay locked until the matching membership tier is active.\n      </p>\n    </div>\n\n    <div class=\"ff-membership-badge-grid\">\n\n      <article class=\"ff-membership-badge-card ff-reader-membership\">\n        <span class=\"ff-membership-badge-status\"></span>\n        <div class=\"ff-membership-badge-art\">\n          <span class=\"ff-membership-badge-icon\">📖</span>\n        </div>\n        <span class=\"ff-membership-badge-tier\">Reader Tier</span>\n        <h4>Reader Badge</h4>\n        <p>Unlocked with Reader membership.</p>\n      </article>\n\n      <article class=\"ff-membership-badge-card ff-supporter-membership\">\n        <span class=\"ff-membership-badge-status\"></span>\n        <div class=\"ff-membership-badge-art\">\n          <span class=\"ff-membership-badge-icon\">💛</span>\n        </div>\n        <span class=\"ff-membership-badge-tier\">Supporter Tier</span>\n        <h4>Supporter Badge</h4>\n        <p>Unlocked with Supporter membership.</p>\n      </article>\n\n      <article class=\"ff-membership-badge-card ff-plus-membership\">\n        <span class=\"ff-membership-badge-status\"></span>\n        <div class=\"ff-membership-badge-art\">\n          <span class=\"ff-membership-badge-icon\">∞</span>\n        </div>\n        <span class=\"ff-membership-badge-tier\">Forge Plus Tier</span>\n        <h4>Forge Plus Badge</h4>\n        <p>Unlocked with Forge Plus membership.</p>\n      </article>\n\n      <article class=\"ff-membership-badge-card ff-elite-membership\">\n        <span class=\"ff-membership-badge-status\"></span>\n        <div class=\"ff-membership-badge-art\">\n          <span class=\"ff-membership-badge-icon\">👑</span>\n        </div>\n        <span class=\"ff-membership-badge-tier\">Forge Elite Tier</span>\n        <h4>Forge Elite Badge</h4>\n        <p>Unlocked with Forge Elite membership.</p>\n      </article>\n\n    </div>\n  </div>\n</section>\n  </div>\n</section>\t\t\t\t</div>\n\t\t\t\t\t</div>\n";
+type ProfileFormState = {
+  displayName: string;
+  username: string;
+  email: string;
+  role: string;
+  bio: string;
+  avatarUrl: string;
+  bannerUrl: string;
+  twitter: string;
+  discord: string;
+  patreonUrl: string;
+  kofiUrl: string;
+  website: string;
+  membershipPlan: string;
+  membershipTier: string;
+};
 
-export default function Page() {
+const EMPTY_PROFILE: ProfileFormState = {
+  displayName: "",
+  username: "",
+  email: "",
+  role: "READER",
+  bio: "",
+  avatarUrl: "",
+  bannerUrl: "",
+  twitter: "",
+  discord: "",
+  patreonUrl: "",
+  kofiUrl: "",
+  website: "",
+  membershipPlan: "FREE",
+  membershipTier: "FREE",
+};
+
+async function compressImageFile(
+  file: File,
+  maxWidth: number,
+  maxHeight: number,
+  quality = 0.84
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read selected image file."));
+    reader.onload = () => {
+      const img = new window.Image();
+      img.onerror = () => reject(new Error("Selected file is not a valid image."));
+      img.onload = () => {
+        const scale = Math.min(1, maxWidth / img.width, maxHeight / img.height);
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Canvas not available."));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL("image/jpeg", quality);
+        resolve(dataUrl);
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export default function EditProfilePage() {
+  const [form, setForm] = useState<ProfileFormState>(EMPTY_PROFILE);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploadingField, setUploadingField] = useState<"avatar" | "banner" | null>(null);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    async function loadProfile() {
+      try {
+        const res = await fetch("/api/profile", {
+          cache: "no-store",
+          credentials: "include",
+        });
+        const data = await res.json();
+        if (!active) return;
+        if (res.ok && data?.profile) {
+          setForm({
+            displayName: data.profile.displayName || "",
+            username: data.profile.username || "",
+            email: data.profile.email || "",
+            role: data.profile.role || "READER",
+            bio: data.profile.bio || "",
+            avatarUrl: data.profile.avatarUrl || "",
+            bannerUrl: data.profile.bannerUrl || "",
+            twitter: data.profile.twitter || "",
+            discord: data.profile.discord || "",
+            patreonUrl: data.profile.patreonUrl || "",
+            kofiUrl: data.profile.kofiUrl || "",
+            website: data.profile.website || "",
+            membershipPlan: data.profile.membershipPlan || "FREE",
+            membershipTier: data.profile.membershipTier || "FREE",
+          });
+        } else {
+          setFeedback({
+            type: "error",
+            message: data?.error || "Could not load your profile details.",
+          });
+        }
+      } catch {
+        if (active) {
+          setFeedback({
+            type: "error",
+            message: "Network error while loading your profile.",
+          });
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    loadProfile();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleImageUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    field: "avatar" | "banner"
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setFeedback(null);
+    setUploadingField(field);
+    try {
+      const dataUrl =
+        field === "avatar"
+          ? await compressImageFile(file, 360, 360, 0.85)
+          : await compressImageFile(file, 1200, 360, 0.82);
+      setForm((prev) => ({
+        ...prev,
+        [field === "avatar" ? "avatarUrl" : "bannerUrl"]: dataUrl,
+      }));
+    } catch (err: any) {
+      setFeedback({
+        type: "error",
+        message: err?.message || "Failed to process image.",
+      });
+    } finally {
+      setUploadingField(null);
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+
+    if (!form.displayName.trim() || form.displayName.trim().length < 2) {
+      setFeedback({
+        type: "error",
+        message: "Display Name must be at least 2 characters.",
+      });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          displayName: form.displayName,
+          username: form.username,
+          bio: form.bio,
+          avatarUrl: form.avatarUrl,
+          bannerUrl: form.bannerUrl,
+          twitter: form.twitter,
+          discord: form.discord,
+          patreonUrl: form.patreonUrl,
+          kofiUrl: form.kofiUrl,
+          website: form.website,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          message: data?.error || "Could not save profile changes.",
+        });
+        return;
+      }
+
+      if (data?.profile) {
+        setForm((prev) => ({
+          ...prev,
+          displayName: data.profile.displayName || prev.displayName,
+          username: data.profile.username || prev.username,
+          bio: data.profile.bio || "",
+          avatarUrl: data.profile.avatarUrl || "",
+          bannerUrl: data.profile.bannerUrl || "",
+          twitter: data.profile.twitter || "",
+          discord: data.profile.discord || "",
+          patreonUrl: data.profile.patreonUrl || "",
+          kofiUrl: data.profile.kofiUrl || "",
+          website: data.profile.website || "",
+        }));
+      }
+
+      await syncServerSession();
+      setFeedback({
+        type: "success",
+        message: "Profile updated and saved to your FicForge account.",
+      });
+    } catch {
+      setFeedback({
+        type: "error",
+        message: "Network error while saving profile changes.",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const plan = (form.membershipPlan || "FREE").toUpperCase();
+  const membershipBadges = [
+    {
+      id: "READER",
+      tierLabel: "Reader Tier",
+      title: "Reader Badge",
+      desc: "Unlocked with Reader membership.",
+      icon: "📖",
+      active: plan === "READER" || plan === "SUPPORTER" || plan === "FORGE_PLUS" || plan === "FORGE_ELITE" || plan === "VIP",
+      accent: "from-blue-950 via-blue-600 to-slate-950",
+    },
+    {
+      id: "SUPPORTER",
+      tierLabel: "Supporter Tier",
+      title: "Supporter Badge",
+      desc: "Unlocked with Supporter membership.",
+      icon: "💛",
+      active: plan === "SUPPORTER" || plan === "FORGE_PLUS" || plan === "FORGE_ELITE" || plan === "VIP",
+      accent: "from-emerald-950 via-emerald-500 to-slate-950",
+    },
+    {
+      id: "FORGE_PLUS",
+      tierLabel: "Forge Plus Tier",
+      title: "Forge Plus Badge",
+      desc: "Unlocked with Forge Plus membership.",
+      icon: "∞",
+      active: plan === "FORGE_PLUS" || plan === "FORGE_ELITE" || plan === "VIP",
+      accent: "from-purple-950 via-purple-600 to-slate-950",
+    },
+    {
+      id: "FORGE_ELITE",
+      tierLabel: "Forge Elite Tier",
+      title: "Forge Elite Badge",
+      desc: "Unlocked with Forge Elite membership.",
+      icon: "👑",
+      active: plan === "FORGE_ELITE" || plan === "VIP",
+      accent: "from-amber-950 via-orange-500 to-slate-950",
+    },
+  ];
+
+  const previewInitial = (form.displayName || form.username || "F").trim().charAt(0).toUpperCase();
+
   return (
     <WriterAuthGate
       title="Sign In to Edit Profile"
       description="You must be signed in with your FicForge account to customize your profile, bio, avatar, and displayed badges."
     >
-      <div className="min-h-screen bg-[#050B16] text-white py-10 px-4 sm:px-6">
-        <div
-          className="max-w-[1180px] mx-auto"
-          dangerouslySetInnerHTML={{ __html: rawHtml }}
-        />
+      <div className="min-h-screen bg-[#050B16] text-white py-8 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-[1280px] mx-auto">
+          <div className="flex flex-col lg:flex-row gap-6 items-start">
+            {/* Left Sidebar */}
+            <aside className="w-full lg:w-72 shrink-0 lg:sticky lg:top-24 space-y-4">
+              <div className="rounded-3xl border border-white/10 bg-slate-900/90 p-5 shadow-2xl space-y-5">
+                <div className="flex items-center gap-3">
+                  <div className="h-11 w-11 rounded-2xl bg-gradient-to-br from-[#6D5DFB] to-[#F97316] flex items-center justify-center font-black text-lg shadow-lg">
+                    F
+                  </div>
+                  <div>
+                    <p className="text-base font-black text-white leading-tight">FicForge</p>
+                    <p className="text-xs text-slate-400">Edit Profile</p>
+                  </div>
+                </div>
+
+                <nav className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-1.5">
+                  <Link
+                    href="/account"
+                    className="px-3.5 py-2.5 rounded-2xl text-xs font-bold text-slate-300 hover:text-white hover:bg-white/5 border border-transparent transition-all"
+                  >
+                    Account Hub
+                  </Link>
+                  <Link
+                    href="/edit-profile"
+                    className="px-3.5 py-2.5 rounded-2xl text-xs font-bold text-white bg-gradient-to-r from-[#6D5DFB]/25 to-purple-500/20 border border-indigo-400/35 transition-all"
+                  >
+                    Edit Profile
+                  </Link>
+                  <Link
+                    href="/my-stories"
+                    className="px-3.5 py-2.5 rounded-2xl text-xs font-bold text-slate-300 hover:text-white hover:bg-white/5 border border-transparent transition-all"
+                  >
+                    My Stories
+                  </Link>
+                  <Link
+                    href="/library"
+                    className="px-3.5 py-2.5 rounded-2xl text-xs font-bold text-slate-300 hover:text-white hover:bg-white/5 border border-transparent transition-all"
+                  >
+                    Saved Library
+                  </Link>
+                  <Link
+                    href="/support-creator"
+                    className="px-3.5 py-2.5 rounded-2xl text-xs font-bold text-slate-300 hover:text-white hover:bg-white/5 border border-transparent transition-all"
+                  >
+                    Support Creator
+                  </Link>
+                  <Link
+                    href="/premium"
+                    className="px-3.5 py-2.5 rounded-2xl text-xs font-bold text-slate-300 hover:text-white hover:bg-white/5 border border-transparent transition-all"
+                  >
+                    Membership
+                  </Link>
+                </nav>
+
+                {form.username && (
+                  <Link
+                    href={`/author/${encodeURIComponent(form.username)}`}
+                    className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2.5 text-xs font-bold text-indigo-200 hover:bg-indigo-500/20 transition-all"
+                  >
+                    <span>View Public Profile</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </Link>
+                )}
+
+                <div className="rounded-2xl border border-orange-500/25 bg-orange-500/10 p-3.5">
+                  <p className="text-xs font-black text-orange-300 mb-1">Profile Identity</p>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    Changes here sync directly to your FicForge account, author profile, and navigation bar.
+                  </p>
+                </div>
+              </div>
+            </aside>
+
+            {/* Right Main Content */}
+            <main className="flex-1 min-w-0 w-full space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-500/30 bg-orange-500/10 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-orange-400 mb-2">
+                    Profile Settings
+                  </span>
+                  <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
+                    Edit your FicForge profile.
+                  </h1>
+                  <p className="text-sm text-slate-400 mt-1">
+                    Customize your public identity, bio, avatar, banner, and creator links.
+                  </p>
+                </div>
+                <Link
+                  href="/account"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] px-4 py-2.5 text-xs font-black text-white shadow-lg shadow-indigo-950/50 hover:opacity-95 transition-all shrink-0"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Back to Account
+                </Link>
+              </div>
+
+              {feedback && (
+                <div
+                  className={`p-4 rounded-2xl border text-xs font-bold flex items-center justify-between gap-3 ${
+                    feedback.type === "success"
+                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+                      : "border-rose-500/40 bg-rose-500/15 text-rose-200"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    {feedback.type === "success" ? (
+                      <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                    ) : (
+                      <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+                    )}
+                    <span>{feedback.message}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFeedback(null)}
+                    className="text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
+
+              {loading ? (
+                <div className="rounded-3xl border border-white/10 bg-slate-900/80 p-12 flex flex-col items-center justify-center gap-3 text-slate-400">
+                  <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
+                  <p className="text-sm font-bold">Loading your profile from FicForge...</p>
+                </div>
+              ) : (
+                <form onSubmit={handleSave} className="space-y-6">
+                  {/* Live Profile Preview */}
+                  <section className="rounded-3xl border border-white/10 bg-slate-900/90 overflow-hidden shadow-2xl">
+                    <div
+                      className="h-40 sm:h-48 relative border-b border-white/10 bg-cover bg-center"
+                      style={
+                        form.bannerUrl
+                          ? { backgroundImage: `url(${form.bannerUrl})` }
+                          : {
+                              background:
+                                "radial-gradient(circle at 16% 20%, rgba(249, 115, 22, 0.45), transparent 28%), radial-gradient(circle at 84% 18%, rgba(109, 93, 251, 0.55), transparent 34%), linear-gradient(135deg, #111827, #020617)",
+                            }
+                      }
+                    >
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-transparent" />
+                      <span className="absolute right-4 bottom-3 rounded-full bg-slate-950/75 border border-white/15 px-3 py-1 text-[11px] font-bold text-slate-200">
+                        Live Profile Preview
+                      </span>
+                    </div>
+
+                    <div className="p-6 sm:p-7">
+                      <div className="-mt-16 mb-4 relative inline-block">
+                        <div className="h-24 w-24 rounded-full p-1 bg-gradient-to-br from-[#6D5DFB] to-[#F97316] shadow-2xl">
+                          {form.avatarUrl ? (
+                            <img
+                              src={form.avatarUrl}
+                              alt={form.displayName || "Profile avatar"}
+                              className="h-full w-full rounded-full object-cover border-4 border-[#050B16]"
+                            />
+                          ) : (
+                            <div className="h-full w-full rounded-full bg-slate-900 border-4 border-[#050B16] flex items-center justify-center text-3xl font-black text-white">
+                              {previewInitial}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                        {form.displayName || "Your Display Name"}
+                      </h2>
+                      <p className="text-sm font-mono font-bold text-slate-400 mt-0.5">
+                        @{form.username || "username"}
+                      </p>
+
+                      <div className="flex flex-wrap gap-2 mt-3 mb-4">
+                        <span className="rounded-full bg-indigo-500/20 border border-indigo-500/40 px-3 py-1 text-[11px] font-black text-indigo-200 uppercase">
+                          {form.role}
+                        </span>
+                        <span className="rounded-full bg-orange-500/15 border border-orange-500/35 px-3 py-1 text-[11px] font-black text-orange-300 uppercase">
+                          {form.membershipPlan === "FREE" ? "Free Member" : form.membershipPlan.replace("_", " ")}
+                        </span>
+                      </div>
+
+                      <p className="text-sm text-slate-300 leading-relaxed max-w-3xl whitespace-pre-line">
+                        {form.bio || "Add a short bio below so readers and authors know more about you."}
+                      </p>
+                    </div>
+                  </section>
+
+                  {/* Form Grid: Basic Info & Profile Visuals */}
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                    {/* Basic Info */}
+                    <section className="rounded-3xl border border-white/10 bg-slate-900/90 p-6 space-y-4 shadow-xl">
+                      <div>
+                        <span className="inline-flex rounded-full bg-orange-500/10 border border-orange-500/30 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-orange-400 mb-2">
+                          Basic Info
+                        </span>
+                        <h3 className="text-xl font-black text-white">Profile details</h3>
+                        <p className="text-xs text-slate-400 mt-1">
+                          Update your public display name, handle, and bio.
+                        </p>
+                      </div>
+
+                      <div className="space-y-4">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                            Display Name
+                          </label>
+                          <div className="relative">
+                            <User className="h-4 w-4 text-slate-500 absolute left-3.5 top-3.5" />
+                            <input
+                              type="text"
+                              value={form.displayName}
+                              onChange={(e) => setForm({ ...form, displayName: e.target.value })}
+                              maxLength={60}
+                              placeholder="Your public display name"
+                              className="w-full rounded-xl border border-white/10 bg-slate-950/70 pl-10 pr-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                            Username / Handle
+                          </label>
+                          <input
+                            type="text"
+                            value={form.username}
+                            onChange={(e) =>
+                              setForm({
+                                ...form,
+                                username: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ""),
+                              })
+                            }
+                            maxLength={30}
+                            placeholder="username"
+                            className="w-full rounded-xl border border-white/10 bg-slate-950/70 px-4 py-3 text-sm font-mono text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none"
+                          />
+                          <p className="text-[11px] text-slate-500 mt-1">
+                            3-30 characters: lowercase letters, numbers, underscores, or hyphens.
+                          </p>
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between mb-1.5">
+                            <label className="text-xs font-bold text-slate-300">Bio</label>
+                            <span className="text-[11px] font-mono text-slate-500">
+                              {form.bio.length}/1000
+                            </span>
+                          </div>
+                          <textarea
+                            value={form.bio}
+                            onChange={(e) => setForm({ ...form, bio: e.target.value })}
+                            maxLength={1000}
+                            rows={5}
+                            placeholder="Tell readers and creators a little about yourself..."
+                            className="w-full rounded-xl border border-white/10 bg-slate-950/70 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none resize-y"
+                          />
+                        </div>
+                      </div>
+                    </section>
+
+                    {/* Avatar & Banner */}
+                    <section className="rounded-3xl border border-white/10 bg-slate-900/90 p-6 space-y-5 shadow-xl">
+                      <div>
+                        <span className="inline-flex rounded-full bg-orange-500/10 border border-orange-500/30 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-orange-400 mb-2">
+                          Avatar &amp; Banner
+                        </span>
+                        <h3 className="text-xl font-black text-white">Profile visuals</h3>
+                        <p className="text-xs text-slate-400 mt-1">
+                          Upload an image from your device or paste an image URL.
+                        </p>
+                      </div>
+
+                      {/* Avatar controls */}
+                      <div className="rounded-2xl border border-dashed border-white/20 bg-slate-950/50 p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-black text-white flex items-center gap-1.5">
+                            <ImageIcon className="h-4 w-4 text-indigo-400" />
+                            Avatar Image
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <label className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500/20 border border-indigo-500/40 px-3 py-1.5 text-[11px] font-bold text-indigo-200 hover:bg-indigo-500/30 cursor-pointer">
+                              {uploadingField === "avatar" ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Upload className="h-3.5 w-3.5" />
+                              )}
+                              <span>Upload</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(e) => handleImageUpload(e, "avatar")}
+                                className="hidden"
+                              />
+                            </label>
+                            {form.avatarUrl && (
+                              <button
+                                type="button"
+                                onClick={() => setForm({ ...form, avatarUrl: "" })}
+                                className="inline-flex items-center gap-1 rounded-lg bg-rose-500/15 border border-rose-500/30 px-2.5 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/25 cursor-pointer"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                Clear
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <input
+                          type="text"
+                          value={form.avatarUrl.startsWith("data:") ? "" : form.avatarUrl}
+                          onChange={(e) => setForm({ ...form, avatarUrl: e.target.value })}
+                          placeholder={
+                            form.avatarUrl.startsWith("data:")
+                              ? "Uploaded image ready (or paste a new https:// URL)"
+                              : "Or paste avatar image URL (https://...)"
+                          }
+                          className="w-full rounded-xl border border-white/10 bg-slate-900/80 px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none"
+                        />
+                      </div>
+
+                      {/* Banner controls */}
+                      <div className="rounded-2xl border border-dashed border-white/20 bg-slate-950/50 p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-black text-white flex items-center gap-1.5">
+                            <Sparkles className="h-4 w-4 text-orange-400" />
+                            Profile Banner
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <label className="inline-flex items-center gap-1.5 rounded-lg bg-orange-500/20 border border-orange-500/40 px-3 py-1.5 text-[11px] font-bold text-orange-200 hover:bg-orange-500/30 cursor-pointer">
+                              {uploadingField === "banner" ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Upload className="h-3.5 w-3.5" />
+                              )}
+                              <span>Upload</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(e) => handleImageUpload(e, "banner")}
+                                className="hidden"
+                              />
+                            </label>
+                            {form.bannerUrl && (
+                              <button
+                                type="button"
+                                onClick={() => setForm({ ...form, bannerUrl: "" })}
+                                className="inline-flex items-center gap-1 rounded-lg bg-rose-500/15 border border-rose-500/30 px-2.5 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/25 cursor-pointer"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                Clear
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <input
+                          type="text"
+                          value={form.bannerUrl.startsWith("data:") ? "" : form.bannerUrl}
+                          onChange={(e) => setForm({ ...form, bannerUrl: e.target.value })}
+                          placeholder={
+                            form.bannerUrl.startsWith("data:")
+                              ? "Uploaded banner ready (or paste a new https:// URL)"
+                              : "Or paste banner image URL (https://...)"
+                          }
+                          className="w-full rounded-xl border border-white/10 bg-slate-900/80 px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                    </section>
+                  </div>
+
+                  {/* Social & Creator Links */}
+                  <section className="rounded-3xl border border-white/10 bg-slate-900/90 p-6 space-y-4 shadow-xl">
+                    <div className="flex items-center gap-2.5">
+                      <Globe className="h-5 w-5 text-indigo-400" />
+                      <div>
+                        <h3 className="text-lg font-black text-white">Social &amp; Creator Links</h3>
+                        <p className="text-xs text-slate-400">
+                          Optional links shown on your public author profile.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                          Website
+                        </label>
+                        <input
+                          type="text"
+                          value={form.website}
+                          onChange={(e) => setForm({ ...form, website: e.target.value })}
+                          placeholder="https://yoursite.com"
+                          className="w-full rounded-xl border border-white/10 bg-slate-950/70 px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                          X / Twitter
+                        </label>
+                        <input
+                          type="text"
+                          value={form.twitter}
+                          onChange={(e) => setForm({ ...form, twitter: e.target.value })}
+                          placeholder="@handle or URL"
+                          className="w-full rounded-xl border border-white/10 bg-slate-950/70 px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                          Discord
+                        </label>
+                        <input
+                          type="text"
+                          value={form.discord}
+                          onChange={(e) => setForm({ ...form, discord: e.target.value })}
+                          placeholder="username or invite URL"
+                          className="w-full rounded-xl border border-white/10 bg-slate-950/70 px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                          Patreon URL
+                        </label>
+                        <input
+                          type="text"
+                          value={form.patreonUrl}
+                          onChange={(e) => setForm({ ...form, patreonUrl: e.target.value })}
+                          placeholder="https://patreon.com/..."
+                          className="w-full rounded-xl border border-white/10 bg-slate-950/70 px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-300 mb-1.5">
+                          Ko-fi URL
+                        </label>
+                        <input
+                          type="text"
+                          value={form.kofiUrl}
+                          onChange={(e) => setForm({ ...form, kofiUrl: e.target.value })}
+                          placeholder="https://ko-fi.com/..."
+                          className="w-full rounded-xl border border-white/10 bg-slate-950/70 px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* Membership Badges */}
+                  <section className="rounded-3xl border border-white/10 bg-slate-900/90 p-6 space-y-4 shadow-xl">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-orange-500/10 border border-orange-500/30 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-orange-300 mb-1.5">
+                          <Crown className="h-3 w-3" /> Membership Badges
+                        </span>
+                        <h3 className="text-xl font-black text-white">Your unlocked tier badges</h3>
+                      </div>
+                      <Link
+                        href="/premium"
+                        className="text-xs font-bold text-indigo-300 hover:text-white"
+                      >
+                        Manage Membership →
+                      </Link>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                      {membershipBadges.map((badge) => (
+                        <article
+                          key={badge.id}
+                          className={`relative rounded-2xl border p-5 text-center transition-all ${
+                            badge.active
+                              ? "border-indigo-400/40 bg-slate-950/80 shadow-lg"
+                              : "border-white/10 bg-slate-950/40 opacity-55"
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-3 right-3 rounded-full px-2 py-0.5 text-[9px] font-black uppercase ${
+                              badge.active
+                                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/35"
+                                : "bg-slate-800 text-slate-400 border border-white/10"
+                            }`}
+                          >
+                            {badge.active ? "Active" : "Locked"}
+                          </span>
+                          <div
+                            className={`mx-auto mb-3 h-16 w-24 rounded-full bg-gradient-to-br ${badge.accent} border border-white/20 flex items-center justify-center text-2xl shadow-lg ${
+                              badge.active ? "" : "grayscale"
+                            }`}
+                          >
+                            {badge.icon}
+                          </div>
+                          <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                            {badge.tierLabel}
+                          </p>
+                          <h4 className="text-sm font-black text-white mt-1">{badge.title}</h4>
+                          <p className="text-[11px] text-slate-400 mt-1">{badge.desc}</p>
+                        </article>
+                      ))}
+                    </div>
+                  </section>
+
+                  {/* Save Bar */}
+                  <div className="rounded-3xl border border-white/10 bg-slate-900/90 p-5 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-2xl">
+                    <p className="text-xs text-slate-400">
+                      Save your changes to update your public FicForge profile and account session.
+                    </p>
+                    <button
+                      type="submit"
+                      disabled={saving}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] px-6 py-3 text-sm font-black text-white shadow-lg shadow-indigo-950/50 hover:opacity-95 disabled:opacity-60 transition-all cursor-pointer"
+                    >
+                      {saving ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Saving...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Save className="h-4 w-4" />
+                          <span>Save Profile Changes</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </main>
+          </div>
+        </div>
       </div>
     </WriterAuthGate>
   );
