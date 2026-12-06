@@ -44,6 +44,8 @@ import {
   Bell,
   Users,
   UserCheck,
+  Settings,
+  LayoutDashboard,
 } from "lucide-react";
 
 interface FollowedAuthor {
@@ -83,6 +85,7 @@ interface ModerationNotice {
 export default function AccountPage() {
   const [currentUser, setCurrentUser] = useState<UserSession | null>(null);
   const [hasCheckedAuth, setHasCheckedAuth] = useState(false);
+  const [activeSection, setActiveSection] = useState<"overview" | "following" | "notices" | "hub" | "settings">("overview");
   const [bookmarkCount, setBookmarkCount] = useState(0);
   const [userStoryCount, setUserStoryCount] = useState(0);
   const [followingAuthors, setFollowingAuthors] = useState<FollowedAuthor[]>([]);
@@ -235,7 +238,13 @@ export default function AccountPage() {
       const t = sp.get("notifTab")?.toUpperCase();
       if (t === "SPARKS" || t === "COMMUNITY" || t === "POLICY") {
         setActiveNotifTab(t);
+        setActiveSection("notices");
       }
+      const hash = window.location.hash.toLowerCase();
+      if (hash === "#following") setActiveSection("following");
+      else if (hash === "#notices") setActiveSection("notices");
+      else if (hash === "#hub") setActiveSection("hub");
+      else if (hash === "#settings") setActiveSection("settings");
     }
 
     const loadUserData = (user: UserSession | null) => {
@@ -404,135 +413,377 @@ export default function AccountPage() {
   }
 
   // Authenticated Normal User Hub
+  const navItems: Array<{
+    id: "overview" | "following" | "notices" | "hub" | "settings";
+    label: string;
+    icon: typeof LayoutDashboard;
+    badge?: number;
+    badgeTone?: "purple" | "orange" | "slate";
+  }> = [
+    { id: "overview", label: "Overview", icon: LayoutDashboard },
+    {
+      id: "following",
+      label: "Following",
+      icon: Users,
+      badge: followingAuthors.length,
+      badgeTone: "purple",
+    },
+    {
+      id: "notices",
+      label: "Notifications",
+      icon: Bell,
+      badge: unreadNoticesCount > 0 ? unreadNoticesCount : notifications.length > 0 ? notifications.length : undefined,
+      badgeTone: unreadNoticesCount > 0 ? "orange" : "slate",
+    },
+    { id: "hub", label: "Creator & Library Hub", icon: Sparkles },
+    { id: "settings", label: "Settings", icon: Settings },
+  ];
+
   return (
-    <div className="min-h-screen bg-[#050B16] text-white py-10 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-[1180px] mx-auto space-y-8">
-        
-        {/* Staff Administrator Banner */}
-        {currentUser && isUserAdmin(currentUser) && (
-          <div className="p-4 rounded-2xl bg-indigo-950/40 border border-indigo-500/30 text-xs text-indigo-300 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-lg">
-            <div className="flex items-center gap-2.5">
-              <ShieldCheck className="h-5 w-5 text-indigo-400 shrink-0" />
-              <span>
-                <strong>Staff Administrator Active:</strong> You are signed in with platform staff privileges ({currentUser.role}). You can use this account hub to inspect reader notifications, or access full governance tools.
-              </span>
-            </div>
-            <Link
-              href="/admin"
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold transition-all shrink-0 text-xs shadow-md shadow-indigo-950/50"
-            >
-              Open Admin Console →
-            </Link>
-          </div>
-        )}
+    <div className="min-h-screen bg-[#050B16] text-white py-8 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-[1320px] mx-auto">
+        <div className="flex flex-col lg:flex-row gap-6 items-start">
+          {/* Left Sidebar Menu */}
+          <aside className="w-full lg:w-72 shrink-0 lg:sticky lg:top-24 space-y-4">
+            {/* Compact Profile Identity Card */}
+            <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-slate-900 via-[#0A1020] to-slate-950 p-5 shadow-2xl">
+              <div className="flex items-center gap-3.5">
+                <div className="relative shrink-0">
+                  <img
+                    src={currentUser.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80"}
+                    alt={currentUser.name}
+                    className="h-14 w-14 rounded-2xl object-cover border border-white/20 shadow-lg"
+                  />
+                  <span className="absolute -bottom-1.5 -right-1.5 rounded-full bg-amber-500 text-slate-950 px-1.5 py-0.5 text-[8px] font-black uppercase tracking-wider shadow">
+                    {currentUser.membershipTier || "FREE"}
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-base font-black text-white truncate">{currentUser.name}</h2>
+                  <p className="text-xs font-mono text-slate-400 truncate">@{currentUser.username}</p>
+                  <p className="text-[11px] font-mono text-slate-500 truncate mt-0.5">{currentUser.email}</p>
+                </div>
+              </div>
 
-        {/* Hero Section */}
-        <div className="rounded-3xl border border-white/10 bg-gradient-to-r from-slate-900 via-[#0A1020] to-slate-950 p-6 sm:p-8 shadow-2xl relative overflow-hidden">
-          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
-            <div className="relative">
-              <img
-                src={currentUser.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80"}
-                alt={currentUser.name}
-                className="h-24 w-24 rounded-2xl object-cover border-2 border-white/20 shadow-xl"
-              />
-              <span className="absolute -bottom-2 -right-2 rounded-full bg-amber-500 text-slate-950 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider shadow">
-                {currentUser.membershipTier || "FREE"}
-              </span>
-            </div>
-
-            <div className="flex-1 text-center sm:text-left space-y-1">
-              <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
-                <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-                  {currentUser.name}
-                </h1>
-                <span className="text-xs font-mono text-slate-400 font-bold">
-                  @{currentUser.username}
+              <div className="mt-4 pt-3.5 border-t border-white/10 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {currentUser.sparksBalance ?? 0} Sparks
+                </span>
+                <span className="text-[11px] font-bold text-slate-400">
+                  {userStoryCount} {userStoryCount === 1 ? "Story" : "Stories"}
                 </span>
               </div>
-              <p className="text-xs text-slate-400 font-mono">
-                {currentUser.email}
-              </p>
-              <div className="pt-2 flex items-center justify-center sm:justify-start gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-300">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  {currentUser.sparksBalance ?? 0} Sparks Balance
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 text-xs font-bold text-indigo-300">
-                  <Bookmark className="h-3.5 w-3.5" />
-                  {bookmarkCount} Saved Bookmarks
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-300">
-                  <BookOpen className="h-3.5 w-3.5" />
-                  {userStoryCount} Published Stories
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFollowingExpanded(true);
-                    document.getElementById("following")?.scrollIntoView({ behavior: "smooth" });
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-purple-500/40 bg-purple-500/15 hover:bg-purple-500/25 px-3.5 py-1 text-xs font-bold text-purple-200 transition-all cursor-pointer"
-                >
-                  <Users className="h-3.5 w-3.5 text-purple-300" />
-                  <span>{followingAuthors.length} Following</span>
-                </button>
-                {notifications.length > 0 && (
-                  <a
-                    href="#notices"
-                    className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold transition-all ${
-                      unreadNoticesCount > 0
-                        ? "border-rose-500/40 bg-rose-500/10 text-rose-300 animate-pulse hover:bg-rose-500/20"
-                        : "border-slate-500/30 bg-slate-500/10 text-slate-300 hover:bg-slate-500/20"
+            </div>
+
+            {/* Sidebar Navigation */}
+            <nav
+              aria-label="Account sections"
+              className="rounded-3xl border border-white/10 bg-slate-900/90 p-2.5 shadow-2xl grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-1.5"
+            >
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeSection === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveSection(item.id);
+                      if (typeof window !== "undefined") {
+                        window.history.replaceState(null, "", item.id === "overview" ? "/account" : `/account#${item.id}`);
+                      }
+                    }}
+                    className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer ${
+                      isActive
+                        ? "bg-gradient-to-r from-[#6D5DFB]/25 to-purple-500/20 text-white border border-indigo-400/35 shadow-lg shadow-indigo-950/30"
+                        : "text-slate-400 hover:text-white hover:bg-white/5 border border-transparent"
                     }`}
                   >
-                    <AlertTriangle className="h-3.5 w-3.5" />
-                    {unreadNoticesCount > 0
-                      ? `${unreadNoticesCount} Policy Notice${unreadNoticesCount > 1 ? "s" : ""}`
-                      : `${notifications.length} Notices Logged`}
-                  </a>
-                )}
-              </div>
-            </div>
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Icon className={`h-4 w-4 shrink-0 ${isActive ? "text-indigo-300" : "text-slate-400"}`} />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {typeof item.badge === "number" && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold shrink-0 ${
+                          item.badgeTone === "orange"
+                            ? "bg-[#F97316]/20 text-orange-300 border border-[#F97316]/40"
+                            : item.badgeTone === "purple"
+                            ? "bg-purple-500/20 text-purple-200 border border-purple-500/30"
+                            : "bg-slate-800 text-slate-300 border border-white/10"
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
 
-            <div className="flex items-center gap-2 self-center sm:self-start">
+            {/* Sidebar Quick Actions */}
+            <div className="rounded-3xl border border-white/10 bg-slate-900/70 p-3 space-y-2">
               <Link
                 href="/edit-profile"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-bold text-slate-300 hover:text-white hover:bg-white/10 transition-all"
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-xs font-bold text-slate-200 hover:text-white hover:bg-white/10 transition-all"
               >
                 <Edit3 className="h-3.5 w-3.5" /> Edit Profile
               </Link>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs font-bold text-red-300 hover:bg-red-500/20 transition-all cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs font-bold text-red-300 hover:bg-red-500/20 transition-all cursor-pointer"
               >
                 <LogOut className="h-3.5 w-3.5" /> Log Out
               </button>
             </div>
-          </div>
-        </div>
+          </aside>
 
-        {/* Global Feedback Banner */}
-        {appealFeedback && (
-          <div
-            className={`p-4 rounded-2xl border text-xs font-bold flex items-center justify-between animate-in fade-in ${
-              appealFeedback.type === "success"
-                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                : "border-red-500/40 bg-red-500/15 text-red-300"
-            }`}
-          >
-            <span>{appealFeedback.message}</span>
-            <button
-              onClick={() => setAppealFeedback(null)}
-              className="text-slate-400 hover:text-white ml-2"
-            >
-              ✕
-            </button>
-          </div>
-        )}
+          {/* Right Main Workspace */}
+          <main className="flex-1 min-w-0 w-full space-y-6">
+            {/* Global Feedback Banner */}
+            {appealFeedback && (
+              <div
+                className={`p-4 rounded-2xl border text-xs font-bold flex items-center justify-between animate-in fade-in ${
+                  appealFeedback.type === "success"
+                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                    : "border-red-500/40 bg-red-500/15 text-red-300"
+                }`}
+              >
+                <span>{appealFeedback.message}</span>
+                <button
+                  onClick={() => setAppealFeedback(null)}
+                  className="text-slate-400 hover:text-white ml-2"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
 
-        {/* Following Authors Directory Section */}
-        <div id="following" className="rounded-3xl border border-purple-500/25 bg-slate-900/90 p-6 sm:p-8 space-y-5 shadow-2xl">
+            {/* Overview Panel */}
+            {activeSection === "overview" && (
+              <div className="space-y-6">
+                {/* Hero Section */}
+                <div className="rounded-3xl border border-white/10 bg-gradient-to-r from-slate-900 via-[#0A1020] to-slate-950 p-6 sm:p-8 shadow-2xl relative overflow-hidden">
+                  <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
+                    <div className="relative">
+                      <img
+                        src={currentUser.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80"}
+                        alt={currentUser.name}
+                        className="h-24 w-24 rounded-2xl object-cover border-2 border-white/20 shadow-xl"
+                      />
+                      <span className="absolute -bottom-2 -right-2 rounded-full bg-amber-500 text-slate-950 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider shadow">
+                        {currentUser.membershipTier || "FREE"}
+                      </span>
+                    </div>
+
+                    <div className="flex-1 text-center sm:text-left space-y-1">
+                      <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
+                        <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                          {currentUser.name}
+                        </h1>
+                        <span className="text-xs font-mono text-slate-400 font-bold">
+                          @{currentUser.username}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-400 font-mono">
+                        {currentUser.email}
+                      </p>
+                      <div className="pt-2 flex items-center justify-center sm:justify-start gap-2 flex-wrap">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-300">
+                          <Sparkles className="h-3.5 w-3.5" />
+                          {currentUser.sparksBalance ?? 0} Sparks Balance
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 text-xs font-bold text-indigo-300">
+                          <Bookmark className="h-3.5 w-3.5" />
+                          {bookmarkCount} Saved Bookmarks
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-300">
+                          <BookOpen className="h-3.5 w-3.5" />
+                          {userStoryCount} Published Stories
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveSection("following");
+                            setFollowingExpanded(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-purple-500/40 bg-purple-500/15 hover:bg-purple-500/25 px-3.5 py-1 text-xs font-bold text-purple-200 transition-all cursor-pointer"
+                        >
+                          <Users className="h-3.5 w-3.5 text-purple-300" />
+                          <span>{followingAuthors.length} Following</span>
+                        </button>
+                        {notifications.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setActiveSection("notices")}
+                            className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold transition-all cursor-pointer ${
+                              unreadNoticesCount > 0
+                                ? "border-rose-500/40 bg-rose-500/10 text-rose-300 animate-pulse hover:bg-rose-500/20"
+                                : "border-slate-500/30 bg-slate-500/10 text-slate-300 hover:bg-slate-500/20"
+                            }`}
+                          >
+                            <AlertTriangle className="h-3.5 w-3.5" />
+                            {unreadNoticesCount > 0
+                              ? `${unreadNoticesCount} Policy Notice${unreadNoticesCount > 1 ? "s" : ""}`
+                              : `${notifications.length} Notices Logged`}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Quick Summary Row: Following & Recent Notices */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <div className="rounded-3xl border border-purple-500/25 bg-slate-900/90 p-6 flex flex-col justify-between gap-4 shadow-xl">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <div className="p-2 rounded-xl bg-purple-500/15 border border-purple-500/30 text-purple-300">
+                            <Users className="h-4 w-4" />
+                          </div>
+                          <h3 className="text-base font-black text-white">Following Authors</h3>
+                        </div>
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-purple-500/20 text-purple-200 border border-purple-500/30">
+                          {followingAuthors.length}
+                        </span>
+                      </div>
+                      {followingAuthors.length === 0 ? (
+                        <p className="text-xs text-slate-400 leading-relaxed">
+                          You are not following any authors yet. Follow creators from story pages or the Favorite Authors tab.
+                        </p>
+                      ) : (
+                        <div className="space-y-2">
+                          {followingAuthors.slice(0, 3).map((author) => (
+                            <div
+                              key={author.id}
+                              className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2"
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <img
+                                  src={author.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80"}
+                                  alt={author.name}
+                                  className="h-8 w-8 rounded-lg object-cover border border-white/15 shrink-0"
+                                />
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-white truncate">{author.name}</p>
+                                  <p className="text-[10px] font-mono text-slate-400 truncate">@{author.username}</p>
+                                </div>
+                              </div>
+                              <Link
+                                href={`/author/${encodeURIComponent(author.username)}`}
+                                className="text-[11px] font-bold text-indigo-300 hover:text-white shrink-0"
+                              >
+                                Profile →
+                              </Link>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection("following")}
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-purple-300 hover:text-white transition-colors cursor-pointer"
+                    >
+                      Manage Following ({followingAuthors.length}) <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="rounded-3xl border border-white/10 bg-slate-900/90 p-6 flex flex-col justify-between gap-4 shadow-xl">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <div className="p-2 rounded-xl bg-orange-500/15 border border-orange-500/30 text-[#F97316]">
+                            <Bell className="h-4 w-4" />
+                          </div>
+                          <h3 className="text-base font-black text-white">Recent Notifications</h3>
+                        </div>
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-slate-800 text-slate-200 border border-white/10">
+                          {unreadNoticesCount} Unread
+                        </span>
+                      </div>
+                      {notifications.length === 0 ? (
+                        <p className="text-xs text-slate-400 leading-relaxed">
+                          Your inbox is clear. Sparks tips, new chapters, and policy notices will show up here.
+                        </p>
+                      ) : (
+                        <div className="space-y-2">
+                          {notifications.slice(0, 3).map((n) => (
+                            <div
+                              key={n.id}
+                              className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2"
+                            >
+                              <p className="text-xs font-semibold text-slate-200 truncate">{n.title}</p>
+                              {!n.isRead && (
+                                <span className="h-2 w-2 rounded-full bg-[#F97316] shrink-0" />
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection("notices")}
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-orange-300 hover:text-white transition-colors cursor-pointer"
+                    >
+                      Open Full Inbox <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Quick Hub Shortcuts */}
+                <div className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 space-y-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="text-base font-black text-white">Quick Shortcuts</h3>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection("hub")}
+                      className="text-xs font-bold text-indigo-300 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      All Hub Tools <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <Link
+                      href="/library"
+                      className="rounded-2xl border border-white/10 bg-slate-950/70 p-4 hover:border-indigo-500/40 transition-all"
+                    >
+                      <Bookmark className="h-4 w-4 text-indigo-400 mb-2" />
+                      <p className="text-xs font-black text-white">Saved Library</p>
+                    </Link>
+                    <Link
+                      href="/write"
+                      className="rounded-2xl border border-white/10 bg-slate-950/70 p-4 hover:border-amber-500/40 transition-all"
+                    >
+                      <PenTool className="h-4 w-4 text-amber-400 mb-2" />
+                      <p className="text-xs font-black text-white">Write Story</p>
+                    </Link>
+                    <Link
+                      href="/my-stories"
+                      className="rounded-2xl border border-white/10 bg-slate-950/70 p-4 hover:border-purple-500/40 transition-all"
+                    >
+                      <BookOpen className="h-4 w-4 text-purple-400 mb-2" />
+                      <p className="text-xs font-black text-white">Creator Studio</p>
+                    </Link>
+                    <Link
+                      href="/premium"
+                      className="rounded-2xl border border-white/10 bg-slate-950/70 p-4 hover:border-amber-400/40 transition-all"
+                    >
+                      <Crown className="h-4 w-4 text-amber-300 mb-2" />
+                      <p className="text-xs font-black text-white">VIP & Sparks</p>
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Following Authors Directory Section */}
+            {activeSection === "following" && (
+              <div id="following" className="rounded-3xl border border-purple-500/25 bg-slate-900/90 p-6 sm:p-8 space-y-5 shadow-2xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-2xl bg-purple-500/15 border border-purple-500/30 text-purple-300">
@@ -653,10 +904,12 @@ export default function AccountPage() {
               </div>
             )
           )}
-        </div>
+              </div>
+            )}
 
-        {/* Categorized Notification & Policy Center */}
-        <div id="notices" className="rounded-3xl border border-white/10 bg-slate-900/90 p-6 sm:p-8 space-y-6 shadow-2xl">
+            {/* Categorized Notification & Policy Center */}
+            {activeSection === "notices" && (
+              <div id="notices" className="rounded-3xl border border-white/10 bg-slate-900/90 p-6 sm:p-8 space-y-6 shadow-2xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
             <div className="flex items-center gap-3">
               <div
@@ -1037,10 +1290,12 @@ export default function AccountPage() {
             })}
             </div>
           )}
-        </div>
+              </div>
+            )}
 
-        {/* Feature Hub Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {/* Feature Hub Cards Grid */}
+            {activeSection === "hub" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
           <Link
             href="/library"
             className="rounded-2xl border border-white/10 bg-slate-900/80 p-6 hover:border-indigo-500/40 hover:bg-slate-900 transition-all group"
@@ -1166,8 +1421,88 @@ export default function AccountPage() {
               Get Support <ArrowRight className="h-3.5 w-3.5" />
             </span>
           </Link>
-        </div>
+              </div>
+            )}
 
+            {/* Account Settings & Preferences */}
+            {activeSection === "settings" && (
+              <div id="settings" className="rounded-3xl border border-white/10 bg-slate-900/90 p-6 sm:p-8 space-y-6 shadow-2xl">
+                <div className="flex items-center gap-3 border-b border-white/10 pb-4">
+                  <div className="p-2.5 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-300">
+                    <Settings className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-black text-white">Account Settings</h2>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Manage your profile identity, membership billing, and upcoming account preferences.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <Link
+                    href="/edit-profile"
+                    className="rounded-2xl border border-white/10 bg-slate-950/70 p-5 hover:border-indigo-500/40 transition-all group"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <h3 className="text-sm font-black text-white group-hover:text-indigo-300 transition-colors">
+                        Profile &amp; Public Identity
+                      </h3>
+                      <Edit3 className="h-4 w-4 text-indigo-400" />
+                    </div>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      Update your display name, avatar, bio, and social links shown on your public author page.
+                    </p>
+                  </Link>
+
+                  <Link
+                    href="/premium"
+                    className="rounded-2xl border border-white/10 bg-slate-950/70 p-5 hover:border-amber-500/40 transition-all group"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <h3 className="text-sm font-black text-white group-hover:text-amber-300 transition-colors">
+                        VIP Membership &amp; Sparks
+                      </h3>
+                      <Crown className="h-4 w-4 text-amber-400" />
+                    </div>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      View your current plan ({currentUser.membershipTier || "FREE"}), buy Sparks, or manage VIP access.
+                    </p>
+                  </Link>
+
+                  <Link
+                    href="/moderation-appeals"
+                    className="rounded-2xl border border-white/10 bg-slate-950/70 p-5 hover:border-rose-500/40 transition-all group"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <h3 className="text-sm font-black text-white group-hover:text-rose-300 transition-colors">
+                        Moderation &amp; Policy Appeals
+                      </h3>
+                      <ShieldCheck className="h-4 w-4 text-rose-400" />
+                    </div>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      Review community guidelines, strike history, and submit formal appeals.
+                    </p>
+                  </Link>
+
+                  <div className="rounded-2xl border border-dashed border-white/15 bg-slate-950/40 p-5">
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <h3 className="text-sm font-black text-slate-200">
+                        Preferences &amp; Privacy
+                      </h3>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-800 text-slate-400 border border-white/10">
+                        Coming Soon
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      Additional reading, notification, and privacy settings will appear right here.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </main>
+        </div>
       </div>
     </div>
   );
