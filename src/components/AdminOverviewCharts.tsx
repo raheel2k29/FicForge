@@ -501,7 +501,7 @@ export default function AdminOverviewCharts({
             </div>
           </div>
           <p className="text-[10px] text-slate-500 mt-3 pt-2 border-t border-white/5">
-            Fanfictions are hard-locked free; original stories are eligible for author tipping & sparks.
+            Fanfiction chapters remain free to read; readers can tip Sparks to support creators across all stories.
           </p>
         </div>
 

@@ -121,6 +121,9 @@ export async function POST(req: NextRequest) {
       const targetUsername = String(body.creatorUsername || "").trim();
       const targetUserId = String(body.creatorId || "").trim();
       const amount = Math.floor(Number(body.amount) || 0);
+      const storyId = typeof body.storyId === "string" && body.storyId.trim() ? body.storyId.trim() : null;
+      const storySlug = typeof body.storySlug === "string" && body.storySlug.trim() ? body.storySlug.trim() : null;
+      const storyTitle = typeof body.storyTitle === "string" && body.storyTitle.trim() ? body.storyTitle.trim() : null;
 
       if (amount < 10) {
         return NextResponse.json(
@@ -191,7 +194,10 @@ export async function POST(req: NextRequest) {
             userId: recipient.id,
             type: "SYSTEM",
             title: `⚡ You received ${amount.toLocaleString()} Sparks from @${senderUser.username}!`,
-            message: `@${senderUser.username} sent you ${amount.toLocaleString()} Sparks in creator support! Your Creator Vault has been allocated $${creatorUsd.toFixed(2)} USD (82% creator split) in pending 7–14 day holding verification.`,
+            message: `@${senderUser.username} sent you ${amount.toLocaleString()} Sparks${storyTitle ? ` on "${storyTitle}"` : " in creator support"}! Your Creator Vault has been allocated $${creatorUsd.toFixed(2)} USD (82% creator split) in pending 7–14 day holding verification.`,
+            ...(storyId ? { storyId } : {}),
+            ...(storyTitle ? { storyTitle } : {}),
+            ...(storySlug ? { storySlug } : {}),
             actionTaken: `Creator Tip Received (+${amount} ⚡)`,
             isAppealable: false,
           },
@@ -202,7 +208,10 @@ export async function POST(req: NextRequest) {
             userId: senderUser.id,
             type: "SYSTEM",
             title: `💸 Sent ${amount.toLocaleString()} Sparks to @${recipient.username}`,
-            message: `You supported ${recipient.profile?.displayName || `@${recipient.username}`} with ${amount.toLocaleString()} Sparks. Remaining wallet balance: ${updatedSenderWallet.balanceSparks.toLocaleString()} Sparks.`,
+            message: `You supported ${recipient.profile?.displayName || `@${recipient.username}`}${storyTitle ? ` on "${storyTitle}"` : ""} with ${amount.toLocaleString()} Sparks. Remaining wallet balance: ${updatedSenderWallet.balanceSparks.toLocaleString()} Sparks.`,
+            ...(storyId ? { storyId } : {}),
+            ...(storyTitle ? { storyTitle } : {}),
+            ...(storySlug ? { storySlug } : {}),
             actionTaken: `Creator Tip Sent (-${amount} ⚡)`,
             isAppealable: false,
           },

@@ -325,6 +325,9 @@ function StoryDetailsContent() {
           action: "TIP_CREATOR",
           creatorUsername: story.author.username,
           amount: tipAmount,
+          storyId: story.id,
+          storySlug: story.slug,
+          storyTitle: story.title,
         }),
       });
       const data = await res.json();
@@ -471,26 +474,14 @@ function StoryDetailsContent() {
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
-                {story.rating === "EXPLICIT" ? (
-                  <button
-                    type="button"
-                    disabled
-                    title="Explicit 18+ stories have monetization and Sparks tipping disabled per PayPal Compliance."
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-slate-900/60 py-2.5 px-3 text-xs font-bold text-slate-500 cursor-not-allowed opacity-70"
-                  >
-                    <Lock className="h-3.5 w-3.5" />
-                    No Tips (18+)
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleOpenTipModal}
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 py-2.5 px-3 text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition-all cursor-pointer"
-                  >
-                    <Zap className="h-4 w-4 text-amber-400 fill-amber-400" />
-                    Tip Sparks
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={handleOpenTipModal}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 py-2.5 px-3 text-xs font-bold text-amber-300 hover:bg-amber-500/20 transition-all cursor-pointer"
+                >
+                  <Zap className="h-4 w-4 text-amber-400 fill-amber-400" />
+                  Tip Sparks
+                </button>
 
                 <button
                   type="button"

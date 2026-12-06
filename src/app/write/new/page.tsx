@@ -330,7 +330,7 @@ export default function NewStoryWizardPage() {
                     </span>
                   </div>
                   <p className="text-xs text-slate-400 leading-relaxed">
-                    Transformative stories inspired by existing fandoms. Strictly free to read with zero chapter paywalls.
+                    Transformative stories inspired by existing fandoms. Strictly free to read with zero chapter paywalls — readers can still tip Sparks.
                   </p>
                 </div>
 
