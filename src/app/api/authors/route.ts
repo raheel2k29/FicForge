@@ -38,6 +38,7 @@ export async function GET(req: NextRequest) {
             select: { followers: true },
           },
           stories: {
+            where: { status: { not: "DRAFT" } },
             include: {
               chapters: {
                 orderBy: { chapterNumber: "asc" },
@@ -62,7 +63,15 @@ export async function GET(req: NextRequest) {
         },
       });
 
-      if (dbUser) {
+      const isHiddenStaff =
+        dbUser &&
+        (["SUPER_ADMIN", "MODERATOR", "SUPPORT"].includes(dbUser.role) ||
+          ((dbUser.username.toLowerCase() === "admin" ||
+            dbUser.username.toLowerCase() === "admin_forge" ||
+            dbUser.email.toLowerCase() === "admin@ficforge.org") &&
+            dbUser.stories.length === 0));
+
+      if (dbUser && !isHiddenStaff) {
         const mappedStories = dbUser.stories.map((s) => {
           const genres =
             s.genres && s.genres.length > 0
@@ -183,20 +192,26 @@ export async function GET(req: NextRequest) {
     }
 
     // 2. BROWSE AUTHORS DIRECTORY (/browse?tab=authors)
+    // Show real authors who have at least 1 published story, strictly excluding admin/staff accounts
     const dbAuthors = await prisma.user.findMany({
       where: {
-        OR: [{ stories: { some: {} } }, { role: "CREATOR" }],
-        NOT: { role: { in: ["SUPER_ADMIN", "MODERATOR"] } },
+        stories: { some: { status: { not: "DRAFT" } } },
+        role: { notIn: ["SUPER_ADMIN", "MODERATOR", "SUPPORT"] },
+        NOT: [
+          { username: { equals: "admin", mode: "insensitive" } },
+          { username: { equals: "admin_forge", mode: "insensitive" } },
+          { email: { equals: "admin@ficforge.org", mode: "insensitive" } },
+        ],
       },
       include: {
         profile: true,
         _count: {
           select: {
             followers: true,
-            stories: true,
           },
         },
         stories: {
+          where: { status: { not: "DRAFT" } },
           select: {
             id: true,
             title: true,
@@ -214,6 +229,7 @@ export async function GET(req: NextRequest) {
     const authorMap = new Map<string, any>();
 
     for (const u of dbAuthors) {
+      if (u.stories.length === 0) continue;
       const genresSet = new Set<string>();
       const fandomsSet = new Set<string>();
       const classificationsSet = new Set<string>();
@@ -235,7 +251,7 @@ export async function GET(req: NextRequest) {
         avatarUrl: u.profile?.avatarUrl || DEFAULT_AVATAR,
         bio: u.profile?.bio || "Story author on FicForge.",
         isVerified: u.isVerified,
-        storiesCount: u._count.stories,
+        storiesCount: u.stories.length,
         followersCount: u._count.followers,
         totalViews,
         totalLikes,
