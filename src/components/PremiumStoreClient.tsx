@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { getCurrentUser, syncServerSession, UserSession } from "@/lib/authStore";
 import { MEMBERSHIP_PLANS, SPARKS_PACKAGES, MembershipPlan, SparksPackage } from "@/lib/commerce";
 import PayPalButtonGroup from "@/components/PayPalButtonGroup";
+import AuthRequiredModal from "@/components/AuthRequiredModal";
 import {
   Sparkles,
   Crown,
@@ -60,6 +61,8 @@ export default function PremiumStoreClient() {
 
   const [banner, setBanner] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [cancelingSub, setCancelingSub] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalKind, setAuthModalKind] = useState<"subscription" | "sparks">("subscription");
 
   const loadConfigAndWallet = async () => {
     try {
@@ -99,10 +102,8 @@ export default function PremiumStoreClient() {
 
   const handleOpenPackageCheckout = (pkg: SparksPackage) => {
     if (!currentUser) {
-      setBanner({
-        type: "error",
-        message: "Please sign in first so purchased Sparks can be credited to your account.",
-      });
+      setAuthModalKind("sparks");
+      setAuthModalOpen(true);
       return;
     }
     setCheckoutModal({
@@ -114,10 +115,8 @@ export default function PremiumStoreClient() {
 
   const handleOpenPlanCheckout = (plan: MembershipPlan) => {
     if (!currentUser) {
-      setBanner({
-        type: "error",
-        message: "Please sign in first to activate a monthly FicForge membership.",
-      });
+      setAuthModalKind("subscription");
+      setAuthModalOpen(true);
       return;
     }
     setCheckoutModal({
@@ -602,6 +601,20 @@ export default function PremiumStoreClient() {
           </div>
         </div>
       )}
+
+      {/* Sign In / Register Prompt for Logged-Out Visitors */}
+      <AuthRequiredModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        actionType="general"
+        title={authModalKind === "subscription" ? "Sign In to Subscribe" : "Sign In to Buy Sparks"}
+        description={
+          authModalKind === "subscription"
+            ? "Please sign in or create an account first so your monthly membership, ad-free perks, and Sparks stipend are credited to your profile."
+            : "Please sign in or create an account first so your purchased Sparks are credited to your wallet."
+        }
+        redirectUrl="/premium"
+      />
     </div>
   );
 }
