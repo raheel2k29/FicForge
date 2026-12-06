@@ -42,7 +42,22 @@ import {
   Heart,
   Zap,
   Bell,
+  Users,
+  UserCheck,
 } from "lucide-react";
+
+interface FollowedAuthor {
+  id: string;
+  username: string;
+  name: string;
+  avatarUrl: string;
+  bio: string;
+  isVerified: boolean;
+  storiesCount: number;
+  followersCount: number;
+  totalViews: number;
+  followedAt: string;
+}
 
 interface ModerationNotice {
   id: string;
@@ -70,6 +85,9 @@ export default function AccountPage() {
   const [hasCheckedAuth, setHasCheckedAuth] = useState(false);
   const [bookmarkCount, setBookmarkCount] = useState(0);
   const [userStoryCount, setUserStoryCount] = useState(0);
+  const [followingAuthors, setFollowingAuthors] = useState<FollowedAuthor[]>([]);
+  const [followingExpanded, setFollowingExpanded] = useState(true);
+  const [unfollowingId, setUnfollowingId] = useState<string | null>(null);
 
   // Official Policy Notices & Appeals State
   const [notifications, setNotifications] = useState<ModerationNotice[]>([]);
@@ -79,6 +97,41 @@ export default function AccountPage() {
   const [appealText, setAppealText] = useState("");
   const [appealSubmitting, setAppealSubmitting] = useState(false);
   const [appealFeedback, setAppealFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
+
+  const fetchFollowingAuthors = async () => {
+    try {
+      const res = await fetch("/api/follows", { cache: "no-store", credentials: "include" });
+      const data = await res.json();
+      if (data.success && Array.isArray(data.following)) {
+        setFollowingAuthors(data.following);
+      }
+    } catch {}
+  };
+
+  const handleUnfollowAuthor = async (author: FollowedAuthor) => {
+    if (unfollowingId) return;
+    setUnfollowingId(author.username);
+    try {
+      const res = await fetch("/api/follows", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          action: "UNFOLLOW",
+          authorUsername: author.username,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setFollowingAuthors((prev) =>
+          prev.filter((a) => a.username.toLowerCase() !== author.username.toLowerCase())
+        );
+      }
+    } catch {}
+    finally {
+      setUnfollowingId(null);
+    }
+  };
 
   const fetchUserNotifications = async (userId?: string) => {
     try {
@@ -198,9 +251,11 @@ export default function AccountPage() {
           }
         });
         fetchUserNotifications(user.id);
+        fetchFollowingAuthors();
       } else {
         setNotifications([]);
         setUnreadNoticesCount(0);
+        setFollowingAuthors([]);
       }
     };
 
@@ -410,6 +465,17 @@ export default function AccountPage() {
                   <BookOpen className="h-3.5 w-3.5" />
                   {userStoryCount} Published Stories
                 </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFollowingExpanded(true);
+                    document.getElementById("following")?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-purple-500/40 bg-purple-500/15 hover:bg-purple-500/25 px-3.5 py-1 text-xs font-bold text-purple-200 transition-all cursor-pointer"
+                >
+                  <Users className="h-3.5 w-3.5 text-purple-300" />
+                  <span>{followingAuthors.length} Following</span>
+                </button>
                 {notifications.length > 0 && (
                   <a
                     href="#notices"
@@ -464,6 +530,130 @@ export default function AccountPage() {
             </button>
           </div>
         )}
+
+        {/* Following Authors Directory Section */}
+        <div id="following" className="rounded-3xl border border-purple-500/25 bg-slate-900/90 p-6 sm:p-8 space-y-5 shadow-2xl">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-2xl bg-purple-500/15 border border-purple-500/30 text-purple-300">
+                <Users className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-xl font-black text-white flex items-center gap-2">
+                  Following Authors
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-purple-500/20 text-purple-200 border border-purple-500/30">
+                    {followingAuthors.length}
+                  </span>
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Writers you follow — jump straight to their profile, read their stories, or gift Sparks.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 self-start sm:self-auto">
+              <Link
+                href="/browse?tab=authors"
+                className="px-3 py-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-xs font-bold text-amber-300 transition-all"
+              >
+                Browse Authors →
+              </Link>
+              <button
+                type="button"
+                onClick={() => setFollowingExpanded((prev) => !prev)}
+                className="px-3 py-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-300 transition-all cursor-pointer"
+              >
+                {followingExpanded ? "Hide" : "Show"}
+              </button>
+            </div>
+          </div>
+
+          {followingExpanded && (
+            followingAuthors.length === 0 ? (
+              <div className="rounded-2xl border border-white/10 bg-slate-950/50 p-8 text-center space-y-3">
+                <Users className="h-8 w-8 text-slate-500 mx-auto" />
+                <p className="text-sm font-bold text-slate-300">
+                  You aren&apos;t following any authors yet.
+                </p>
+                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                  Explore creators in Browse → Favorite Authors and click Follow on writers whose stories you love.
+                </p>
+                <Link
+                  href="/browse?tab=authors"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#F97316] to-amber-500 px-4 py-2 text-xs font-black text-slate-950 shadow-md"
+                >
+                  Discover Favorite Authors →
+                </Link>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {followingAuthors.map((author) => (
+                  <div
+                    key={author.id}
+                    className="rounded-2xl border border-white/10 bg-slate-950/60 p-4 flex flex-col justify-between gap-4 hover:border-purple-500/40 transition-all"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <Link
+                        href={`/author/${encodeURIComponent(author.username)}`}
+                        className="flex items-center gap-3 min-w-0 group"
+                      >
+                        <img
+                          src={author.avatarUrl}
+                          alt={author.name}
+                          className="h-12 w-12 rounded-2xl object-cover border border-purple-500/30 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <strong className="text-sm font-black text-white group-hover:text-amber-300 transition-colors truncate">
+                              {author.name}
+                            </strong>
+                            {author.isVerified && (
+                              <CheckCircle2 className="h-3.5 w-3.5 text-[#F97316] shrink-0" />
+                            )}
+                          </div>
+                          <span className="text-xs font-mono text-slate-400 block truncate">
+                            @{author.username} · {author.storiesCount} {author.storiesCount === 1 ? "story" : "stories"} · {author.followersCount} followers
+                          </span>
+                        </div>
+                      </Link>
+
+                      <button
+                        type="button"
+                        disabled={unfollowingId === author.username}
+                        onClick={() => handleUnfollowAuthor(author)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:border-red-500/40 hover:bg-red-500/15 hover:text-red-300 text-xs font-bold text-emerald-300 transition-all shrink-0 cursor-pointer"
+                        title="Click to unfollow"
+                      >
+                        <UserCheck className="h-3.5 w-3.5" />
+                        <span>{unfollowingId === author.username ? "..." : "Following"}</span>
+                      </button>
+                    </div>
+
+                    <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
+                      {author.bio}
+                    </p>
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/5 text-xs">
+                      <Link
+                        href={`/author/${encodeURIComponent(author.username)}?gift=1`}
+                        className="inline-flex items-center gap-1 font-bold text-amber-300 hover:text-amber-200"
+                      >
+                        <Zap className="h-3.5 w-3.5 text-amber-400 fill-amber-400" />
+                        <span>Gift Sparks</span>
+                      </Link>
+                      <Link
+                        href={`/author/${encodeURIComponent(author.username)}`}
+                        className="font-bold text-indigo-300 hover:text-indigo-200"
+                      >
+                        View Stories →
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          )}
+        </div>
 
         {/* Categorized Notification & Policy Center */}
         <div id="notices" className="rounded-3xl border border-white/10 bg-slate-900/90 p-6 sm:p-8 space-y-6 shadow-2xl">

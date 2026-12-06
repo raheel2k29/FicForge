@@ -57,6 +57,21 @@ model User {
   indefiniteMuteRequests IndefiniteMuteRequest[] @relation("TargetIndefiniteMute")
   warningsReceived       UserWarning[]           @relation("WarningsReceived")
   warningsIssued         UserWarning[]           @relation("WarningsIssued")
+  followingAuthors       AuthorFollow[]          @relation("UserFollowing")
+  followers              AuthorFollow[]          @relation("AuthorFollowers")
+}
+
+model AuthorFollow {
+  id         String   @id @default(cuid())
+  followerId String
+  follower   User     @relation("UserFollowing", fields: [followerId], references: [id], onDelete: Cascade)
+  authorId   String
+  author     User     @relation("AuthorFollowers", fields: [authorId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([followerId, authorId])
+  @@index([followerId])
+  @@index([authorId])
 }
 
 model Profile {

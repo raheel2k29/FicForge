@@ -593,7 +593,11 @@ function StoryDetailsContent() {
             </h1>
 
             {/* Author Byline */}
-            <div className="flex items-center gap-3 mb-6 p-3 rounded-xl bg-slate-900/60 border border-white/10 w-fit">
+            <Link
+              href={`/author/${encodeURIComponent(story.author.username)}`}
+              className="group flex items-center gap-3 mb-6 p-3 rounded-xl bg-slate-900/60 border border-white/10 hover:border-amber-500/40 hover:bg-slate-900 transition-all w-fit"
+              title={`View ${story.author.name}'s author profile & stories`}
+            >
               <img
                 src={story.author.avatarUrl}
                 alt={story.author.name}
@@ -601,14 +605,16 @@ function StoryDetailsContent() {
               />
               <div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-extrabold text-white">{story.author.name}</span>
+                  <span className="text-sm font-extrabold text-white group-hover:text-amber-300 transition-colors">
+                    {story.author.name}
+                  </span>
                   {story.author.isVerified && (
                     <CheckCircle2 className="h-3.5 w-3.5 text-[#F97316] fill-orange-500/20" />
                   )}
                 </div>
-                <span className="text-xs text-slate-400">@{story.author.username}</span>
+                <span className="text-xs text-slate-400">@{story.author.username} · View Author Profile →</span>
               </div>
-            </div>
+            </Link>
 
             {/* Story Metrics Bar */}
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 p-4 rounded-xl border border-white/10 bg-slate-900/40 backdrop-blur-sm mb-6 text-center">
