@@ -139,6 +139,8 @@ model Story {
   rating                ContentRating       @default(GENERAL)
   isExplicit18Plus      Boolean             @default(false)
   isMonetizationBlocked Boolean             @default(false)
+  monetizationMode      String              @default("FREE") // FREE | SCHEDULED | COMPLETE_PAID (Original + Explicit 18+ only)
+  chapterPriceSparks    Int                 @default(50)
   viewCount             Int                 @default(0)
   bookmarkCount         Int                 @default(0)
   likeCount             Int                 @default(0)

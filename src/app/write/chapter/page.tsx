@@ -7,6 +7,7 @@ import { getAllStories, saveChapter, deleteChapter, syncStoriesWithServer, filte
 import { getCurrentUser } from "@/lib/authStore";
 import { StoryData, ChapterData } from "@/data/mockStories";
 import { MIN_FAST_PASS_SPARKS } from "@/lib/commerce";
+import { isStoryPaidEligible, StoryMonetizationMode } from "@/lib/storyPaidHelper";
 import WriterAuthGate from "@/components/WriterAuthGate";
 import {
   ArrowLeft,
@@ -36,8 +37,13 @@ function ChapterEditorContent() {
   const [chapterBody, setChapterBody] = useState("");
   const [topNote, setTopNote] = useState("");
   const [bottomNote, setBottomNote] = useState("");
-  const [isFastPass, setIsFastPass] = useState(false);
-  const [fastPassPrice, setFastPassPrice] = useState(50);
+  const [accessMode, setAccessMode] = useState<StoryMonetizationMode>("FREE");
+  const [scheduleDate, setScheduleDate] = useState<string>(() => {
+    const d = new Date(Date.now() + 7 * 86400000);
+    return d.toISOString().split("T")[0];
+  });
+  const [fastPassPrice, setFastPassPrice] = useState<string>("50");
+  const [chapterError, setChapterError] = useState<string | null>(null);
   const [lastSaved, setLastSaved] = useState<string>("Unsaved draft");
   const [isPublishing, setIsPublishing] = useState(false);
 
@@ -90,10 +96,28 @@ function ChapterEditorContent() {
     return stories.find((s) => s.slug === selectedStorySlug);
   }, [stories, selectedStorySlug]);
 
+  const isPaidEligible = useMemo(() => {
+    return isStoryPaidEligible(selectedStory?.classification, selectedStory?.rating);
+  }, [selectedStory?.classification, selectedStory?.rating]);
+
+  useEffect(() => {
+    if (!selectedStory) return;
+    if (isStoryPaidEligible(selectedStory.classification, selectedStory.rating)) {
+      setAccessMode((selectedStory.monetizationMode || "FREE") as StoryMonetizationMode);
+      if (selectedStory.chapterPriceSparks && selectedStory.chapterPriceSparks >= MIN_FAST_PASS_SPARKS) {
+        setFastPassPrice(String(selectedStory.chapterPriceSparks));
+      }
+    } else {
+      setAccessMode("FREE");
+    }
+  }, [selectedStory?.slug, selectedStory?.classification, selectedStory?.rating]);
+
   const nextChapterNumber = useMemo(() => {
     if (!selectedStory) return 1;
     return selectedStory.chapters.length + 1;
   }, [selectedStory]);
+
+  const isFirstChapter = nextChapterNumber === 1;
 
   // Live Word Counter
   const wordCount = useMemo(() => {
@@ -117,18 +141,25 @@ function ChapterEditorContent() {
     return () => clearTimeout(timer);
   }, [chapterTitle, chapterBody, topNote, bottomNote]);
 
-  const handlePublish = (e: React.FormEvent) => {
+  const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!chapterTitle.trim() || !chapterBody.trim() || !selectedStorySlug) return;
+
+    const activeMode: StoryMonetizationMode =
+      !isFirstChapter && isPaidEligible ? accessMode : "FREE";
+    const parsedPrice = Number(fastPassPrice);
+
     if (
-      selectedStory?.classification === "ORIGINAL" &&
-      isFastPass &&
-      fastPassPrice < MIN_FAST_PASS_SPARKS
+      activeMode !== "FREE" &&
+      (!fastPassPrice.trim() || !Number.isFinite(parsedPrice) || parsedPrice < MIN_FAST_PASS_SPARKS)
     ) {
-      alert(`Minimum Fast Pass unlock fee is ${MIN_FAST_PASS_SPARKS} Sparks.`);
+      setChapterError(
+        `Minimum chapter unlock fee is ${MIN_FAST_PASS_SPARKS} Sparks. Please set ${MIN_FAST_PASS_SPARKS} Sparks or higher.`
+      );
       return;
     }
 
+    setChapterError(null);
     setIsPublishing(true);
 
     const paragraphs = chapterBody
@@ -136,25 +167,46 @@ function ChapterEditorContent() {
       .map((p) => p.trim())
       .filter(Boolean);
 
+    let schedDateObj: Date | null = null;
+    if (activeMode === "SCHEDULED") {
+      const parsed = scheduleDate ? new Date(`${scheduleDate}T23:59:59Z`) : null;
+      schedDateObj =
+        parsed && !isNaN(parsed.getTime()) && parsed > new Date()
+          ? parsed
+          : new Date(Date.now() + 7 * 86400000);
+    }
+
     const newChapter: ChapterData = {
       number: nextChapterNumber,
       slug: `chapter-${nextChapterNumber}`,
       title: chapterTitle.trim(),
       wordCount,
-      publishedAt: new Date().toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      }),
+      isPublished: activeMode === "SCHEDULED" ? false : true,
+      isScheduled: activeMode === "SCHEDULED",
+      scheduledPublishAt: schedDateObj ? schedDateObj.toISOString() : undefined,
+      publishedAt:
+        activeMode === "SCHEDULED" && schedDateObj
+          ? `Scheduled for ${schedDateObj.toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            })}`
+          : new Date().toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            }),
       topAuthorNote: topNote.trim() || undefined,
       bottomAuthorNote: bottomNote.trim() || undefined,
-      isFastPass: selectedStory?.classification === "ORIGINAL" && isFastPass,
-      fastPassPriceSparks: isFastPass ? Math.max(MIN_FAST_PASS_SPARKS, fastPassPrice) : undefined,
-      fastPassUnlockAt: isFastPass ? "Auto-unlocks in 7 days" : undefined,
+      isFastPass: activeMode !== "FREE",
+      fastPassPermanent: activeMode === "COMPLETE_PAID",
+      fastPassPriceSparks: activeMode !== "FREE" ? Math.floor(parsedPrice) : undefined,
+      fastPassUnlockAt:
+        activeMode === "SCHEDULED" && schedDateObj ? schedDateObj.toISOString() : undefined,
       content: paragraphs.length > 0 ? paragraphs : [chapterBody],
     };
 
-    saveChapter(selectedStorySlug, newChapter);
+    await saveChapter(selectedStorySlug, newChapter);
     router.push(`/story/${selectedStorySlug}/${newChapter.slug}`);
   };
 
@@ -300,56 +352,143 @@ function ChapterEditorContent() {
             />
           </div>
 
-          {/* Monetization / Fast Pass Rules (Original Fiction Only) */}
-          {selectedStory?.classification === "ORIGINAL" && selectedStory.rating !== "EXPLICIT" ? (
+          {/* Paid Access / Fast Pass Controls (Original + 18+ Explicit, Chapter 2+) */}
+          {isFirstChapter ? (
+            <div className="rounded-2xl border border-emerald-500/30 bg-emerald-950/20 p-4 text-xs text-slate-200 flex items-center gap-3">
+              <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
+              <span>
+                <strong className="text-emerald-300">Chapter 1 is ALWAYS Free &amp; Unlocked:</strong> Readers can always read Chapter 1 free (even on Scheduled or Complete Paid stories) before unlocking Chapter 2+.
+              </span>
+            </div>
+          ) : isPaidEligible ? (
             <div className="rounded-2xl border border-orange-500/30 bg-orange-950/20 p-5 shadow-xl space-y-4">
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-500/20 text-[#F97316] shrink-0">
-                    ⚡
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-black text-white">
-                      Fast Pass Early Access (Original Webnovel)
-                    </h4>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      Allow readers to unlock this upcoming chapter early using Sparks before it automatically unlocks for free.
-                    </p>
-                  </div>
-                </div>
-
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-200">
-                  <input
-                    type="checkbox"
-                    checked={isFastPass}
-                    onChange={(e) => setIsFastPass(e.target.checked)}
-                    className="rounded border-white/20 bg-slate-900 text-[#F97316] h-4 w-4"
-                  />
-                  <span>Lock with Fast Pass</span>
-                </label>
+              <div>
+                <h4 className="text-sm font-black text-white flex items-center gap-2">
+                  <span>⚡ Chapter Access Mode (Original + 18+ Explicit)</span>
+                </h4>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Choose whether this chapter is Free, unlocks free after your Schedule (Fast Pass), or stays Complete Paid.
+                </p>
               </div>
 
-              {isFastPass && (
-                <div className="pt-3 border-t border-white/10 flex flex-wrap items-center gap-6 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setAccessMode("FREE")}
+                  className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
+                    accessMode === "FREE"
+                      ? "border-emerald-500 bg-emerald-500/15"
+                      : "border-white/10 bg-[#020617]/70 hover:border-white/20"
+                  }`}
+                >
+                  <strong className="block text-white">Free Chapter</strong>
+                  <span className="block text-[11px] text-slate-400 mt-1">
+                    Immediately readable for everyone.
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAccessMode("SCHEDULED")}
+                  className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
+                    accessMode === "SCHEDULED"
+                      ? "border-amber-400 bg-amber-500/15"
+                      : "border-white/10 bg-[#020617]/70 hover:border-white/20"
+                  }`}
+                >
+                  <strong className="block text-white">⏰ Scheduled (Fast Pass)</strong>
+                  <span className="block text-[11px] text-slate-400 mt-1">
+                    Unlocks free on scheduled date, or early with Sparks.
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAccessMode("COMPLETE_PAID")}
+                  className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
+                    accessMode === "COMPLETE_PAID"
+                      ? "border-orange-500 bg-orange-500/15"
+                      : "border-white/10 bg-[#020617]/70 hover:border-white/20"
+                  }`}
+                >
+                  <strong className="block text-white">🔒 Complete Paid</strong>
+                  <span className="block text-[11px] text-slate-400 mt-1">
+                    Locked until unlocked by reader with Sparks.
+                  </span>
+                </button>
+              </div>
+
+              {accessMode !== "FREE" && (
+                <div className="pt-3 border-t border-white/10 flex flex-wrap items-end gap-6 text-xs">
                   <div>
-                    <span className="block text-slate-400 font-bold mb-1">Sparks Price</span>
-                    <select
-                      value={fastPassPrice}
-                      onChange={(e) => setFastPassPrice(Number(e.target.value))}
-                      className="h-9 rounded-lg border border-white/15 bg-[#020617] px-3 text-white font-bold outline-none"
-                    >
-                      <option value={25}>25 Sparks</option>
-                      <option value={50}>50 Sparks (Recommended)</option>
-                      <option value={100}>100 Sparks</option>
-                    </select>
+                    <span className="block text-slate-400 font-bold mb-1">
+                      Unlock Fee (min {MIN_FAST_PASS_SPARKS} Sparks)
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={MIN_FAST_PASS_SPARKS}
+                        max={500}
+                        value={fastPassPrice}
+                        onChange={(e) => {
+                          setFastPassPrice(e.target.value);
+                          if (chapterError) setChapterError(null);
+                        }}
+                        className={`w-24 h-9 rounded-lg border bg-[#020617] px-3 font-black outline-none ${
+                          !fastPassPrice.trim() ||
+                          !Number.isFinite(Number(fastPassPrice)) ||
+                          Number(fastPassPrice) < MIN_FAST_PASS_SPARKS
+                            ? "border-red-500 text-red-300"
+                            : "border-white/15 text-amber-300"
+                        }`}
+                      />
+                      {[25, 50, 100].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => {
+                            setFastPassPrice(String(preset));
+                            if (chapterError) setChapterError(null);
+                          }}
+                          className={`h-9 px-2.5 rounded-lg border font-bold cursor-pointer ${
+                            Number(fastPassPrice) === preset
+                              ? "border-amber-400 bg-amber-500/20 text-amber-300"
+                              : "border-white/10 bg-white/5 text-slate-300 hover:text-white"
+                          }`}
+                        >
+                          {preset} ⚡
+                        </button>
+                      ))}
+                    </div>
+                    {(!fastPassPrice.trim() ||
+                      !Number.isFinite(Number(fastPassPrice)) ||
+                      Number(fastPassPrice) < MIN_FAST_PASS_SPARKS) && (
+                      <span className="block text-[11px] font-bold text-red-400 mt-1">
+                        Minimum unlock fee is {MIN_FAST_PASS_SPARKS} Sparks.
+                      </span>
+                    )}
                   </div>
 
-                  <div>
-                    <span className="block text-slate-400 font-bold mb-1">Free Auto-Unlock Timer</span>
-                    <span className="inline-block py-1.5 px-3 rounded-lg bg-white/5 border border-white/10 text-slate-300 font-mono">
-                      7 Days (168 Hours)
-                    </span>
-                  </div>
+                  {accessMode === "SCHEDULED" && (
+                    <div>
+                      <span className="block text-slate-400 font-bold mb-1">
+                        Free Auto-Unlock Date
+                      </span>
+                      <input
+                        type="date"
+                        value={scheduleDate}
+                        min={new Date(Date.now() + 86400000).toISOString().split("T")[0]}
+                        onChange={(e) => setScheduleDate(e.target.value)}
+                        className="h-9 rounded-lg border border-white/15 bg-[#020617] px-3 text-white font-bold outline-none"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {chapterError && (
+                <div className="rounded-xl border border-red-500/40 bg-red-500/15 p-3 text-xs font-bold text-red-300">
+                  ⚠️ {chapterError}
                 </div>
               )}
             </div>
@@ -357,7 +496,7 @@ function ChapterEditorContent() {
             <div className="rounded-2xl border border-emerald-500/20 bg-emerald-950/15 p-4 text-xs text-slate-300 flex items-center gap-3">
               <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0" />
               <span>
-                <strong>100% Free Fanfiction Guarantee:</strong> All fanfiction chapters are strictly free to read with zero paywalls.
+                <strong>Free-to-Read Chapters:</strong> Paid / Fast Pass chapters are exclusively available for <strong>Original + Explicit (18+)</strong> stories. Readers can still voluntarily tip Sparks!
               </span>
             </div>
           )}

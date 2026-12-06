@@ -6,6 +6,8 @@ import { useState, useRef } from "react";
 import { saveStory } from "@/lib/storyStore";
 import { getCurrentUser } from "@/lib/authStore";
 import { StoryData } from "@/data/mockStories";
+import { MIN_FAST_PASS_SPARKS } from "@/lib/commerce";
+import { isStoryPaidEligible, StoryMonetizationMode } from "@/lib/storyPaidHelper";
 import WriterAuthGate from "@/components/WriterAuthGate";
 import {
   Sparkles,
@@ -35,6 +37,9 @@ export default function NewStoryWizardPage() {
   const [fandom, setFandom] = useState("");
   const [primaryGenre, setPrimaryGenre] = useState("Fantasy");
   const [rating, setRating] = useState<"GENERAL" | "TEEN" | "MATURE" | "EXPLICIT">("TEEN");
+  const [monetizationMode, setMonetizationMode] = useState<StoryMonetizationMode>("FREE");
+  const [chapterPriceInput, setChapterPriceInput] = useState<string>("50");
+  const [formError, setFormError] = useState<string | null>(null);
   const [coverImageUrl, setCoverImageUrl] = useState(
     "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=600&q=80"
   );
@@ -171,6 +176,22 @@ export default function NewStoryWizardPage() {
     e.preventDefault();
     if (!title.trim() || isSubmitting) return;
 
+    const paidEligible = isStoryPaidEligible(classification, rating);
+    const activeMode: StoryMonetizationMode = paidEligible ? monetizationMode : "FREE";
+    const parsedPrice = Number(chapterPriceInput);
+
+    if (
+      paidEligible &&
+      activeMode !== "FREE" &&
+      (!chapterPriceInput.trim() || !Number.isFinite(parsedPrice) || parsedPrice < MIN_FAST_PASS_SPARKS)
+    ) {
+      setFormError(
+        `Minimum chapter unlock fee is ${MIN_FAST_PASS_SPARKS} Sparks. Please set ${MIN_FAST_PASS_SPARKS} Sparks or higher.`
+      );
+      return;
+    }
+
+    setFormError(null);
     setIsSubmitting(true);
     const slug = title
       .toLowerCase()
@@ -192,6 +213,8 @@ export default function NewStoryWizardPage() {
       genres: [primaryGenre],
       rating,
       status,
+      monetizationMode: activeMode,
+      chapterPriceSparks: activeMode !== "FREE" ? Math.floor(parsedPrice) : 50,
       author: {
         id: currentUser?.id,
         name: currentUser?.name || currentUser?.username || "Story Author",
@@ -350,7 +373,7 @@ export default function NewStoryWizardPage() {
                     </span>
                   </div>
                   <p className="text-xs text-slate-400 leading-relaxed">
-                    Creator-owned original fiction. Eligible for Fast Pass early-access chapters and reader tipping.
+                    Creator-owned original fiction. Original + 18+ Explicit stories can use Scheduled or Complete Paid chapters; all stories support Sparks tipping.
                   </p>
                 </div>
               </div>
@@ -471,6 +494,135 @@ export default function NewStoryWizardPage() {
                 </div>
               </div>
             </div>
+
+            {/* Step 4: Story Monetization & Paid Access Mode (Original + 18+ Explicit Only) */}
+            <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-6 shadow-xl space-y-4">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div>
+                  <span className="text-[11px] font-black uppercase tracking-wider text-[#F97316]">
+                    Story Access &amp; Paid Chapters
+                  </span>
+                  <h3 className="text-base font-black text-white mt-0.5">
+                    Free vs Paid Chapters (Original + 18+ Explicit)
+                  </h3>
+                </div>
+                {isStoryPaidEligible(classification, rating) ? (
+                  <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-amber-300">
+                    ⚡ Paid Chapters Eligible
+                  </span>
+                ) : (
+                  <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-emerald-300">
+                    100% Free to Read
+                  </span>
+                )}
+              </div>
+
+              {isStoryPaidEligible(classification, rating) ? (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setMonetizationMode("FREE")}
+                      className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
+                        monetizationMode === "FREE"
+                          ? "border-emerald-500 bg-emerald-500/15"
+                          : "border-white/10 bg-[#020617]/70 hover:border-white/20"
+                      }`}
+                    >
+                      <strong className="block text-xs font-black text-white">Free to Read</strong>
+                      <span className="block text-[11px] text-slate-400 mt-1">
+                        All chapters free; readers can still tip Sparks.
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setMonetizationMode("SCHEDULED")}
+                      className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
+                        monetizationMode === "SCHEDULED"
+                          ? "border-amber-400 bg-amber-500/15"
+                          : "border-white/10 bg-[#020617]/70 hover:border-white/20"
+                      }`}
+                    >
+                      <strong className="block text-xs font-black text-white">⏰ Scheduled (Fast Pass)</strong>
+                      <span className="block text-[11px] text-slate-400 mt-1">
+                        Ch. 1 Free. Ch. 2+ unlock on schedule (or early with Sparks).
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setMonetizationMode("COMPLETE_PAID")}
+                      className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
+                        monetizationMode === "COMPLETE_PAID"
+                          ? "border-orange-500 bg-orange-500/15"
+                          : "border-white/10 bg-[#020617]/70 hover:border-white/20"
+                      }`}
+                    >
+                      <strong className="block text-xs font-black text-white">🔒 Complete Paid</strong>
+                      <span className="block text-[11px] text-slate-400 mt-1">
+                        Ch. 1 Free. Ch. 2+ stay locked until unlocked with Sparks.
+                      </span>
+                    </button>
+                  </div>
+
+                  {monetizationMode !== "FREE" && (
+                    <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <strong className="text-xs font-black text-amber-300 block">
+                          Unlock Fee per Chapter (Min {MIN_FAST_PASS_SPARKS} Sparks)
+                        </strong>
+                        <span className="text-[11px] text-slate-300 block mt-0.5">
+                          Chapter 1 always stays <strong>Free &amp; Unlocked</strong> in both Scheduled and Complete Paid modes.
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col items-start sm:items-end gap-1">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min={MIN_FAST_PASS_SPARKS}
+                            max={500}
+                            value={chapterPriceInput}
+                            onChange={(e) => {
+                              setChapterPriceInput(e.target.value);
+                              if (formError) setFormError(null);
+                            }}
+                            className={`w-20 h-9 rounded-lg border bg-[#020617] px-2.5 text-xs font-black outline-none ${
+                              !chapterPriceInput.trim() ||
+                              !Number.isFinite(Number(chapterPriceInput)) ||
+                              Number(chapterPriceInput) < MIN_FAST_PASS_SPARKS
+                                ? "border-red-500 text-red-300"
+                                : "border-amber-500/40 text-amber-300"
+                            }`}
+                          />
+                          <span className="text-xs font-bold text-amber-400">
+                            Sparks (min {MIN_FAST_PASS_SPARKS})
+                          </span>
+                        </div>
+                        {(!chapterPriceInput.trim() ||
+                          !Number.isFinite(Number(chapterPriceInput)) ||
+                          Number(chapterPriceInput) < MIN_FAST_PASS_SPARKS) && (
+                          <span className="text-[11px] font-bold text-red-400">
+                            Minimum fee is {MIN_FAST_PASS_SPARKS} Sparks.
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-white/10 bg-[#020617]/60 p-3.5 text-xs text-slate-400 leading-relaxed">
+                  Paid / Fast Pass chapters are only available when Story Type is <strong>Original Webnovel</strong> AND Audience Rating is <strong>Explicit (18+)</strong>. Readers can still voluntarily <strong>Tip Sparks</strong> on any story!
+                </div>
+              )}
+            </div>
+
+            {formError && (
+              <div className="rounded-xl border border-red-500/40 bg-red-500/15 px-4 py-3 text-xs font-bold text-red-300">
+                ⚠️ {formError}
+              </div>
+            )}
 
             {/* Submit Button */}
             <div className="pt-2">

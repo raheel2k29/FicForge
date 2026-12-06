@@ -4,6 +4,7 @@ import { mockStories, StoryData } from "@/data/mockStories";
 import { getServerSession } from "@/lib/session";
 import { recordAuditLog } from "@/lib/auditLogger";
 import { MIN_FAST_PASS_SPARKS } from "@/lib/commerce";
+import { ensureStoryPaidColumns, isStoryPaidEligible } from "@/lib/storyPaidHelper";
 
 function mapDbChapter(
   ch: any,
@@ -11,11 +12,16 @@ function mapDbChapter(
   unlockedChapterIds: Set<string> = new Set()
 ) {
   const now = new Date();
-  const isSched = !ch.isPublished && Boolean(ch.scheduledPublishAt && new Date(ch.scheduledPublishAt) > now);
-  const fastPassActive = Boolean(
-    ch.isFastPass && (!ch.fastPassUnlockAt || new Date(ch.fastPassUnlockAt) > now)
-  );
-  const hasUnlocked = unlockedChapterIds.has(ch.id);
+  const isFirstChapter = Number(ch.chapterNumber) === 1;
+  const isSched =
+    !isFirstChapter &&
+    !ch.isPublished &&
+    Boolean(ch.scheduledPublishAt && new Date(ch.scheduledPublishAt) > now);
+  const fastPassActive =
+    !isFirstChapter &&
+    Boolean(ch.isFastPass && (!ch.fastPassUnlockAt || new Date(ch.fastPassUnlockAt) > now));
+  const isPermanent = Boolean(fastPassActive && !ch.fastPassUnlockAt);
+  const hasUnlocked = isFirstChapter || unlockedChapterIds.has(ch.id);
 
   let pubDateFormatted = "Recently";
   if (isSched && ch.scheduledPublishAt) {
@@ -43,16 +49,17 @@ function mapDbChapter(
     slug: ch.slug,
     title: ch.title,
     wordCount: ch.wordCount,
-    isPublished: ch.isPublished,
+    isPublished: isFirstChapter ? true : ch.isPublished,
     isScheduled: isSched,
     scheduledPublishAt: ch.scheduledPublishAt ? new Date(ch.scheduledPublishAt).toISOString() : undefined,
     publishedAt: pubDateFormatted,
     isFastPass: fastPassActive && !hasUnlocked,
+    fastPassPermanent: isPermanent,
     fastPassPriceSparks: fastPassActive ? ch.fastPassPriceSparks || 50 : undefined,
     fastPassUnlockAt: ch.fastPassUnlockAt
       ? `Free on ${new Date(ch.fastPassUnlockAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
-      : isSched && ch.scheduledPublishAt
-      ? `Free on ${new Date(ch.scheduledPublishAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
+      : fastPassActive
+      ? "Locked until paid"
       : undefined,
     topAuthorNote: ch.topAuthorNote || undefined,
     bottomAuthorNote: ch.bottomAuthorNote || undefined,
@@ -62,6 +69,7 @@ function mapDbChapter(
 
 export async function GET(request: Request) {
   try {
+    await ensureStoryPaidColumns();
     const session = await getServerSession();
     const { searchParams } = new URL(request.url);
     const slug = searchParams.get("slug");
@@ -108,6 +116,8 @@ export async function GET(request: Request) {
           genres: s.classification === "FANFICTION" ? ["Sci-Fi", "Adventure"] : ["Fantasy", "Adventure"],
           rating: s.rating as any,
           status: s.status as any,
+          monetizationMode: ((s as any).monetizationMode || "FREE") as any,
+          chapterPriceSparks: (s as any).chapterPriceSparks || 50,
           author: {
             name: s.author.profile?.displayName || s.author.username || "Valerius Frost",
             username: s.author.username,
@@ -196,6 +206,8 @@ export async function GET(request: Request) {
             genres: s.classification === "FANFICTION" ? ["Sci-Fi", "Adventure"] : ["Fantasy", "Adventure"],
             rating: s.rating as any,
             status: s.status as any,
+            monetizationMode: ((s as any).monetizationMode || "FREE") as any,
+            chapterPriceSparks: (s as any).chapterPriceSparks || 50,
             author: {
               name: s.author.profile?.displayName || s.author.username || "Valerius Frost",
               username: s.author.username,
@@ -327,6 +339,36 @@ export async function POST(request: Request) {
       if (u) targetAuthorId = u.id;
     }
 
+    await ensureStoryPaidColumns();
+
+    const normalizedClass = story.classification === "FANFICTION" ? "FANFICTION" : "ORIGINAL";
+    const normalizedRating =
+      story.rating === "EXPLICIT"
+        ? "EXPLICIT"
+        : story.rating === "MATURE"
+        ? "MATURE"
+        : story.rating === "GENERAL"
+        ? "GENERAL"
+        : "TEEN";
+    const paidEligible = isStoryPaidEligible(normalizedClass, normalizedRating);
+    const requestedMode = String(story.monetizationMode || "FREE").toUpperCase();
+    const resolvedMode =
+      paidEligible && (requestedMode === "SCHEDULED" || requestedMode === "COMPLETE_PAID")
+        ? requestedMode
+        : "FREE";
+    const resolvedStoryPrice =
+      resolvedMode !== "FREE" ? Number(story.chapterPriceSparks || 50) : 50;
+
+    if (resolvedMode !== "FREE" && (!Number.isFinite(resolvedStoryPrice) || resolvedStoryPrice < MIN_FAST_PASS_SPARKS)) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Minimum chapter unlock fee is ${MIN_FAST_PASS_SPARKS} Sparks.`,
+        },
+        { status: 400 }
+      );
+    }
+
     // Upsert story in PostgreSQL
     const dbStory = await prisma.story.upsert({
       where: { slug: story.slug },
@@ -334,9 +376,11 @@ export async function POST(request: Request) {
         title: story.title,
         synopsis: story.synopsis || "",
         coverImageUrl: story.coverImageUrl || "",
-        classification: story.classification === "FANFICTION" ? "FANFICTION" : "ORIGINAL",
-        rating: story.rating === "EXPLICIT" ? "EXPLICIT" : story.rating === "MATURE" ? "MATURE" : story.rating === "GENERAL" ? "GENERAL" : "TEEN",
-        isExplicit18Plus: story.rating === "EXPLICIT",
+        classification: normalizedClass,
+        rating: normalizedRating,
+        isExplicit18Plus: normalizedRating === "EXPLICIT",
+        monetizationMode: resolvedMode,
+        chapterPriceSparks: Math.max(MIN_FAST_PASS_SPARKS, Math.floor(resolvedStoryPrice)),
         status: story.status === "COMPLETED" ? "COMPLETED" : "ONGOING",
         viewCount: story.stats?.views || 100,
         likeCount: story.stats?.likes || 10,
@@ -349,9 +393,11 @@ export async function POST(request: Request) {
         slug: story.slug,
         synopsis: story.synopsis || "",
         coverImageUrl: story.coverImageUrl || "",
-        classification: story.classification === "FANFICTION" ? "FANFICTION" : "ORIGINAL",
-        rating: story.rating === "EXPLICIT" ? "EXPLICIT" : story.rating === "MATURE" ? "MATURE" : story.rating === "GENERAL" ? "GENERAL" : "TEEN",
-        isExplicit18Plus: story.rating === "EXPLICIT",
+        classification: normalizedClass,
+        rating: normalizedRating,
+        isExplicit18Plus: normalizedRating === "EXPLICIT",
+        monetizationMode: resolvedMode,
+        chapterPriceSparks: Math.max(MIN_FAST_PASS_SPARKS, Math.floor(resolvedStoryPrice)),
         status: story.status === "COMPLETED" ? "COMPLETED" : "ONGOING",
         viewCount: story.stats?.views || 100,
         likeCount: story.stats?.likes || 10,
@@ -360,21 +406,20 @@ export async function POST(request: Request) {
     });
 
     // Save/sync chapters directly to PostgreSQL
+    // Paid / Fast Pass is strictly eligible ONLY for Original + Explicit (18+), and Chapter 1 is ALWAYS Free & Unlocked.
     if (story.chapters && Array.isArray(story.chapters)) {
-      const canMonetizeFastPass =
-        dbStory.classification === "ORIGINAL" &&
-        dbStory.rating !== "EXPLICIT" &&
-        !dbStory.isExplicit18Plus;
+      const canMonetizeFastPass = isStoryPaidEligible(dbStory.classification, dbStory.rating);
 
       for (const ch of story.chapters) {
-        const allowFastPassCheck = Boolean(canMonetizeFastPass && ch.isFastPass);
+        const chNumCheck = Number(ch.number) || 1;
+        const allowFastPassCheck = chNumCheck > 1 && Boolean(canMonetizeFastPass && ch.isFastPass);
         if (allowFastPassCheck && ch.fastPassPriceSparks !== undefined && ch.fastPassPriceSparks !== null) {
           const submittedPrice = Number(ch.fastPassPriceSparks);
           if (!Number.isFinite(submittedPrice) || submittedPrice < MIN_FAST_PASS_SPARKS) {
             return NextResponse.json(
               {
                 success: false,
-                message: `Minimum Fast Pass unlock fee is ${MIN_FAST_PASS_SPARKS} Sparks for Original Fiction.`,
+                message: `Minimum Fast Pass unlock fee is ${MIN_FAST_PASS_SPARKS} Sparks for Original + 18+ stories.`,
               },
               { status: 400 }
             );
@@ -384,23 +429,32 @@ export async function POST(request: Request) {
 
       for (const ch of story.chapters) {
         const chNum = Number(ch.number) || 1;
-        const isSched = Boolean(ch.isScheduled || (ch.publishedAt && String(ch.publishedAt).startsWith("Scheduled")));
-        const isPub = isSched ? false : (ch.isPublished !== undefined ? ch.isPublished : true);
-        const schedDate = ch.scheduledPublishAt
-          ? new Date(ch.scheduledPublishAt)
-          : isSched
-          ? new Date(Date.now() + 86400000 * 2)
+        const isFirstChapter = chNum === 1;
+        const allowFastPass = !isFirstChapter && Boolean(canMonetizeFastPass && ch.isFastPass);
+        const isPermanent = Boolean(allowFastPass && ch.fastPassPermanent);
+
+        const isSched = isFirstChapter
+          ? false
+          : isPermanent
+          ? false
+          : Boolean(ch.isScheduled || (ch.publishedAt && String(ch.publishedAt).startsWith("Scheduled")));
+        const isPub = isFirstChapter ? true : isPermanent ? true : isSched ? false : ch.isPublished !== undefined ? ch.isPublished : true;
+        const schedDate = isSched
+          ? ch.scheduledPublishAt
+            ? new Date(ch.scheduledPublishAt)
+            : new Date(Date.now() + 86400000 * 2)
           : null;
         const pubDate = isPub
-          ? (ch.publishedAt && !String(ch.publishedAt).startsWith("Scheduled") ? new Date(ch.publishedAt) : new Date())
+          ? ch.publishedAt && !String(ch.publishedAt).startsWith("Scheduled") && !isNaN(new Date(ch.publishedAt).getTime())
+            ? new Date(ch.publishedAt)
+            : new Date()
           : null;
 
-        const allowFastPass = Boolean(canMonetizeFastPass && ch.isFastPass);
         const fpPrice = allowFastPass
-          ? Math.max(MIN_FAST_PASS_SPARKS, Number(ch.fastPassPriceSparks) || 50)
+          ? Math.max(MIN_FAST_PASS_SPARKS, Number(ch.fastPassPriceSparks) || resolvedStoryPrice || 50)
           : 0;
         let fpUnlockAt: Date | null = null;
-        if (allowFastPass) {
+        if (allowFastPass && !isPermanent) {
           const parsedFpDate = ch.fastPassUnlockAt ? new Date(ch.fastPassUnlockAt) : null;
           if (parsedFpDate && !isNaN(parsedFpDate.getTime())) {
             fpUnlockAt = parsedFpDate;

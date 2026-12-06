@@ -7,6 +7,7 @@ import { getAllStories, bulkSaveChapters, syncStoriesWithServer, filterStoriesFo
 import { getCurrentUser } from "@/lib/authStore";
 import { StoryData, ChapterData } from "@/data/mockStories";
 import { MIN_FAST_PASS_SPARKS } from "@/lib/commerce";
+import { isStoryPaidEligible, StoryMonetizationMode } from "@/lib/storyPaidHelper";
 import WriterAuthGate from "@/components/WriterAuthGate";
 import CreatorStudioHeader from "@/components/CreatorStudioHeader";
 import {
@@ -55,7 +56,7 @@ function BulkImportContent() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [enableScheduling, setEnableScheduling] = useState(false);
   const [scheduleIntervalDays, setScheduleIntervalDays] = useState(2); // every 2 days
-  const [enableFastPass, setEnableFastPass] = useState(true);
+  const [paidMode, setPaidMode] = useState<StoryMonetizationMode>("FREE");
   const [fastPassPrice, setFastPassPrice] = useState<string>("50");
   const [batchError, setBatchError] = useState<string | null>(null);
   const [showFormatGuide, setShowFormatGuide] = useState(true);
@@ -119,6 +120,24 @@ function BulkImportContent() {
   const selectedStory = useMemo(() => {
     return stories.find((s) => s.slug === selectedStorySlug);
   }, [stories, selectedStorySlug]);
+
+  const isPaidEligible = useMemo(() => {
+    return isStoryPaidEligible(selectedStory?.classification, selectedStory?.rating);
+  }, [selectedStory?.classification, selectedStory?.rating]);
+
+  useEffect(() => {
+    if (!selectedStory) return;
+    if (isStoryPaidEligible(selectedStory.classification, selectedStory.rating)) {
+      const m = (selectedStory.monetizationMode || "FREE") as StoryMonetizationMode;
+      setPaidMode(m);
+      if (m === "SCHEDULED") setEnableScheduling(true);
+      if (selectedStory.chapterPriceSparks && selectedStory.chapterPriceSparks >= MIN_FAST_PASS_SPARKS) {
+        setFastPassPrice(String(selectedStory.chapterPriceSparks));
+      }
+    } else {
+      setPaidMode("FREE");
+    }
+  }, [selectedStory?.slug, selectedStory?.classification, selectedStory?.rating]);
 
   // Demo 10-Chapter Sample Generator for effortless client testing!
   const load10ChapterSample = () => {
@@ -411,19 +430,17 @@ function BulkImportContent() {
   const handlePublishBatch = async () => {
     if (!selectedStorySlug || detectedChapters.length === 0) return;
 
-    const isOriginalNonExplicit =
-      selectedStory?.classification === "ORIGINAL" &&
-      selectedStory?.rating !== "EXPLICIT";
+    const eligible = isStoryPaidEligible(selectedStory?.classification, selectedStory?.rating);
+    const activeMode: StoryMonetizationMode = eligible ? paidMode : "FREE";
     const parsedPrice = Number(fastPassPrice);
 
     if (
-      enableScheduling &&
-      isOriginalNonExplicit &&
-      enableFastPass &&
+      eligible &&
+      activeMode !== "FREE" &&
       (!fastPassPrice.trim() || !Number.isFinite(parsedPrice) || parsedPrice < MIN_FAST_PASS_SPARKS)
     ) {
       setBatchError(
-        `Minimum Fast Pass unlock fee is ${MIN_FAST_PASS_SPARKS} Sparks. Please set ${MIN_FAST_PASS_SPARKS} Sparks or higher before publishing.`
+        `Minimum unlock fee is ${MIN_FAST_PASS_SPARKS} Sparks. Please set ${MIN_FAST_PASS_SPARKS} Sparks or higher before publishing.`
       );
       return;
     }
@@ -431,11 +448,15 @@ function BulkImportContent() {
     setBatchError(null);
     setIsProcessing(true);
     const now = new Date();
+    const existingCount = selectedStory?.chapters?.length || 0;
 
     const chaptersToSave: ChapterData[] = detectedChapters.map((ch, idx) => {
       const paragraphs = ch.rawText
         ? ch.rawText.split(/\n\n+/).map((p) => p.trim()).filter(Boolean)
         : ch.content;
+
+      const actualChapterNumber = existingCount + idx + 1;
+      const isFirstChapter = actualChapterNumber === 1;
 
       let publishDateStr = now.toLocaleDateString("en-US", {
         month: "short",
@@ -446,36 +467,48 @@ function BulkImportContent() {
       let isScheduled = false;
       let scheduledPublishAt: string | undefined = undefined;
       let isFastPass = false;
+      let fastPassPermanent = false;
       let fastPassPriceSparks: number | undefined = undefined;
       let fastPassUnlockAt: string | undefined = undefined;
 
-      if (enableScheduling && idx > 0) {
-        isScheduled = true;
-        const futureDate = new Date(now);
-        futureDate.setDate(futureDate.getDate() + idx * scheduleIntervalDays);
-        scheduledPublishAt = futureDate.toISOString();
-        publishDateStr = `Scheduled for ${futureDate.toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        })}`;
-
-        if (isOriginalNonExplicit && enableFastPass) {
+      // Chapter 1 is ALWAYS Free & Unlocked in both Scheduled and Complete Paid modes
+      if (!isFirstChapter) {
+        if (activeMode === "COMPLETE_PAID") {
           isFastPass = true;
+          fastPassPermanent = true;
           fastPassPriceSparks = Math.floor(parsedPrice);
-          fastPassUnlockAt = futureDate.toISOString();
+          fastPassUnlockAt = undefined;
+        } else if (activeMode === "SCHEDULED" || enableScheduling) {
+          const dayStep = existingCount === 0 ? idx : idx + 1;
+          const futureDate = new Date(now);
+          futureDate.setDate(futureDate.getDate() + Math.max(1, dayStep) * scheduleIntervalDays);
+          isScheduled = true;
+          scheduledPublishAt = futureDate.toISOString();
+          publishDateStr = `Scheduled for ${futureDate.toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          })}`;
+
+          if (activeMode === "SCHEDULED") {
+            isFastPass = true;
+            fastPassPermanent = false;
+            fastPassPriceSparks = Math.floor(parsedPrice);
+            fastPassUnlockAt = scheduledPublishAt;
+          }
         }
       }
 
       return {
-        number: idx + 1,
-        slug: `chapter-${idx + 1}`,
+        number: actualChapterNumber,
+        slug: `chapter-${actualChapterNumber}`,
         title: ch.title,
         wordCount: ch.wordCount,
         isPublished: !isScheduled,
         isScheduled,
         scheduledPublishAt,
         isFastPass,
+        fastPassPermanent,
         fastPassPriceSparks,
         fastPassUnlockAt,
         publishedAt: publishDateStr,
@@ -942,122 +975,170 @@ function BulkImportContent() {
               + Add Another Chapter Box
             </button>
 
-            {/* Release Staggering & Commit Toolbar */}
+            {/* Release & Paid Access Toolbar */}
             <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-6 shadow-xl space-y-6">
               
-              {/* Staggered Release Scheduling */}
-              <div className="rounded-xl border border-indigo-500/30 bg-indigo-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-start gap-3">
-                  <Calendar className="h-5 w-5 text-indigo-400 shrink-0 mt-0.5" />
+              {/* Paid Access Mode (Original + 18+ Explicit Only) */}
+              {isPaidEligible ? (
+                <div className="rounded-xl border border-orange-500/30 bg-orange-950/20 p-5 space-y-4">
                   <div>
-                    <h4 className="text-xs font-black text-white uppercase tracking-wider">
-                      Automated Release Scheduling (Creator Studio Tool)
+                    <h4 className="text-xs font-black text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
+                      ⚡ Paid Chapter Access Mode (Original + 18+ Explicit)
                     </h4>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      Stagger chapter publication across days (e.g. 1 chapter every {scheduleIntervalDays} days) to keep readership engaged.
+                    <p className="text-xs text-slate-300 mt-0.5">
+                      Choose how Chapters 2+ work for readers. <strong>Chapter 1 always stays Free &amp; Unlocked.</strong>
                     </p>
                   </div>
-                </div>
 
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                  <label className="flex items-center gap-2 text-xs font-bold text-slate-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={enableScheduling}
-                      onChange={(e) => setEnableScheduling(e.target.checked)}
-                      className="rounded border-white/20 bg-slate-900 text-[#6D5DFB] h-4 w-4"
-                    />
-                    <span>Enable Staggered Release</span>
-                  </label>
-
-                  {enableScheduling && (
-                    <select
-                      value={scheduleIntervalDays}
-                      onChange={(e) => setScheduleIntervalDays(Number(e.target.value))}
-                      className="h-8 rounded-lg border border-white/10 bg-[#020617] px-2 text-xs text-white outline-none"
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setPaidMode("FREE")}
+                      className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
+                        paidMode === "FREE"
+                          ? "border-emerald-500 bg-emerald-500/15"
+                          : "border-white/10 bg-slate-950/60 hover:border-white/20"
+                      }`}
                     >
-                      <option value={1}>Every 24 Hours</option>
-                      <option value={2}>Every 2 Days</option>
-                      <option value={3}>Every 3 Days</option>
-                      <option value={7}>Weekly</option>
-                    </select>
-                  )}
-                </div>
-              </div>
+                      <strong className="block text-xs font-black text-white">Free Chapters</strong>
+                      <span className="block text-[11px] text-slate-400 mt-1">
+                        All chapters free to read (optional staggered schedule below).
+                      </span>
+                    </button>
 
-              {enableScheduling && (
-                <div className="space-y-3">
-                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200 flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-amber-400 shrink-0" />
-                    <span>
-                      <strong>Release Schedule:</strong> <strong>Chapter 1</strong> publishes <strong>immediately today</strong> so readers can start reading your story right away! Chapters 2–{detectedChapters.length} will be scheduled to unlock every {scheduleIntervalDays} days.
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaidMode("SCHEDULED");
+                        setEnableScheduling(true);
+                      }}
+                      className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
+                        paidMode === "SCHEDULED"
+                          ? "border-amber-400 bg-amber-500/15"
+                          : "border-white/10 bg-slate-950/60 hover:border-white/20"
+                      }`}
+                    >
+                      <strong className="block text-xs font-black text-white">⏰ Scheduled (Fast Pass)</strong>
+                      <span className="block text-[11px] text-slate-400 mt-1">
+                        Ch. 1 Free. Ch. 2+ unlock free on schedule, or early with Sparks.
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaidMode("COMPLETE_PAID");
+                        setEnableScheduling(false);
+                      }}
+                      className={`text-left rounded-xl border p-3.5 transition-all cursor-pointer ${
+                        paidMode === "COMPLETE_PAID"
+                          ? "border-orange-500 bg-orange-500/15"
+                          : "border-white/10 bg-slate-950/60 hover:border-white/20"
+                      }`}
+                    >
+                      <strong className="block text-xs font-black text-white">🔒 Complete Paid</strong>
+                      <span className="block text-[11px] text-slate-400 mt-1">
+                        Ch. 1 Free. Ch. 2+ stay locked until unlocked with Sparks.
+                      </span>
+                    </button>
                   </div>
 
-                  {selectedStory?.classification === "ORIGINAL" && selectedStory?.rating !== "EXPLICIT" ? (
-                    <div className="rounded-xl border border-orange-500/30 bg-orange-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                      <div>
-                        <h4 className="text-xs font-black text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
-                          ⚡ Fast Pass Early Access (Sparks Unlock)
-                        </h4>
-                        <p className="text-xs text-slate-400 mt-0.5">
-                          Let impatient readers unlock scheduled chapters immediately using Sparks before their free release date.
-                        </p>
-                      </div>
+                  {paidMode !== "FREE" && (
+                    <div className="pt-3 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <span className="text-xs text-slate-300">
+                        <strong className="text-emerald-300">✓ Chapter 1 Free</strong> ·{" "}
+                        {paidMode === "SCHEDULED"
+                          ? `Chapters 2+ release every ${scheduleIntervalDays} days & unlock early with Sparks`
+                          : "Chapters 2+ stay locked until readers unlock them with Sparks"}
+                      </span>
 
-                      <div className="flex flex-wrap items-center gap-3">
-                        <label className="flex items-center gap-2 text-xs font-bold text-white cursor-pointer">
+                      <div className="flex flex-col items-start sm:items-end gap-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] font-mono text-slate-400">Unlock Fee:</span>
                           <input
-                            type="checkbox"
-                            checked={enableFastPass}
-                            onChange={(e) => setEnableFastPass(e.target.checked)}
-                            className="rounded border-white/20 bg-slate-900 text-[#F97316] h-4 w-4"
-                          />
-                          <span>Allow Fast Pass Unlock</span>
-                        </label>
-
-                        {enableFastPass && (
-                          <div className="flex flex-col items-start sm:items-end gap-1">
-                            <div className="flex items-center gap-2">
-                              <span className="text-[11px] font-mono text-slate-400">Price:</span>
-                              <input
-                                type="number"
-                                min={MIN_FAST_PASS_SPARKS}
-                                max={500}
-                                step={1}
-                                value={fastPassPrice}
-                                onChange={(e) => {
-                                  setFastPassPrice(e.target.value);
-                                  if (batchError) setBatchError(null);
-                                }}
-                                className={`w-20 h-8 rounded-lg border bg-[#020617] px-2.5 text-xs font-black outline-none ${
-                                  !fastPassPrice.trim() ||
-                                  !Number.isFinite(Number(fastPassPrice)) ||
-                                  Number(fastPassPrice) < MIN_FAST_PASS_SPARKS
-                                    ? "border-red-500 text-red-300"
-                                    : "border-amber-500/40 text-amber-300"
-                                }`}
-                              />
-                              <span className="text-[11px] font-bold text-amber-400">
-                                Sparks (min {MIN_FAST_PASS_SPARKS})
-                              </span>
-                            </div>
-                            {(!fastPassPrice.trim() ||
+                            type="number"
+                            min={MIN_FAST_PASS_SPARKS}
+                            max={500}
+                            step={1}
+                            value={fastPassPrice}
+                            onChange={(e) => {
+                              setFastPassPrice(e.target.value);
+                              if (batchError) setBatchError(null);
+                            }}
+                            className={`w-20 h-8 rounded-lg border bg-[#020617] px-2.5 text-xs font-black outline-none ${
+                              !fastPassPrice.trim() ||
                               !Number.isFinite(Number(fastPassPrice)) ||
-                              Number(fastPassPrice) < MIN_FAST_PASS_SPARKS) && (
-                              <span className="text-[11px] font-bold text-red-400">
-                                Minimum unlock fee is {MIN_FAST_PASS_SPARKS} Sparks.
-                              </span>
-                            )}
-                          </div>
+                              Number(fastPassPrice) < MIN_FAST_PASS_SPARKS
+                                ? "border-red-500 text-red-300"
+                                : "border-amber-500/40 text-amber-300"
+                            }`}
+                          />
+                          <span className="text-[11px] font-bold text-amber-400">
+                            Sparks (min {MIN_FAST_PASS_SPARKS})
+                          </span>
+                        </div>
+                        {(!fastPassPrice.trim() ||
+                          !Number.isFinite(Number(fastPassPrice)) ||
+                          Number(fastPassPrice) < MIN_FAST_PASS_SPARKS) && (
+                          <span className="text-[11px] font-bold text-red-400">
+                            Minimum unlock fee is {MIN_FAST_PASS_SPARKS} Sparks.
+                          </span>
                         )}
                       </div>
                     </div>
-                  ) : (
-                    <div className="rounded-xl border border-white/10 bg-slate-950/60 p-3 text-[11px] text-slate-400">
-                      Safe Harbor Notice: Scheduled chapters on Fanfiction or Explicit (18+) stories unlock strictly on schedule for free (Fast Pass Sparks locking is available for General/Teen/Mature Original Fiction only).
-                    </div>
                   )}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-white/10 bg-slate-950/60 p-3.5 text-xs text-slate-400">
+                  <strong className="text-emerald-300">Free-to-Read Story:</strong> Paid / Fast Pass chapters are exclusively enabled for <strong>Original + Explicit (18+)</strong> stories. Readers can still voluntarily tip Sparks!
+                </div>
+              )}
+
+              {/* Staggered Release Scheduling */}
+              {paidMode !== "COMPLETE_PAID" && (
+                <div className="rounded-xl border border-indigo-500/30 bg-indigo-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <Calendar className="h-5 w-5 text-indigo-400 shrink-0 mt-0.5" />
+                    <div>
+                      <h4 className="text-xs font-black text-white uppercase tracking-wider">
+                        Automated Release Scheduling
+                      </h4>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        Chapter 1 publishes today; Chapters 2+ unlock automatically every {scheduleIntervalDays} days.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <label className="flex items-center gap-2 text-xs font-bold text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={enableScheduling}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setEnableScheduling(checked);
+                          if (!checked && paidMode === "SCHEDULED") {
+                            setPaidMode("FREE");
+                          }
+                        }}
+                        className="rounded border-white/20 bg-slate-900 text-[#6D5DFB] h-4 w-4"
+                      />
+                      <span>Enable Staggered Release</span>
+                    </label>
+
+                    {enableScheduling && (
+                      <select
+                        value={scheduleIntervalDays}
+                        onChange={(e) => setScheduleIntervalDays(Number(e.target.value))}
+                        className="h-8 rounded-lg border border-white/10 bg-[#020617] px-2 text-xs text-white outline-none"
+                      >
+                        <option value={1}>Every 24 Hours</option>
+                        <option value={2}>Every 2 Days</option>
+                        <option value={3}>Every 3 Days</option>
+                        <option value={7}>Weekly</option>
+                      </select>
+                    )}
+                  </div>
                 </div>
               )}
 

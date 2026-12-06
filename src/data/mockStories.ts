@@ -8,6 +8,7 @@ export interface ChapterData {
   isScheduled?: boolean;
   scheduledPublishAt?: string;
   isFastPass?: boolean;
+  fastPassPermanent?: boolean;
   fastPassPriceSparks?: number;
   fastPassUnlockAt?: string; // countdown
   topAuthorNote?: string;
@@ -26,6 +27,8 @@ export interface StoryData {
   genres: string[];
   rating: "GENERAL" | "TEEN" | "MATURE" | "EXPLICIT";
   status: "ONGOING" | "COMPLETED" | "HIATUS" | "DRAFT";
+  monetizationMode?: "FREE" | "SCHEDULED" | "COMPLETE_PAID";
+  chapterPriceSparks?: number;
   author: {
     id?: string;
     name: string;
