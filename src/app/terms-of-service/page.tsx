@@ -1,19 +1,143 @@
 import { Metadata } from "next";
+import Link from "next/link";
+import { ShieldCheck, Scale, ArrowRight } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Terms of Service — FicForge",
-  description: "Terms of Service on FicForge — Where Stories Are Forged",
+  description:
+    "Terms of Service governing accounts, reading, publishing, memberships, Sparks, and creator features on FicForge.",
 };
 
-const rawHtml = "<section class=\"ff-terms-page\">\n  <style>\n    .ff-terms-page {\n      width: 100%;\n      max-width: 1180px;\n      margin: 0 auto;\n      color: #FFFFFF;\n    }\n\n    .ff-terms-page .label {\n      display: inline-flex;\n      color: #F97316;\n      background: rgba(249, 115, 22, 0.12);\n      border: 1px solid rgba(249, 115, 22, 0.28);\n      border-radius: 999px;\n      padding: 8px 14px;\n      margin-bottom: 16px;\n      font-size: 13px;\n      font-weight: 900;\n      letter-spacing: 0.08em;\n      text-transform: uppercase;\n    }\n\n    .ff-terms-hero {\n      max-width: 980px;\n      margin-bottom: 30px;\n    }\n\n    .ff-terms-hero h1 {\n      color: #FFFFFF;\n      font-size: 56px;\n      line-height: 1.05;\n      margin: 0 0 14px 0;\n      font-weight: 900;\n      letter-spacing: -0.04em;\n    }\n\n    .ff-terms-hero p {\n      color: #CBD5E1;\n      font-size: 18px;\n      line-height: 1.65;\n      margin: 0;\n    }\n\n    .ff-terms-note,\n    .ff-terms-panel,\n    .ff-terms-bottom {\n      background: rgba(15, 23, 42, 0.78);\n      border: 1px solid rgba(255, 255, 255, 0.11);\n      border-radius: 18px;\n      padding: 22px;\n      margin-bottom: 18px;\n    }\n\n    .ff-terms-note {\n      border-color: rgba(249, 115, 22, 0.28);\n      background: rgba(249, 115, 22, 0.08);\n    }\n\n    .ff-terms-note strong {\n      display: block;\n      color: #FFFFFF;\n      font-size: 17px;\n      margin-bottom: 8px;\n      font-weight: 900;\n    }\n\n    .ff-terms-panel h2,\n    .ff-terms-bottom h2 {\n      color: #FFFFFF;\n      font-size: 30px;\n      margin: 0 0 10px 0;\n      font-weight: 900;\n      letter-spacing: -0.02em;\n    }\n\n    .ff-terms-note p,\n    .ff-terms-panel p,\n    .ff-terms-bottom p {\n      color: #94A3B8;\n      font-size: 14px;\n      line-height: 1.75;\n      margin: 0 0 12px 0;\n    }\n\n    .ff-terms-panel ul {\n      margin: 12px 0 0 0;\n      padding-left: 20px;\n      color: #94A3B8;\n      font-size: 14px;\n      line-height: 1.8;\n    }\n\n    .ff-terms-panel li {\n      margin-bottom: 8px;\n    }\n\n    .ff-terms-links {\n      display: flex;\n      flex-wrap: wrap;\n      gap: 10px;\n      margin-top: 18px;\n    }\n\n    .ff-terms-links a {\n      color: #FFFFFF !important;\n      text-decoration: none !important;\n      background: rgba(2, 6, 23, 0.45);\n      border: 1px solid rgba(255, 255, 255, 0.10);\n      border-radius: 10px;\n      padding: 11px 14px;\n      font-size: 13px;\n      font-weight: 900;\n    }\n\n    .ff-terms-links a:hover {\n      color: #FFFFFF !important;\n      border-color: rgba(249, 115, 22, 0.55);\n    }\n\n    @media (max-width: 767px) {\n      .ff-terms-hero h1 {\n        font-size: 40px;\n      }\n\n      .ff-terms-links a {\n        width: 100%;\n        text-align: center;\n      }\n    }\n  </style>\n\n  <div class=\"ff-terms-hero\">\n    <span class=\"label\">FicForge Legal</span>\n    <h1>Terms of Service</h1>\n    <p>\n      These Terms explain the basic rules for using FicForge, including accounts, publishing, community activity, Premium memberships, Sparks, creator support, and platform boundaries.\n    </p>\n  </div>\n\n  <div class=\"ff-terms-note\">\n    <strong>Important note</strong>\n    <p>\n      This page is a working Terms of Service for FicForge. It will be reviewed and updated as the platform grows.\n    </p>\n  </div>\n\n  <div class=\"ff-terms-panel\">\n    <h2>1. Acceptance of these Terms</h2>\n    <p>\n      By accessing or using FicForge, you agree to follow these Terms, our Content Policy, Privacy Policy, DMCA & Copyright Policy, community rules, and any other platform rules that apply to your use of the service.\n    </p>\n    <p>\n      If you do not agree with these Terms, you should not use FicForge.\n    </p>\n  </div>\n\n  <div class=\"ff-terms-panel\">\n    <h2>2. What FicForge is</h2>\n    <p>\n      FicForge is a fiction platform for readers, fanfiction writers, original fiction authors, serialized storytelling, creator profiles, community discussion, and approved creator-support features.\n    </p>\n    <p>\n      FicForge is built around stories first. Community features, Premium memberships, Sparks, forums, support tools, and creator systems exist to support the reading and writing experience.\n    </p>\n  </div>\n\n  <div class=\"ff-terms-panel\">\n    <h2>3. Accounts and user responsibility</h2>\n    <p>\n      You may need an account to publish stories, comment, participate in forums, use Premium features, purchase Sparks, or access creator tools.\n    </p>\n    <ul>\n      <li>You are responsible for keeping your login information secure.</li>\n      <li>You may not impersonate another person, creator, company, moderator, or rights-holder.</li>\n      <li>You may not use FicForge for spam, fraud, abuse, harassment, or illegal activity.</li>\n      <li>FicForge may limit, suspend, or remove accounts that violate platform rules.</li>\n    </ul>\n  </div>\n\n  <div class=\"ff-terms-panel\">\n    <h2>4. User content</h2>\n    <p>\n      Users may publish or submit stories, chapters, titles, descriptions, tags, covers, profile text, comments, forum posts, reviews, messages, reports, and other content through FicForge.\n    </p>\n    <p>\n      You are responsible for the content you post. By submitting content to FicForge, you confirm that you have the rights or permission needed to share it, or that your use is otherwise allowed under applicable rules.\n    </p>\n    <p>\n      FicForge may remove, restrict, label, moderate, or review content that violates platform rules, creates legal risk, receives credible reports, or appears unsafe for the platform.\n    </p>\n  </div>\n\n  <div class=\"ff-terms-panel\">\n    <h2>5. Creator ownership and platform license</h2>\n    <p>\n      Creators keep ownership of the original content they create, subject to any rights they do not own. By posting content on FicForge, you give FicForge permission to host, display, store, format, distribute, promote, and make your content available through the platform.\n    </p>\n    <p>\n      This permission is necessary for FicForge to operate the website, show your stories to readers, display your profile, support browsing, show search results, and run platform features.\n    </p>\n  </div>\n\n  <div class=\"ff-terms-panel\">\n    <h2>6. Fanfiction boundaries</h2>\n    <p>\n      FicForge welcomes fanfiction, but fanfiction has different boundaries from original fiction.\n    </p>\n    <ul>\n      <li>Fanfiction chapters remain free to read on FicForge.</li>\n      <li>Fanfiction chapters cannot be sold, locked, Fast Passed, or offered as paid early access.</li>\n      <li>Creators may not offer paid fanfiction rewards, bonus scenes, continuations, fandom-specific updates, or chapter access in exchange for payment.</li>\n      <li>General profile support must not be presented as payment for a specific fanfiction work, chapter, fandom, ship, character, update, continuation, or reward.</li>\n    </ul>\n  </div>\n\n  <div class=\"ff-terms-panel\">\n    <h2>7. Original fiction and monetization</h2>\n    <p>\n      Original fiction may be eligible for broader monetization features as FicForge develops. This may include approved creator support, future original-fiction tools, and other platform systems.\n    </p>\n    <p>\n      FicForge may review stories, accounts, creator activity, payment activity, and monetization eligibility before allowing or continuing access to creator earning features.\n    </p>\n  </div>\n\n  <div class=\"ff-terms-panel\">\n    <h2>8. Premium memberships</h2>\n    <p>\n      FicForge Premium memberships may provide benefits such as monthly Sparks, bonus Sparks, ad-free experience, profile/status perks, priority support, member updates, polls, reading tools, and early access to selected platform features.\n    </p>\n    <p>\n      Premium is a platform membership. It is not paid fanfiction access and does not allow users to bypass FicForge content, copyright, payment, or community rules.\n    </p>\n  </div>\n\n  <div class=\"ff-terms-panel\">\n    <h2>9. Sparks</h2>\n    <p>\n      Sparks are FicForge’s platform currency. Sparks may be purchased, included with Premium memberships, awarded as bonuses, or made available through approved platform features.\n    </p>\n    <ul>\n      <li>Sparks may only be used through approved FicForge features.</li>\n      <li>Purchased Sparks, bonus Sparks, promotional Sparks, and membership Sparks may have different refund, payout, review, and eligibility rules.</li>\n      <li>For eligible creator support, 100 eligible Sparks equals $1.00 before FicForge’s 9% platform fee and before payment-provider, refund, tax, account-review, or processing issues.</li>\n      <li>FicForge applies a 9% platform fee to eligible creator-support and monetized creator earnings. Creators keep 91% of eligible support value before other applicable deductions or reviews.</li>\n    </ul>\n  </div>\n\n  <div class=\"ff-terms-panel\">\n    <h2>10. Payments, refunds, and payout reviews</h2>\n    <p>\n      Payments for Premium memberships, Sparks, creator support, and other paid features may be processed through third-party payment providers.\n    </p>\n    <p>\n      FicForge may review transactions for fraud, abuse, refund risk, chargebacks, account issues, policy violations, payment-provider requirements, or legal concerns.\n    </p>\n    <p>\n      Creator payouts may be delayed, adjusted, denied, or reviewed if there are account problems, refund issues, suspicious activity, eligibility concerns, or policy violations.\n    </p>\n  </div>\n\n  <div class=\"ff-terms-panel\">\n    <h2>11. Community rules</h2>\n    <p>\n      FicForge users may participate in comments, reviews, forums, discussions, creator spaces, and other community features.\n    </p>\n    <ul>\n      <li>Criticism and disagreement are allowed when done respectfully.</li>\n      <li>Harassment, threats, doxxing, impersonation, spam, targeted abuse, and malicious behavior are not allowed.</li>\n      <li>Users may not pressure creators into unsafe, illegal, or rule-breaking content.</li>\n      <li>Users may not use community areas to sell fanfiction chapters or paid fanfiction rewards.</li>\n    </ul>\n  </div>\n\n  <div class=\"ff-terms-panel\">\n    <h2>12. Copyright, plagiarism, and takedowns</h2>\n    <p>\n      FicForge respects creator rights and copyright concerns. Users may not upload stolen work, impersonate creators, repost another person’s writing without permission, or falsely claim ownership of content.\n    </p>\n    <p>\n      Copyright complaints should be submitted through the DMCA & Copyright page. FicForge may remove or restrict content while reviewing credible copyright, plagiarism, or rights-holder concerns.\n    </p>\n  </div>\n\n  <div class=\"ff-terms-panel\">\n    <h2>13. Moderation and enforcement</h2>\n    <p>\n      FicForge may moderate content, restrict features, remove posts, suspend accounts, limit monetization, hide content, issue warnings, or take other action when users violate platform rules or create risk for the platform.\n    </p>\n    <p>\n      Users may be able to appeal certain moderation decisions through the Moderation & Appeals process.\n    </p>\n  </div>\n\n  <div class=\"ff-terms-panel\">\n    <h2>14. Platform availability and changes</h2>\n    <p>\n      FicForge is being built in stages. Features may change, pause, launch, be removed, or be adjusted as the platform develops.\n    </p>\n    <p>\n      FicForge does not guarantee that every feature will always be available, uninterrupted, error-free, or unchanged.\n    </p>\n  </div>\n\n  <div class=\"ff-terms-panel\">\n    <h2>15. No guarantee of success</h2>\n    <p>\n      FicForge does not guarantee that creators will receive readers, followers, earnings, rankings, promotion, visibility, or payouts. Reader activity, creator support, and platform discovery may vary.\n    </p>\n  </div>\n\n  <div class=\"ff-terms-panel\">\n    <h2>16. Contact</h2>\n    <p>\n      Questions about these Terms can be sent through FicForge’s Contact Support page.\n    </p>\n\n    <div class=\"ff-terms-links\">\n      <a href=\"/support/\">Contact Support</a>\n      <a href=\"/content-policy/\">Content Policy</a>\n      <a href=\"/privacy-policy/\">Privacy Policy</a>\n      <a href=\"/dmca-policy/\">DMCA & Copyright</a>\n      <a href=\"/moderation-appeals/\">Moderation & Appeals</a>\n    </div>\n  </div>\n\n  <div class=\"ff-terms-bottom\">\n    <h2>FicForge Terms of Service</h2>\n    <p>\n      These Terms are part of FicForge’s platform foundation and should be updated as the site grows, especially as memberships, Sparks, creator tools, forums, monetization, and payout systems become more advanced.\n    </p>\n  </div>\n</section>\n";
+const SECTIONS = [
+  {
+    title: "1. Agreement and Eligibility",
+    paragraphs: [
+      "These Terms of Service (“Terms”) govern access to FicForge (“FicForge”, “we”, “our”), including reading, publishing, user profiles, memberships, virtual Sparks, and creator features.",
+      "By creating an account or using the service, you agree to these Terms as well as our Content Policy, Privacy Policy, DMCA & Copyright Policy, Moderation & Appeals Policy, and applicable Creator & Payment Terms. You must meet the minimum age applicable in your location and any additional age requirements for restricted content or payment functions. If you do not agree, do not use the service.",
+    ],
+  },
+  {
+    title: "2. Accounts and Security",
+    paragraphs: [
+      "Provide accurate registration details, safeguard your login credentials, and notify us promptly via Support if you suspect unauthorized access to your account.",
+      "You may not impersonate others, sell or transfer accounts without authorization, evade moderation restrictions, or use automated systems to scrape or abuse the service. Username handles may only be changed once every 30 days to protect public author links and prevent impersonation. We may apply proportionate restrictions while investigating security or policy concerns.",
+    ],
+  },
+  {
+    title: "3. Writer Content and Ownership",
+    paragraphs: [
+      "You retain 100% of the rights you own in text, artwork, covers, and other materials you upload. Posting on FicForge does not transfer ownership of your original work to us.",
+      "You grant FicForge a non-exclusive, worldwide, royalty-free license solely as needed to host, reproduce, display, format, deliver, cache, index, and promote your content in connection with operating the service, subject to your publishing settings and applicable law. This license ends when content is removed, except for reasonable backups, transaction/moderation records, prior authorized sharing, and legal obligations.",
+      "You represent that you own the content or have a lawful basis to upload and share it. Fanfiction authors do not acquire ownership of third-party characters or settings merely by publishing a fan work.",
+    ],
+  },
+  {
+    title: "4. Publishing Categories & Boundaries",
+    paragraphs: [
+      "Fanfiction chapters must remain free to access. Writers may not charge Sparks or require memberships for access to fanfiction chapters, early fanfiction chapters, or exclusive fanfiction content.",
+      "Eligible original or properly licensed fiction may offer paid early access (Fast Pass) only through features expressly enabled by FicForge. All writers must apply accurate content ratings (General, Teen, Mature, or Explicit 18+), relevant warnings, and tags, and comply with our Content Policy.",
+    ],
+  },
+  {
+    title: "5. Sparks, Memberships and Purchases",
+    paragraphs: [
+      "Sparks are limited-use digital platform units for supported features; they are not bank deposits, investments, securities, or transferable cash. Consumer purchase prices, bonus Sparks, and applicable checkout terms are displayed clearly at checkout before you pay.",
+      "Platform memberships (Reader, Supporter, Forge Plus, and Forge Elite) renew according to the term and price disclosed at checkout until canceled. Cancellation stops future renewal charges but does not ordinarily reverse an already completed charge except where required by law or our published refund terms. Creator earnings are distinct from consumer Sparks balances and are governed by the Creator Payout & Agreement terms (82% Creator / 18% Platform share on eligible monetization).",
+    ],
+  },
+  {
+    title: "6. Conduct and Enforcement",
+    paragraphs: [
+      "Users must not post unlawful or infringing material, plagiarize, threaten, dox, stalk, commit fraud, share malicious software, or interfere with the service.",
+      "FicForge may label, age-gate, restrict, hide, or remove content; limit features; suspend or terminate accounts; and preserve relevant evidence when reasonably necessary. Where lawful and practical, we provide the reason for an enforcement action and an in-account appeal route.",
+    ],
+  },
+  {
+    title: "7. Service Availability and Changes",
+    paragraphs: [
+      "We may modify features, correct errors, or temporarily interrupt service for maintenance and security. We do not guarantee uninterrupted operation, any level of readership, visibility, or creator earnings.",
+      "We will provide appropriate notice of material changes when required. Nothing in these Terms excludes rights or liabilities that cannot lawfully be excluded.",
+    ],
+  },
+  {
+    title: "8. Contact & Related Policies",
+    paragraphs: [
+      "Questions about these Terms, account issues, or legal inquiries may be submitted through the FicForge Support Hub.",
+    ],
+  },
+];
 
-export default function Page() {
+export default function TermsOfServicePage() {
   return (
-    <div className="min-h-screen bg-[#050B16] text-white py-10 px-4 sm:px-6">
-      <div
-        className="max-w-[1180px] mx-auto"
-        dangerouslySetInnerHTML={{ __html: rawHtml }}
-      />
+    <div className="min-h-screen bg-[#050B16] text-white py-12 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-[1040px] mx-auto space-y-8">
+        <header className="space-y-4">
+          <span className="inline-flex items-center gap-2 rounded-full border border-orange-500/30 bg-orange-500/10 px-3.5 py-1 text-xs font-black uppercase tracking-wider text-orange-400">
+            <Scale className="h-3.5 w-3.5" /> FicForge Legal
+          </span>
+          <h1 className="text-4xl sm:text-5xl font-black tracking-tight text-white">
+            Terms of Service
+          </h1>
+          <p className="text-base text-slate-300 leading-relaxed max-w-3xl">
+            These Terms explain the rules for using FicForge, including accounts, original &amp; fanfiction publishing, memberships, Sparks, creator earnings, and platform enforcement.
+          </p>
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 font-mono">
+            <span className="rounded-lg border border-white/10 bg-slate-900/80 px-3 py-1.5">
+              Effective Date: December 2026
+            </span>
+            <span className="rounded-lg border border-white/10 bg-slate-900/80 px-3 py-1.5">
+              Version: v1.0
+            </span>
+          </div>
+        </header>
+
+        <div className="rounded-2xl border border-indigo-500/30 bg-indigo-950/25 p-5 flex items-start gap-3">
+          <ShieldCheck className="h-5 w-5 text-indigo-400 shrink-0 mt-0.5" />
+          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <strong className="text-white">Summary of Key Rules:</strong> Creators keep 100% ownership of their original work. Fanfiction chapters always remain free to read. Eligible creator earnings follow an <strong className="text-amber-300">82% Creator / 18% Platform</strong> share.
+          </p>
+        </div>
+
+        <div className="space-y-4">
+          {SECTIONS.map((sec) => (
+            <section
+              key={sec.title}
+              className="rounded-2xl border border-white/10 bg-slate-900/80 p-6 sm:p-7 space-y-3"
+            >
+              <h2 className="text-xl font-black text-white">{sec.title}</h2>
+              {sec.paragraphs.map((p, idx) => (
+                <p key={idx} className="text-sm text-slate-300 leading-relaxed">
+                  {p}
+                </p>
+              ))}
+            </section>
+          ))}
+        </div>
+
+        <footer className="rounded-2xl border border-white/10 bg-slate-900/90 p-6 space-y-4">
+          <h3 className="text-lg font-black text-white">Related Policies &amp; Support</h3>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/content-policy" className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-slate-950/70 px-4 py-2.5 text-xs font-bold text-slate-200 hover:border-orange-500/50 hover:text-white transition-all">
+              Content Policy <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+            <Link href="/privacy-policy" className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-slate-950/70 px-4 py-2.5 text-xs font-bold text-slate-200 hover:border-orange-500/50 hover:text-white transition-all">
+              Privacy Policy <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+            <Link href="/dmca-policy" className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-slate-950/70 px-4 py-2.5 text-xs font-bold text-slate-200 hover:border-orange-500/50 hover:text-white transition-all">
+              DMCA &amp; Copyright <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+            <Link href="/creator-payout-faq" className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-slate-950/70 px-4 py-2.5 text-xs font-bold text-slate-200 hover:border-orange-500/50 hover:text-white transition-all">
+              Creator Agreement &amp; Payouts <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+            <Link href="/sparks-faq" className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-slate-950/70 px-4 py-2.5 text-xs font-bold text-slate-200 hover:border-orange-500/50 hover:text-white transition-all">
+              Sparks &amp; Membership Rules <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+            <Link href="/support" className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] px-4 py-2.5 text-xs font-black text-white shadow-lg hover:opacity-95 transition-all">
+              Contact Support <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </footer>
+      </div>
     </div>
   );
 }
