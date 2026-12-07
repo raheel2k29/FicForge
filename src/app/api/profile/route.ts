@@ -4,6 +4,32 @@ import { prisma } from "@/lib/prisma";
 import { mapDbTierToSessionTier } from "@/lib/commerce";
 
 const MAX_DATA_URL_LENGTH = 700_000;
+const USERNAME_COOLDOWN_DAYS = 30;
+const USERNAME_COOLDOWN_MS = USERNAME_COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
+
+function getUsernameCooldownInfo(usernameChangedAt: Date | null | undefined) {
+  if (!usernameChangedAt) {
+    return {
+      canChangeUsername: true,
+      nextUsernameChangeAt: null as string | null,
+      daysRemaining: 0,
+    };
+  }
+  const nextAllowedMs = usernameChangedAt.getTime() + USERNAME_COOLDOWN_MS;
+  const remainingMs = nextAllowedMs - Date.now();
+  if (remainingMs <= 0) {
+    return {
+      canChangeUsername: true,
+      nextUsernameChangeAt: null as string | null,
+      daysRemaining: 0,
+    };
+  }
+  return {
+    canChangeUsername: false,
+    nextUsernameChangeAt: new Date(nextAllowedMs).toISOString(),
+    daysRemaining: Math.ceil(remainingMs / (24 * 60 * 60 * 1000)),
+  };
+}
 
 function sanitizeOptionalString(val: unknown, maxLen: number): string | null {
   if (typeof val !== "string") return null;
@@ -74,6 +100,7 @@ export async function GET() {
           dbUser.membership && dbUser.membership.status === "ACTIVE"
             ? mapDbTierToSessionTier(dbUser.membership.tier)
             : "FREE",
+        ...getUsernameCooldownInfo(dbUser.usernameChangedAt),
       },
     });
   } catch (error: any) {
@@ -110,6 +137,7 @@ export async function PATCH(request: Request) {
     }
 
     let nextUsername = dbUser.username;
+    let usernameWasChanged = false;
     if (typeof body.username === "string") {
       const cleaned = body.username.trim().replace(/^@+/, "").toLowerCase();
       if (!/^[a-z0-9_-]{3,30}$/.test(cleaned)) {
@@ -119,6 +147,18 @@ export async function PATCH(request: Request) {
         );
       }
       if (cleaned !== dbUser.username) {
+        const cooldown = getUsernameCooldownInfo(dbUser.usernameChangedAt);
+        if (!cooldown.canChangeUsername) {
+          const nextDate = cooldown.nextUsernameChangeAt
+            ? new Date(cooldown.nextUsernameChangeAt).toLocaleDateString()
+            : "later";
+          return NextResponse.json(
+            {
+              error: `You can only change your username once every ${USERNAME_COOLDOWN_DAYS} days. Next change available on ${nextDate} (${cooldown.daysRemaining} day${cooldown.daysRemaining === 1 ? "" : "s"} left).`,
+            },
+            { status: 429 }
+          );
+        }
         const existing = await prisma.user.findUnique({ where: { username: cleaned } });
         if (existing && existing.id !== dbUser.id) {
           return NextResponse.json(
@@ -127,6 +167,7 @@ export async function PATCH(request: Request) {
           );
         }
         nextUsername = cleaned;
+        usernameWasChanged = true;
       }
     }
 
@@ -147,10 +188,15 @@ export async function PATCH(request: Request) {
     const kofiUrl = sanitizeOptionalString(body.kofiUrl, 240);
     const website = sanitizeOptionalString(body.website, 240);
 
+    const nextUsernameChangedAt = usernameWasChanged ? new Date() : dbUser.usernameChangedAt;
+
     const [, updatedProfile] = await prisma.$transaction([
       prisma.user.update({
         where: { id: dbUser.id },
-        data: { username: nextUsername },
+        data: {
+          username: nextUsername,
+          ...(usernameWasChanged ? { usernameChangedAt: nextUsernameChangedAt } : {}),
+        },
       }),
       prisma.profile.upsert({
         where: { userId: dbUser.id },
@@ -217,6 +263,7 @@ export async function PATCH(request: Request) {
         website: updatedProfile.website || "",
         membershipPlan: activeMembership,
         membershipTier: liveTier,
+        ...getUsernameCooldownInfo(nextUsernameChangedAt),
       },
     });
   } catch (error: any) {

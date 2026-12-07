@@ -35,6 +35,9 @@ type ProfileFormState = {
   website: string;
   membershipPlan: string;
   membershipTier: string;
+  canChangeUsername: boolean;
+  nextUsernameChangeAt: string | null;
+  daysRemaining: number;
 };
 
 const EMPTY_PROFILE: ProfileFormState = {
@@ -52,6 +55,9 @@ const EMPTY_PROFILE: ProfileFormState = {
   website: "",
   membershipPlan: "FREE",
   membershipTier: "FREE",
+  canChangeUsername: true,
+  nextUsernameChangeAt: null,
+  daysRemaining: 0,
 };
 
 async function compressImageFile(
@@ -121,6 +127,9 @@ export default function EditProfilePage() {
             website: data.profile.website || "",
             membershipPlan: data.profile.membershipPlan || "FREE",
             membershipTier: data.profile.membershipTier || "FREE",
+            canChangeUsername: data.profile.canChangeUsername ?? true,
+            nextUsernameChangeAt: data.profile.nextUsernameChangeAt ?? null,
+            daysRemaining: data.profile.daysRemaining ?? 0,
           });
         } else {
           setFeedback({
@@ -226,6 +235,9 @@ export default function EditProfilePage() {
           patreonUrl: data.profile.patreonUrl || "",
           kofiUrl: data.profile.kofiUrl || "",
           website: data.profile.website || "",
+          canChangeUsername: data.profile.canChangeUsername ?? prev.canChangeUsername,
+          nextUsernameChangeAt: data.profile.nextUsernameChangeAt ?? prev.nextUsernameChangeAt,
+          daysRemaining: data.profile.daysRemaining ?? prev.daysRemaining,
         }));
       }
 
@@ -512,12 +524,26 @@ export default function EditProfilePage() {
                         </div>
 
                         <div>
-                          <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                            Username / Handle
-                          </label>
+                          <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <label className="text-xs font-bold text-slate-300">
+                              Username / Handle
+                            </label>
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                form.canChangeUsername
+                                  ? "bg-amber-500/10 text-amber-300 border-amber-500/30"
+                                  : "bg-rose-500/10 text-rose-300 border-rose-500/30"
+                              }`}
+                            >
+                              {form.canChangeUsername
+                                ? "1 change / 30 days"
+                                : `Locked (${form.daysRemaining}d left)`}
+                            </span>
+                          </div>
                           <input
                             type="text"
                             value={form.username}
+                            disabled={!form.canChangeUsername}
                             onChange={(e) =>
                               setForm({
                                 ...form,
@@ -526,11 +552,21 @@ export default function EditProfilePage() {
                             }
                             maxLength={30}
                             placeholder="username"
-                            className="w-full rounded-xl border border-white/10 bg-slate-950/70 px-4 py-3 text-sm font-mono text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none"
+                            className="w-full rounded-xl border border-white/10 bg-slate-950/70 px-4 py-3 text-sm font-mono text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                           />
-                          <p className="text-[11px] text-slate-500 mt-1">
-                            3-30 characters: lowercase letters, numbers, underscores, or hyphens.
-                          </p>
+                          {form.canChangeUsername ? (
+                            <p className="text-[11px] text-slate-500 mt-1">
+                              3-30 chars (a-z, 0-9, _, -). Can only be changed once every 30 days; old /author/@handle links will update.
+                            </p>
+                          ) : (
+                            <p className="text-[11px] text-rose-300/90 mt-1">
+                              Username was recently changed. Next change available on{" "}
+                              {form.nextUsernameChangeAt
+                                ? new Date(form.nextUsernameChangeAt).toLocaleDateString()
+                                : "next month"}{" "}
+                              ({form.daysRemaining} day{form.daysRemaining === 1 ? "" : "s"} remaining).
+                            </p>
+                          )}
                         </div>
 
                         <div>

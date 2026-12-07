@@ -23,8 +23,9 @@ model User {
   id            String    @id @default(cuid())
   email         String    @unique
   passwordHash  String?
-  username      String    @unique
-  role          UserRole  @default(READER)
+  username          String    @unique
+  usernameChangedAt DateTime?
+  role              UserRole  @default(READER)
   isVerified    Boolean   @default(false)
   commentMutedUntil DateTime?
   commentMuteReason String?
