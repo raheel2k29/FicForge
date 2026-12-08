@@ -9,6 +9,8 @@ import { StoryData } from "@/data/mockStories";
 import { MIN_FAST_PASS_SPARKS } from "@/lib/commerce";
 import { isStoryPaidEligible, StoryMonetizationMode } from "@/lib/storyPaidHelper";
 import WriterAuthGate from "@/components/WriterAuthGate";
+import CreatorStudioHeader from "@/components/CreatorStudioHeader";
+import { useStudioI18n } from "@/lib/studioI18n";
 import {
   Sparkles,
   ArrowLeft,
@@ -29,6 +31,7 @@ import {
 
 export default function NewStoryWizardPage() {
   const router = useRouter();
+  const { dir, t } = useStudioI18n();
 
   // Wizard Form State
   const [title, setTitle] = useState("");
@@ -254,27 +257,28 @@ export default function NewStoryWizardPage() {
       title="Create a New Story"
       description="Sign in to your writer account to access the Story Creation Wizard, upload original covers, and define your story classification."
     >
-      <div className="min-h-screen bg-[#050B16] text-white py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-[1040px] mx-auto">
+      <div dir={dir} className="min-h-screen bg-[#050B16] text-white">
+        <CreatorStudioHeader />
+      <div className="max-w-[1040px] mx-auto py-12 px-4 sm:px-6 lg:px-8">
         
         {/* Back Link */}
         <Link
           href="/my-stories"
           className="inline-flex items-center gap-2 text-xs font-bold text-slate-400 hover:text-white transition-colors mb-6"
         >
-          <ArrowLeft className="h-4 w-4" /> Back to My Stories
+          <ArrowLeft className="h-4 w-4" /> {t("navStories")}
         </Link>
 
         {/* Header */}
         <div className="border-b border-white/10 pb-6 mb-8">
           <span className="text-xs font-black tracking-widest uppercase text-[#F97316]">
-            STORY CREATION WIZARD
+            {t("studioTitle")}
           </span>
           <h1 className="text-3xl sm:text-4xl font-black text-white mt-1">
-            Forge a New Story
+            {t("newStoryPageTitle")}
           </h1>
           <p className="mt-2 text-sm text-slate-400">
-            Define your story's universe, classification, audience rating, and cover presentation.
+            {t("newStoryPageSubtitle")}
           </p>
         </div>
 

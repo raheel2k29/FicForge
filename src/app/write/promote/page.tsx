@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState, useEffect, Suspense, useMemo } from "react";
 import WriterAuthGate from "@/components/WriterAuthGate";
 import CreatorStudioHeader from "@/components/CreatorStudioHeader";
+import { useStudioI18n } from "@/lib/studioI18n";
 import { getAllStories, syncStoriesWithServer, filterStoriesForAuthor } from "@/lib/storyStore";
 import { getCurrentUser, UserSession } from "@/lib/authStore";
 import {
@@ -40,6 +41,7 @@ import {
 } from "lucide-react";
 
 function PromotionDashboardContent() {
+  const { dir, t } = useStudioI18n();
   const searchParams = useSearchParams();
   const storySlugParam = searchParams.get("storySlug");
 
@@ -167,7 +169,7 @@ function PromotionDashboardContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#050B16] text-white">
+    <div dir={dir} className="min-h-screen bg-[#050B16] text-white">
       <CreatorStudioHeader currentTab="spotlight" />
       <div className="max-w-[1240px] mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-8">
         
@@ -200,10 +202,10 @@ function PromotionDashboardContent() {
             CREATOR DISCOVERY ENGINE
           </span>
           <h1 className="text-3xl sm:text-4xl font-black text-white mt-1">
-            Homepage Spotlight Promotions
+            {t("spotlightPageTitle")}
           </h1>
           <p className="mt-2 text-sm text-slate-400 max-w-2xl leading-relaxed">
-            Redeem monthly membership promotion credits to feature your story on the FicForge Homepage & Discovery Showcase at <strong className="text-amber-300">2 credits per day</strong>. Flexible durations and anti-monopoly cooldowns ensure equal, fair visibility for all community writers.
+            {t("spotlightPageSubtitle")}
           </p>
         </div>
 

@@ -7,6 +7,7 @@ import CreatorStudioHeader from "@/components/CreatorStudioHeader";
 import { getAllStories, syncStoriesWithServer, deleteStory, filterStoriesForAuthor } from "@/lib/storyStore";
 import { getActiveSpotlights, getPromoCredits, syncSpotlightsWithServer } from "@/lib/promotionStore";
 import { getCurrentUser, UserSession } from "@/lib/authStore";
+import { useStudioI18n } from "@/lib/studioI18n";
 import { StoryData } from "@/data/mockStories";
 import {
   PenTool,
@@ -31,6 +32,7 @@ export default function WriterPortalPage() {
   const [user, setUser] = useState<UserSession | null>(null);
   const [activeSpotlights, setActiveSpotlights] = useState<any[]>([]);
   const [credits, setCredits] = useState(2);
+  const { dir, t } = useStudioI18n();
 
   useEffect(() => {
     try {
@@ -114,7 +116,7 @@ export default function WriterPortalPage() {
       title="Creator Studio Login Required"
       description="Sign in or use 1-click test login to access your Creator Studio, stories, chapter editors, and spotlight promotions."
     >
-      <div className="min-h-screen bg-[#050B16] text-white">
+      <div dir={dir} className="min-h-screen bg-[#050B16] text-white">
         
         {/* Unified Studio Navigation Header */}
         <CreatorStudioHeader currentTab="dashboard" />
@@ -135,14 +137,14 @@ export default function WriterPortalPage() {
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <h1 className="text-2xl sm:text-3xl font-black text-white">
-                      Welcome back, {user?.name || "Valerius Frost"}
+                      {t("welcomeBack")}, {user?.name || "Valerius Frost"}
                     </h1>
                     <span className="rounded-full bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/40 px-3 py-0.5 text-xs font-black text-amber-300">
                       ✦ {user?.membershipTier ? `Forge ${user.membershipTier}` : "Forge Plus"} Creator
                     </span>
                   </div>
                   <p className="mt-1 text-xs sm:text-sm text-slate-300">
-                    Your author command center. Manage your serialized catalog, publish new chapters, and grow your audience.
+                    {t("dashboardSubtitle")}
                   </p>
                 </div>
               </div>
@@ -152,14 +154,14 @@ export default function WriterPortalPage() {
                   href="/write/chapter"
                   className="rounded-xl bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] px-5 py-3 text-xs font-black text-white shadow-lg shadow-indigo-600/30 hover:opacity-95 transition-all inline-flex items-center gap-2"
                 >
-                  <Plus className="h-4 w-4" /> Write Chapter
+                  <Plus className="h-4 w-4" /> {t("writeChapterBtn")}
                 </Link>
 
                 <Link
                   href="/write/new"
                   className="rounded-xl border border-white/20 bg-slate-800/80 px-4 py-3 text-xs font-bold text-slate-200 hover:text-white transition-all inline-flex items-center gap-1.5"
                 >
-                  <PenTool className="h-3.5 w-3.5 text-orange-400" /> New Story
+                  <PenTool className="h-3.5 w-3.5 text-orange-400" /> {t("newStoryBtn")}
                 </Link>
               </div>
             </div>
@@ -170,48 +172,48 @@ export default function WriterPortalPage() {
             
             <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5 shadow-xl hover:border-white/20 transition-all">
               <div className="flex items-center justify-between text-slate-400 mb-3">
-                <span className="text-xs font-bold uppercase tracking-wider">Stories Published</span>
+                <span className="text-xs font-bold uppercase tracking-wider">{t("storiesPublished")}</span>
                 <BookOpen className="h-4 w-4 text-[#6D5DFB]" />
               </div>
               <p className="text-3xl font-black text-white">{stories.length}</p>
               <span className="text-[11px] text-slate-400 mt-1 block">
-                {totalChapters} total chapters active
+                {totalChapters} {t("totalChaptersActive")}
               </span>
             </div>
 
             <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5 shadow-xl hover:border-white/20 transition-all">
               <div className="flex items-center justify-between text-slate-400 mb-3">
-                <span className="text-xs font-bold uppercase tracking-wider">Total Words Written</span>
+                <span className="text-xs font-bold uppercase tracking-wider">{t("totalWordsWritten")}</span>
                 <PenTool className="h-4 w-4 text-emerald-400" />
               </div>
               <p className="text-3xl font-black text-white">
                 {totalWords.toLocaleString()}
               </p>
               <span className="text-[11px] text-slate-400 mt-1 block">
-                Across all published works
+                {t("acrossWorks")}
               </span>
             </div>
 
             <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5 shadow-xl hover:border-white/20 transition-all">
               <div className="flex items-center justify-between text-slate-400 mb-3">
-                <span className="text-xs font-bold uppercase tracking-wider">Total Reader Views</span>
+                <span className="text-xs font-bold uppercase tracking-wider">{t("totalReaderViews")}</span>
                 <Eye className="h-4 w-4 text-blue-400" />
               </div>
               <p className="text-3xl font-black text-white">
                 {totalViews.toLocaleString()}
               </p>
               <span className="text-[11px] text-emerald-400 mt-1 block">
-                ♥ {totalLikes.toLocaleString()} story bookmarks
+                ♥ {totalLikes.toLocaleString()} {t("readerLikes")}
               </span>
             </div>
 
             <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-950/20 via-slate-900 to-slate-900 p-5 shadow-xl hover:border-amber-500/50 transition-all">
               <div className="flex items-center justify-between text-amber-400 mb-3">
-                <span className="text-xs font-bold uppercase tracking-wider">Spotlight Credits</span>
+                <span className="text-xs font-bold uppercase tracking-wider">{t("navSpotlight")}</span>
                 <Sparkles className="h-4 w-4 text-amber-400" />
               </div>
               <p className="text-3xl font-black text-white">
-                {credits} {credits === 1 ? "Credit" : "Credits"}
+                {credits} {credits === 1 ? t("creditSingular") : t("creditsLabel")}
               </p>
               <span className="text-[11px] text-amber-300 mt-1 block">
                 {activeSpotlights.length} live on Homepage
@@ -232,9 +234,9 @@ export default function WriterPortalPage() {
               </div>
               <div>
                 <h4 className="text-sm font-bold text-white group-hover:text-indigo-300 transition-colors">
-                  Write Chapter
+                  {t("toolWriteChapterTitle")}
                 </h4>
-                <p className="text-[11px] text-slate-400">Word count & autosave</p>
+                <p className="text-[11px] text-slate-400">{t("toolWriteChapterDesc")}</p>
               </div>
             </Link>
 
@@ -247,9 +249,9 @@ export default function WriterPortalPage() {
               </div>
               <div>
                 <h4 className="text-sm font-bold text-white group-hover:text-emerald-300 transition-colors">
-                  Bulk Chapter Importer
+                  {t("toolBulkImportTitle")}
                 </h4>
-                <p className="text-[11px] text-slate-400">Import up to 50+ chapters</p>
+                <p className="text-[11px] text-slate-400">{t("toolBulkImportDesc")}</p>
               </div>
             </Link>
 
@@ -262,9 +264,9 @@ export default function WriterPortalPage() {
               </div>
               <div>
                 <h4 className="text-sm font-bold text-white group-hover:text-amber-300 transition-colors">
-                  Spotlight Promotion
+                  {t("toolSpotlightTitle")}
                 </h4>
-                <p className="text-[11px] text-slate-400">7-Day Homepage Showcase</p>
+                <p className="text-[11px] text-slate-400">{t("toolSpotlightDesc")}</p>
               </div>
             </Link>
 
@@ -277,9 +279,9 @@ export default function WriterPortalPage() {
               </div>
               <div>
                 <h4 className="text-sm font-bold text-white group-hover:text-orange-300 transition-colors">
-                  Creator Vault & Payouts
+                  {t("toolEarningsTitle")}
                 </h4>
-                <p className="text-[11px] text-slate-400">Tips, Fast Pass & Withdrawals</p>
+                <p className="text-[11px] text-slate-400">{t("toolEarningsDesc")}</p>
               </div>
             </Link>
 
@@ -292,15 +294,15 @@ export default function WriterPortalPage() {
             <div className="lg:col-span-7 space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-lg font-black text-white">Your Serialized Stories</h3>
-                  <p className="text-xs text-slate-400">Manage drafts, add chapters, or launch promotions.</p>
+                  <h3 className="text-lg font-black text-white">{t("myCatalogHeading")}</h3>
+                  <p className="text-xs text-slate-400">{t("myStoriesSubtitle")}</p>
                 </div>
 
                 <Link
                   href="/my-stories"
                   className="text-xs font-bold text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
                 >
-                  View All in Workshop <ArrowRight className="h-3 w-3" />
+                  {t("viewAllStories")} <ArrowRight className="h-3 w-3" />
                 </Link>
               </div>
 

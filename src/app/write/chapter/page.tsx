@@ -9,6 +9,8 @@ import { StoryData, ChapterData } from "@/data/mockStories";
 import { MIN_FAST_PASS_SPARKS } from "@/lib/commerce";
 import { isStoryPaidEligible, StoryMonetizationMode } from "@/lib/storyPaidHelper";
 import WriterAuthGate from "@/components/WriterAuthGate";
+import CreatorStudioHeader from "@/components/CreatorStudioHeader";
+import { useStudioI18n } from "@/lib/studioI18n";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -28,6 +30,7 @@ function ChapterEditorContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const storySlugParam = searchParams.get("storySlug") || searchParams.get("storyId");
+  const { dir, t } = useStudioI18n();
 
   const [stories, setStories] = useState<StoryData[]>([]);
   const [selectedStorySlug, setSelectedStorySlug] = useState<string>("");
@@ -211,17 +214,22 @@ function ChapterEditorContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#050B16] text-white py-10 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-[1040px] mx-auto space-y-6">
+    <div dir={dir} className="min-h-screen bg-[#050B16] text-white">
+      <CreatorStudioHeader />
+      <div className="max-w-[1040px] mx-auto py-10 px-4 sm:px-6 lg:px-8 space-y-6">
         
         {/* Top Bar */}
         <div className="flex items-center justify-between border-b border-white/10 pb-4">
-          <Link
-            href="/my-stories"
-            className="inline-flex items-center gap-2 text-xs font-bold text-slate-400 hover:text-white transition-colors"
-          >
-            <ArrowLeft className="h-4 w-4" /> Exit Editor
-          </Link>
+          <div>
+            <Link
+              href="/my-stories"
+              className="inline-flex items-center gap-2 text-xs font-bold text-slate-400 hover:text-white transition-colors"
+            >
+              <ArrowLeft className="h-4 w-4" /> {t("navStories")}
+            </Link>
+            <h1 className="text-xl sm:text-2xl font-black text-white mt-1">{t("chapterEditorTitle")}</h1>
+            <p className="text-xs text-slate-400">{t("chapterEditorSubtitle")}</p>
+          </div>
 
           <div className="flex items-center gap-4 text-xs">
             <span className="text-slate-400 flex items-center gap-1.5 font-mono">

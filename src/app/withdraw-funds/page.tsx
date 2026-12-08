@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import WriterAuthGate from "@/components/WriterAuthGate";
+import CreatorStudioHeader from "@/components/CreatorStudioHeader";
+import { useStudioI18n } from "@/lib/studioI18n";
 import {
   ArrowLeft,
   DollarSign,
@@ -24,6 +26,7 @@ interface PayoutHistoryItem {
 }
 
 export default function WithdrawFundsPage() {
+  const { dir, t } = useStudioI18n();
   const [loading, setLoading] = useState(true);
   const [clearedUsd, setClearedUsd] = useState(0);
   const [pendingUsd, setPendingUsd] = useState(0);
@@ -118,20 +121,21 @@ export default function WithdrawFundsPage() {
       title="Sign In to Request Creator Withdrawals"
       description="Sign in to your FicForge creator account to review payout balances and request PayPal withdrawals."
     >
-      <div className="min-h-screen bg-[#050B16] text-white py-10 px-4 sm:px-6">
-        <div className="max-w-[1180px] mx-auto space-y-8">
+      <div dir={dir} className="min-h-screen bg-[#050B16] text-white">
+        <CreatorStudioHeader currentTab="earnings" />
+        <div className="max-w-[1180px] mx-auto py-10 px-4 sm:px-6 space-y-8">
 
           {/* Topbar */}
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6">
             <div className="space-y-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-black tracking-widest uppercase text-[#F97316] bg-orange-500/10 border border-orange-500/30 rounded-full px-3.5 py-1.5">
-                <DollarSign className="h-3.5 w-3.5" /> CREATOR PAYOUTS
+                <DollarSign className="h-3.5 w-3.5" /> {t("navEarnings")}
               </span>
               <h1 className="text-4xl sm:text-5xl font-black text-white tracking-tight">
-                Withdraw Funds
+                {t("withdrawPageTitle")}
               </h1>
               <p className="text-sm sm:text-base text-slate-300 max-w-2xl">
-                Request PayPal payouts once your cleared Creator Vault earnings meet the ${thresholdUsd.toFixed(2)} minimum threshold.
+                {t("withdrawPageSubtitle")}
               </p>
             </div>
 

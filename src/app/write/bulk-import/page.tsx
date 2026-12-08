@@ -10,6 +10,7 @@ import { MIN_FAST_PASS_SPARKS } from "@/lib/commerce";
 import { isStoryPaidEligible, StoryMonetizationMode } from "@/lib/storyPaidHelper";
 import WriterAuthGate from "@/components/WriterAuthGate";
 import CreatorStudioHeader from "@/components/CreatorStudioHeader";
+import { useStudioI18n } from "@/lib/studioI18n";
 import {
   UploadCloud,
   FileText,
@@ -527,10 +528,11 @@ function BulkImportContent() {
     }
   };
 
+  const { dir, t } = useStudioI18n();
   const totalBatchWords = detectedChapters.reduce((acc, c) => acc + c.wordCount, 0);
 
   return (
-    <div className="min-h-screen bg-[#050B16] text-white">
+    <div dir={dir} className="min-h-screen bg-[#050B16] text-white">
       <CreatorStudioHeader currentTab="import" />
       <div className="max-w-[1240px] mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-8">
         
@@ -554,10 +556,10 @@ function BulkImportContent() {
             CREATOR STUDIO · BULK MANUSCRIPT SUITE
           </span>
           <h1 className="text-3xl sm:text-4xl font-black text-white mt-1">
-            Batch Import & Individual Chapter Boxes
+            {t("bulkImportTitle")}
           </h1>
           <p className="mt-2 text-sm text-slate-400 max-w-3xl leading-relaxed">
-            Upload or paste your manuscript (any number of chapters). FicForge divides your story into <strong>individual, editable chapter boxes</strong> so you can review, edit, reorder, and publish them with complete control.
+            {t("bulkImportSubtitle")}
           </p>
         </div>
 
