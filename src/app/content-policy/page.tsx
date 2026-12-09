@@ -1,143 +1,128 @@
 import { Metadata } from "next";
 import Link from "next/link";
-import { BookOpen, AlertTriangle, ShieldAlert, ArrowRight } from "lucide-react";
+import { BookOpen, ArrowRight } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Content Policy & Community Guidelines — FicForge",
+  title: "Site Rules — FicForge",
   description:
-    "Creative freedom, age ratings (G, T, M, E), required warnings, fanfiction rules, and prohibited content on FicForge.",
+    "FicForge Site Rules covering story classification, ratings (G, T, M, E), free fanfiction boundaries, prohibited conduct, and appeals.",
 };
 
 export default function ContentPolicyPage() {
   return (
     <div className="min-h-screen bg-[#050B16] text-white py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-[1080px] mx-auto space-y-8">
+      <div className="max-w-[1040px] mx-auto space-y-8">
         <header className="space-y-4">
           <span className="inline-flex items-center gap-2 rounded-full border border-orange-500/30 bg-orange-500/10 px-3.5 py-1 text-xs font-black uppercase tracking-wider text-orange-400">
-            <BookOpen className="h-3.5 w-3.5" /> FicForge Guidelines
+            <BookOpen className="h-3.5 w-3.5" /> FicForge Rules
           </span>
           <h1 className="text-4xl sm:text-5xl font-black tracking-tight text-white">
-            Community Guidelines &amp; Content Policy
+            Site Rules
           </h1>
-          <p className="text-base text-slate-300 leading-relaxed max-w-3xl">
-            FicForge welcomes original fiction, fanfiction, alternate history, romance, fantasy, science fiction, horror, satire, and other lawful storytelling—paired with honest ratings, clear warnings, and respectful conduct.
-          </p>
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 font-mono">
+            <span className="rounded-lg border border-white/10 bg-slate-900/80 px-3 py-1.5">
+              Effective Date: December 2026
+            </span>
+          </div>
         </header>
 
-        {/* 3.1 Creative Freedom & Ratings */}
-        <section className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 sm:p-8 space-y-3">
-          <h2 className="text-xl font-black text-white">1. Creative Freedom and Ratings</h2>
+        {/* 1. Where these rules apply */}
+        <section className="rounded-2xl border border-white/10 bg-slate-900/80 p-6 sm:p-7 space-y-3">
+          <h2 className="text-xl font-black text-white">1. Where these rules apply</h2>
           <p className="text-sm text-slate-300 leading-relaxed">
-            Fiction may portray difficult, violent, or controversial subjects without implying real-world endorsement. FicForge favors accurate ratings, content warnings, and informed reader choice over unnecessary censorship. However, we still restrict content where needed to comply with law, protect people from harm, and meet payment-provider requirements.
+            These rules apply to stories, covers, profiles, comments, reviews, forums, direct interactions, and any other space run by FicForge. Respectful disagreement, criticism, and fictional treatment of difficult subjects are welcome when they comply with these rules.
           </p>
         </section>
 
-        {/* 3.2 Required Story Metadata & Ratings Grid */}
-        <section className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 sm:p-8 space-y-5">
-          <div>
-            <h2 className="text-xl font-black text-white">2. Required Story Metadata &amp; Ratings System</h2>
-            <p className="text-sm text-slate-400 mt-1 leading-relaxed">
-              Creators must select the accurate <strong className="text-white">Original</strong> or <strong className="text-white">Fanfiction</strong> category, choose the rating matching the strongest material in the work, and apply relevant tags and warnings (including graphic violence, sexual content, abuse, self-harm themes, and major character death). Do not mislabel stories to bypass restrictions.
-            </p>
-          </div>
+        {/* 2. Publish and label responsibly */}
+        <section className="rounded-2xl border border-white/10 bg-slate-900/80 p-6 sm:p-7 space-y-4">
+          <h2 className="text-xl font-black text-white">2. Publish and label responsibly</h2>
+          <p className="text-sm text-slate-300 leading-relaxed">
+            Classify works as original fiction or fanfiction. For fanfiction, identify the relevant fandom. Publish only material you have the right or lawful basis to share. Do not plagiarize, repost work or covers without permission, copy content through unauthorized scraping, or misrepresent who created a work. Use accurate tags and rate the strongest material in the entire work. Review tags and ratings when adding new chapters.
+          </p>
+          <p className="text-sm text-slate-300 leading-relaxed">
+            Use warnings for graphic violence, sexual content, abuse or coercion, self-harm or suicide themes, major character death, and extreme horror where those topics are material to the work.
+          </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
             <div className="rounded-2xl border border-emerald-500/25 bg-slate-950/60 p-4 space-y-1.5">
-              <span className="text-xs font-black uppercase text-emerald-400">General (G)</span>
+              <strong className="text-xs font-black uppercase text-emerald-400 block">General (G)</strong>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Suitable for most readers. Little to no intense violence, sexual content, or heavy mature themes.
+                Suitable for most readers, with little or no intense violence, sexual material, or strong language.
               </p>
             </div>
             <div className="rounded-2xl border border-indigo-500/25 bg-slate-950/60 p-4 space-y-1.5">
-              <span className="text-xs font-black uppercase text-indigo-400">Teen (T)</span>
+              <strong className="text-xs font-black uppercase text-indigo-400 block">Teen (T)</strong>
               <p className="text-xs text-slate-300 leading-relaxed">
-                May include mild violence, light romance, moderate language, or themes suited for older teen readers.
+                May include mild violence, light romance, moderate language, or themes suitable for teen readers.
               </p>
             </div>
             <div className="rounded-2xl border border-amber-500/25 bg-slate-950/60 p-4 space-y-1.5">
-              <span className="text-xs font-black uppercase text-amber-400">Mature (M)</span>
+              <strong className="text-xs font-black uppercase text-amber-400 block">Mature (M)</strong>
               <p className="text-xs text-slate-300 leading-relaxed">
-                May include heavy profanity, intense themes, stronger action violence, trauma, or non-explicit sexual themes.
+                May include strong language, intense themes, stronger action violence, and sexual situations without graphic physical detail.
               </p>
             </div>
             <div className="rounded-2xl border border-rose-500/35 bg-rose-950/20 p-4 space-y-1.5">
-              <span className="text-xs font-black uppercase text-rose-400">Explicit (E • 18+)</span>
+              <strong className="text-xs font-black uppercase text-rose-400 block">Explicit (E)</strong>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Adult audiences only. Must be age-gated behind our 18+ gateway and remains subject to strict payment-provider rules.
+                Includes graphic sexual detail, extreme gore, or comparable graphic material. Explicit publishing and access are unavailable unless FicForge enables them in the reader’s market with an adult access control. Where available, Explicit works must be labeled, limited to eligible adults, and free to read. Paid access, Fast Pass, and tipping linked to an Explicit work are prohibited.
               </p>
             </div>
           </div>
         </section>
 
-        {/* Fanfiction & Explicit Boundaries */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <section className="rounded-3xl border border-purple-500/25 bg-slate-900/80 p-6 space-y-3">
-            <h2 className="text-lg font-black text-white">3. Fanfiction Boundaries</h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              All fanfiction chapters remain <strong className="text-white">100% free to access</strong>. Writers may not charge Sparks, Fast Pass locks, or memberships for fanfiction chapters, early access, or exclusive fanfiction rewards. Voluntary creator-profile support must never be framed as purchasing fanfiction.
-            </p>
-          </section>
-
-          <section className="rounded-3xl border border-rose-500/25 bg-slate-900/80 p-6 space-y-3">
-            <h2 className="text-lg font-black text-white flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-rose-400" />
-              4. Explicit (18+) Limits
-            </h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Explicit-rated works require accurate tagging and pass through the mandatory 18+ age-gate before chapter access. Explicit works remain subject to payment-provider compliance restrictions and platform review.
-            </p>
-          </section>
-        </div>
-
-        {/* 3.3 Prohibited Behavior & Material */}
-        <section className="rounded-3xl border border-orange-500/30 bg-orange-950/15 p-6 sm:p-8 space-y-4">
-          <div className="flex items-center gap-2.5">
-            <ShieldAlert className="h-5 w-5 text-orange-400" />
-            <h2 className="text-xl font-black text-white">5. Prohibited Behavior &amp; Material</h2>
-          </div>
+        {/* 3. Keep fanfiction free */}
+        <section className="rounded-2xl border border-purple-500/25 bg-slate-900/80 p-6 sm:p-7 space-y-3">
+          <h2 className="text-xl font-black text-white">3. Keep fanfiction free</h2>
           <p className="text-sm text-slate-300 leading-relaxed">
-            The following are strictly prohibited and may result in content removal, monetization holds, or permanent account bans:
+            FicForge keeps fanfiction chapters free by disabling Fast Pass and paid chapter locks. Do not offer paid early access, sell commissions for specific fanfiction, or promise a chapter, fandom request, bonus scene, or other fanfiction reward in return for payment. This also applies to links and offers in profiles, notes, and comments. General profile support, if enabled, must be independent of any specific work or reward.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-300">
-            <div className="rounded-xl border border-white/10 bg-slate-950/60 p-4">
-              <strong className="text-white block mb-1">Illegal Exploitation</strong>
-              Any unlawful sexual exploitation material, trafficking, or content violating child safety laws.
-            </div>
-            <div className="rounded-xl border border-white/10 bg-slate-950/60 p-4">
-              <strong className="text-white block mb-1">Plagiarism &amp; Unauthorized Reposting</strong>
-              Copying another author&apos;s work, scraping, stolen covers, or impersonating another creator.
-            </div>
-            <div className="rounded-xl border border-white/10 bg-slate-950/60 p-4">
-              <strong className="text-white block mb-1">Doxxing, Threats &amp; Stalking</strong>
-              Credible threats, targeted harassment, sharing private personal information, or real-world violence recruitment.
-            </div>
-            <div className="rounded-xl border border-white/10 bg-slate-950/60 p-4">
-              <strong className="text-white block mb-1">Fraud &amp; Malware</strong>
-              Payment fraud, chargeback abuse, malware, spam campaigns, or attempting to bypass moderation bans.
-            </div>
-          </div>
         </section>
 
-        {/* 3.4 & 3.5 Comments, Reports & Appeals */}
-        <section className="rounded-3xl border border-white/10 bg-slate-900/80 p-6 sm:p-8 space-y-3">
-          <h2 className="text-xl font-black text-white">6. Comments, Reports &amp; Appeals</h2>
+        {/* 4. Prohibited conduct and content */}
+        <section className="rounded-2xl border border-orange-500/30 bg-orange-950/15 p-6 sm:p-7 space-y-3">
+          <h2 className="text-xl font-black text-white">4. Prohibited conduct and content</h2>
           <p className="text-sm text-slate-300 leading-relaxed">
-            Readers may discuss, critique, and disagree with stories and ideas. Personal attacks, slurs, intimidation, spam, and doxxing are not permitted. Moderators may remove comments or issue tiered commenting mutes.
+            Do not harass, stalk, threaten, target, or coordinate abuse against anyone, share private information without authorization, impersonate others, or publish maliciously defamatory material. Fiction about real people must comply with these rules and may not be used to cause targeted harm.
           </p>
           <p className="text-sm text-slate-300 leading-relaxed">
-            Use the report feature for genuine policy violations—not to silence a writer over a disliked pairing or genre. Affected users may appeal moderation decisions within <strong className="text-white">30 days</strong> of notice via their Account Hub (<Link href="/account#notices" className="text-indigo-400 underline">/account#notices</Link>) or Support (<Link href="/support" className="text-indigo-400 underline">/support</Link>).
+            Do not post unlawful exploitation, sexual exploitation of children, recruitment for violent extremist activity, incitement to violence, malware, fraud, or material that promotes targeted hate. Do not use fake accounts, manipulation, spam, payment abuse, or account evasion to interfere with FicForge or its users.
+          </p>
+        </section>
+
+        {/* 5. Reports, decisions and appeals */}
+        <section className="rounded-2xl border border-white/10 bg-slate-900/80 p-6 sm:p-7 space-y-3">
+          <h2 className="text-xl font-black text-white">5. Reports, decisions and appeals</h2>
+          <p className="text-sm text-slate-300 leading-relaxed">
+            Use Contact Support or the available report tool. Include the relevant link, the rule or concern, and enough context to review it. Do not repost or attach illegal material. Use the DMCA and Copyright Policy for a formal copyright notice. Do not use reports to harass, retaliate, or knowingly mislead.
+          </p>
+          <p className="text-sm text-slate-300 leading-relaxed">
+            FicForge may take no action, ask for more information, correct ratings, warn users, restrict access or monetization, remove material, suspend accounts, or terminate access. We consider severity, evidence, account history, and the risk of leaving material available. We may restrict urgent cases while investigating.
+          </p>
+          <p className="text-sm text-slate-300 leading-relaxed">
+            You may appeal an enforcement decision through the Moderation and Appeals page or Contact Support within 30 days of notification, or within any longer period required by law. Include the decision reference, your account name, why the decision should change, and any relevant evidence. Where practical, someone who did not make the original decision reviews the appeal. FicForge communicates the outcome and may uphold, change, or reverse the action. Statutory copyright counter notices follow the separate copyright policy.
           </p>
         </section>
 
         <footer className="flex flex-wrap gap-3">
-          <Link href="/moderation-appeals" className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-slate-900 px-4 py-2.5 text-xs font-bold text-slate-200 hover:border-orange-500/50 hover:text-white transition-all">
-            Moderation &amp; Appeals <ArrowRight className="h-3.5 w-3.5" />
+          <Link
+            href="/moderation-appeals"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] px-4 py-2.5 text-xs font-black text-white shadow-lg hover:opacity-95 transition-all"
+          >
+            Moderation and Appeals <ArrowRight className="h-3.5 w-3.5" />
           </Link>
-          <Link href="/dmca-policy" className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-slate-900 px-4 py-2.5 text-xs font-bold text-slate-200 hover:border-orange-500/50 hover:text-white transition-all">
-            DMCA &amp; Copyright <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-          <Link href="/support" className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] px-4 py-2.5 text-xs font-black text-white shadow-lg hover:opacity-95 transition-all">
+          <Link
+            href="/support"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-slate-900 px-4 py-2.5 text-xs font-bold text-slate-200 hover:border-orange-500/50 hover:text-white transition-all"
+          >
             Contact Support <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+          <Link
+            href="/dmca-policy"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-slate-900 px-4 py-2.5 text-xs font-bold text-slate-200 hover:border-orange-500/50 hover:text-white transition-all"
+          >
+            DMCA &amp; Copyright Policy <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </footer>
       </div>
