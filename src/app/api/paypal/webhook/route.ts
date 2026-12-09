@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
               data: {
                 purchasedSparks: newPurchased,
                 bonusSparks: newBonus,
-                balanceSparks: newPurchased + newBonus + wallet.earnedSparks,
+                balanceSparks: newPurchased + newBonus,
               },
             });
 
@@ -63,6 +63,8 @@ export async function POST(req: NextRequest) {
               data: {
                 walletId: wallet.id,
                 amount: planMeta.totalMonthlySparks,
+                purchasedUsed: planMeta.monthlyBaseSparks,
+                bonusUsed: planMeta.monthlyBonusSparks,
                 type: "MEMBERSHIP_STIPEND",
                 status: "COMPLETED",
                 idempotencyKey: idempKey,

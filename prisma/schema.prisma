@@ -262,6 +262,7 @@ enum SparksTransactionType {
   FAST_PASS_UNLOCK
   TIP_AUTHOR
   MEMBERSHIP_STIPEND
+  VAULT_TO_WALLET
   REFUND
 }
 
@@ -291,12 +292,20 @@ model SparksTransaction {
   walletId       String
   wallet         SparksWallet          @relation(fields: [walletId], references: [id], onDelete: Cascade)
   amount         Int
+  purchasedUsed  Int                   @default(0)
+  bonusUsed      Int                   @default(0)
+  creatorUsd     Decimal?              @db.Decimal(10, 2)
+  clearsAt       DateTime?
+  clearedAt      DateTime?
   type           SparksTransactionType
   status         TransactionStatus     @default(COMPLETED)
   idempotencyKey String?               @unique
   referenceId    String?
   note           String?
   createdAt      DateTime              @default(now())
+
+  @@index([walletId, createdAt])
+  @@index([walletId, clearedAt, clearsAt])
 }
 
 model FastPassUnlock {

@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
       const wallet = await ensureSparksWallet(targetUserId, tx);
       const newPurchased = wallet.purchasedSparks + pkg.baseSparks;
       const newBonus = wallet.bonusSparks + pkg.bonusSparks;
-      const newTotal = newPurchased + newBonus + wallet.earnedSparks;
+      const newTotal = newPurchased + newBonus;
 
       const updatedWallet = await tx.sparksWallet.update({
         where: { id: wallet.id },
@@ -118,6 +118,8 @@ export async function POST(req: NextRequest) {
         data: {
           walletId: wallet.id,
           amount: pkg.totalSparks,
+          purchasedUsed: pkg.baseSparks,
+          bonusUsed: pkg.bonusSparks,
           type: "PURCHASE",
           status: "COMPLETED",
           idempotencyKey: `order_${orderId}`,

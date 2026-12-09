@@ -4,10 +4,17 @@ import { getServerSession } from "@/lib/session";
 import {
   resolveDbUser,
   ensureSparksWallet,
+  ensureCreatorVault,
   deductSpendableSparks,
   creditCreatorEarnings,
+  settleMaturedCreatorEarnings,
 } from "@/lib/walletHelper";
-import { CREATOR_SPLIT_RATIO, MIN_FAST_PASS_SPARKS, SPARK_USD_RATE } from "@/lib/commerce";
+import {
+  CREATOR_SPLIT_RATIO,
+  MIN_FAST_PASS_SPARKS,
+  MIN_PAYOUT_THRESHOLD_USD,
+  SPARK_USD_RATE,
+} from "@/lib/commerce";
 import { isStoryPaidEligible } from "@/lib/storyPaidHelper";
 
 export async function GET(req: NextRequest) {
@@ -49,24 +56,51 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const wallet = await ensureSparksWallet(dbUser.id);
+    // Auto-settle any matured 7-day CreatorVault holdings first
+    await settleMaturedCreatorEarnings(dbUser.id).catch(() => {});
+
+    const [wallet, vault] = await Promise.all([
+      ensureSparksWallet(dbUser.id),
+      ensureCreatorVault(dbUser.id),
+    ]);
+
     const [transactions, membership, unlocks] = await Promise.all([
       prisma.sparksTransaction.findMany({
         where: { walletId: wallet.id },
         orderBy: { createdAt: "desc" },
-        take: 25,
+        take: 100,
       }),
       prisma.platformMembership.findUnique({
         where: { userId: dbUser.id },
       }),
       prisma.fastPassUnlock.findMany({
         where: { userId: dbUser.id },
+        orderBy: { unlockedAt: "desc" },
         select: {
+          id: true,
           chapterId: true,
-          chapter: { select: { slug: true } },
+          sparksSpent: true,
+          unlockedAt: true,
+          chapter: {
+            select: {
+              slug: true,
+              title: true,
+              chapterNumber: true,
+              story: {
+                select: {
+                  title: true,
+                  slug: true,
+                  coverImageUrl: true,
+                },
+              },
+            },
+          },
         },
       }),
     ]);
+
+    const clearedUsd = Number(vault.clearedBalanceUsd);
+    const pendingUsd = Number(vault.pendingHoldingUsd);
 
     return NextResponse.json({
       success: true,
@@ -80,12 +114,39 @@ export async function GET(req: NextRequest) {
         totalEarnedSparks: wallet.totalEarnedSparks,
         totalSpentSparks: wallet.totalSpentSparks,
       },
+      vault: {
+        id: vault.id,
+        clearedBalanceUsd: clearedUsd,
+        pendingHoldingUsd: pendingUsd,
+        paypalEmail: vault.paypalEmail || dbUser.email,
+        hasSavedPayPalEmail: Boolean(vault.paypalEmail),
+        isEligibleForPayout: clearedUsd >= MIN_PAYOUT_THRESHOLD_USD,
+        thresholdUsd: MIN_PAYOUT_THRESHOLD_USD,
+        splitRatio: CREATOR_SPLIT_RATIO,
+      },
       membership,
       unlockedChapterIds: unlocks.map((u) => u.chapterId),
       unlockedChapterSlugs: unlocks.map((u) => u.chapter.slug),
+      unlockedChapters: unlocks.map((u) => ({
+        id: u.id,
+        chapterId: u.chapterId,
+        chapterSlug: u.chapter.slug,
+        chapterTitle: u.chapter.title || `Chapter ${u.chapter.chapterNumber}`,
+        chapterNumber: u.chapter.chapterNumber,
+        storyTitle: u.chapter.story.title,
+        storySlug: u.chapter.story.slug,
+        storyCoverUrl: u.chapter.story.coverImageUrl || null,
+        sparksSpent: u.sparksSpent,
+        unlockedAt: u.unlockedAt.toISOString(),
+      })),
       transactions: transactions.map((t) => ({
         id: t.id,
         amount: t.amount,
+        purchasedUsed: t.purchasedUsed,
+        bonusUsed: t.bonusUsed,
+        creatorUsd: t.creatorUsd !== null && t.creatorUsd !== undefined ? Number(t.creatorUsd) : null,
+        clearsAt: t.clearsAt ? t.clearsAt.toISOString() : null,
+        clearedAt: t.clearedAt ? t.clearedAt.toISOString() : null,
         type: t.type,
         status: t.status,
         note: t.note,
@@ -173,6 +234,8 @@ export async function POST(req: NextRequest) {
           data: {
             walletId: updatedSenderWallet.id,
             amount: -amount,
+            purchasedUsed: updatedSenderWallet.purchasedUsed,
+            bonusUsed: updatedSenderWallet.bonusUsed,
             type: "TIP_AUTHOR",
             status: "COMPLETED",
             referenceId: recipient.id,
@@ -187,36 +250,44 @@ export async function POST(req: NextRequest) {
           amount,
           "TIP_AUTHOR",
           tipRef,
-          `Received ${amount} Sparks tip from @${senderUser.username} ($${(amount * SPARK_USD_RATE * CREATOR_SPLIT_RATIO).toFixed(2)} creator share)`
+          `Received ${amount} Sparks tip from @${senderUser.username} ($${(amount * SPARK_USD_RATE * CREATOR_SPLIT_RATIO).toFixed(2)} creator share)`,
+          {
+            purchasedUsed: updatedSenderWallet.purchasedUsed,
+            bonusUsed: updatedSenderWallet.bonusUsed,
+          }
         );
 
-        await tx.notification.create({
-          data: {
-            userId: recipient.id,
-            type: "SYSTEM",
-            title: `⚡ You received ${amount.toLocaleString()} Sparks from @${senderUser.username}!`,
-            message: `@${senderUser.username} sent you ${amount.toLocaleString()} Sparks${storyTitle ? ` on "${storyTitle}"` : " in creator support"}! Your Creator Vault has been allocated $${creatorUsd.toFixed(2)} USD (82% creator split) in pending 7–14 day holding verification.`,
-            ...(storyId ? { storyId } : {}),
-            ...(storyTitle ? { storyTitle } : {}),
-            ...(storySlug ? { storySlug } : {}),
-            actionTaken: `Creator Tip Received (+${amount} ⚡)`,
-            isAppealable: false,
-          },
-        }).catch(() => {});
+        await tx.notification
+          .create({
+            data: {
+              userId: recipient.id,
+              type: "SYSTEM",
+              title: `⚡ You received ${amount.toLocaleString()} Sparks from @${senderUser.username}!`,
+              message: `@${senderUser.username} sent you ${amount.toLocaleString()} Sparks${storyTitle ? ` on "${storyTitle}"` : " in creator support"}! Your Creator Vault has been allocated $${creatorUsd.toFixed(2)} USD (82% creator split) in the 7-day holding buffer.`,
+              ...(storyId ? { storyId } : {}),
+              ...(storyTitle ? { storyTitle } : {}),
+              ...(storySlug ? { storySlug } : {}),
+              actionTaken: `Creator Tip Received (+${amount} ⚡)`,
+              isAppealable: false,
+            },
+          })
+          .catch(() => {});
 
-        await tx.notification.create({
-          data: {
-            userId: senderUser.id,
-            type: "SYSTEM",
-            title: `💸 Sent ${amount.toLocaleString()} Sparks to @${recipient.username}`,
-            message: `You supported ${recipient.profile?.displayName || `@${recipient.username}`}${storyTitle ? ` on "${storyTitle}"` : ""} with ${amount.toLocaleString()} Sparks. Remaining wallet balance: ${updatedSenderWallet.balanceSparks.toLocaleString()} Sparks.`,
-            ...(storyId ? { storyId } : {}),
-            ...(storyTitle ? { storyTitle } : {}),
-            ...(storySlug ? { storySlug } : {}),
-            actionTaken: `Creator Tip Sent (-${amount} ⚡)`,
-            isAppealable: false,
-          },
-        }).catch(() => {});
+        await tx.notification
+          .create({
+            data: {
+              userId: senderUser.id,
+              type: "SYSTEM",
+              title: `💸 Sent ${amount.toLocaleString()} Sparks to @${recipient.username}`,
+              message: `You supported ${recipient.profile?.displayName || `@${recipient.username}`}${storyTitle ? ` on "${storyTitle}"` : ""} with ${amount.toLocaleString()} Sparks. Remaining spendable balance: ${updatedSenderWallet.balanceSparks.toLocaleString()} Sparks.`,
+              ...(storyId ? { storyId } : {}),
+              ...(storyTitle ? { storyTitle } : {}),
+              ...(storySlug ? { storySlug } : {}),
+              actionTaken: `Creator Tip Sent (-${amount} ⚡)`,
+              isAppealable: false,
+            },
+          })
+          .catch(() => {});
 
         return {
           newSenderBalance: updatedSenderWallet.balanceSparks,
@@ -261,7 +332,6 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, message: "Chapter not found." }, { status: 404 });
       }
 
-      // Safe Harbor & Eligibility Guard: Paid unlocks apply ONLY to Original + Explicit (18+) stories
       if (!isStoryPaidEligible(chapter.story.classification, chapter.story.rating)) {
         const wallet = await ensureSparksWallet(senderUser.id);
         return NextResponse.json({
@@ -305,6 +375,8 @@ export async function POST(req: NextRequest) {
           data: {
             walletId: updatedWallet.id,
             amount: -priceSparks,
+            purchasedUsed: updatedWallet.purchasedUsed,
+            bonusUsed: updatedWallet.bonusUsed,
             type: "FAST_PASS_UNLOCK",
             status: "COMPLETED",
             referenceId: chapter.id,
@@ -326,7 +398,11 @@ export async function POST(req: NextRequest) {
           priceSparks,
           "FAST_PASS_UNLOCK",
           chapter.id,
-          `Fast Pass unlock on "${chapter.story.title}" Ch. ${chapter.chapterNumber} by @${senderUser.username}`
+          `Fast Pass unlock on "${chapter.story.title}" Ch. ${chapter.chapterNumber} by @${senderUser.username}`,
+          {
+            purchasedUsed: updatedWallet.purchasedUsed,
+            bonusUsed: updatedWallet.bonusUsed,
+          }
         );
 
         const chapterLabel = chapter.title ? `Ch. ${chapter.chapterNumber}: ${chapter.title}` : `Chapter ${chapter.chapterNumber}`;
@@ -337,7 +413,7 @@ export async function POST(req: NextRequest) {
             userId: chapter.story.authorId,
             type: "SYSTEM",
             title: `📖⚡ Fast Pass Unlocked: ${chapterLabel} (+${priceSparks} Sparks)`,
-            message: `@${senderUser.username} spent ${priceSparks} Sparks to unlock ${chapterLabel} of "${chapter.story.title}" early. Your Creator Vault was credited $${creatorUsd.toFixed(2)} USD (82% creator split) in pending verification.`,
+            message: `@${senderUser.username} spent ${priceSparks} Sparks to unlock ${chapterLabel} of "${chapter.story.title}" early. Your Creator Vault was credited $${creatorUsd.toFixed(2)} USD (82% creator split) in the 7-day holding buffer.`,
             storyId: chapter.story.id,
             storyTitle: storyLabel,
             storySlug: chapter.story.slug,
@@ -351,7 +427,7 @@ export async function POST(req: NextRequest) {
             userId: senderUser.id,
             type: "SYSTEM",
             title: `🔓 Unlocked ${chapterLabel} via Fast Pass (-${priceSparks} Sparks)`,
-            message: `You spent ${priceSparks} Sparks to unlock ${chapterLabel} of "${chapter.story.title}". Remaining balance: ${updatedWallet.balanceSparks.toLocaleString()} Sparks.`,
+            message: `You spent ${priceSparks} Sparks to unlock ${chapterLabel} of "${chapter.story.title}". Remaining spendable balance: ${updatedWallet.balanceSparks.toLocaleString()} Sparks.`,
             storyId: chapter.story.id,
             storyTitle: storyLabel,
             storySlug: chapter.story.slug,

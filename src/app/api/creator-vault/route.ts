@@ -1,7 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/lib/session";
-import { resolveDbUser, ensureCreatorVault, ensureSparksWallet } from "@/lib/walletHelper";
+import {
+  resolveDbUser,
+  ensureCreatorVault,
+  ensureSparksWallet,
+  computeSpendableSparks,
+  settleMaturedCreatorEarnings,
+  convertClearedVaultToSpendableSparks,
+} from "@/lib/walletHelper";
 import {
   CREATOR_SPLIT_RATIO,
   MIN_PAYOUT_THRESHOLD_USD,
@@ -20,6 +27,9 @@ export async function GET() {
       );
     }
 
+    // Automatically settle any matured 7-day holdings into `clearedBalanceUsd`
+    await settleMaturedCreatorEarnings(dbUser.id).catch(() => {});
+
     const [wallet, vault] = await Promise.all([
       ensureSparksWallet(dbUser.id),
       ensureCreatorVault(dbUser.id),
@@ -29,7 +39,7 @@ export async function GET() {
       prisma.payoutRequest.findMany({
         where: { creatorVaultId: vault.id },
         orderBy: { requestedAt: "desc" },
-        take: 20,
+        take: 25,
       }),
       prisma.sparksTransaction.findMany({
         where: {
@@ -38,7 +48,7 @@ export async function GET() {
           amount: { gt: 0 },
         },
         orderBy: { createdAt: "desc" },
-        take: 15,
+        take: 30,
       }),
     ]);
 
@@ -62,6 +72,8 @@ export async function GET() {
         earnedSparks: wallet.earnedSparks,
         totalEarnedSparks: wallet.totalEarnedSparks,
         balanceSparks: wallet.balanceSparks,
+        purchasedSparks: wallet.purchasedSparks,
+        bonusSparks: wallet.bonusSparks,
       },
       payouts: payouts.map((p) => ({
         id: p.id,
@@ -75,7 +87,14 @@ export async function GET() {
       recentEarnings: recentEarnings.map((e) => ({
         id: e.id,
         amountSparks: e.amount,
-        creatorUsd: Number((e.amount * SPARK_USD_RATE * CREATOR_SPLIT_RATIO).toFixed(2)),
+        purchasedUsed: e.purchasedUsed,
+        bonusUsed: e.bonusUsed,
+        creatorUsd:
+          e.creatorUsd !== null && e.creatorUsd !== undefined
+            ? Number(e.creatorUsd)
+            : Number((e.amount * SPARK_USD_RATE * CREATOR_SPLIT_RATIO).toFixed(2)),
+        clearsAt: e.clearsAt ? e.clearsAt.toISOString() : null,
+        clearedAt: e.clearedAt ? e.clearedAt.toISOString() : null,
         type: e.type,
         note: e.note,
         createdAt: e.createdAt.toISOString(),
@@ -125,7 +144,22 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    if (action === "CONVERT_TO_SPARKS") {
+      const requestedUsd = Number(body.amountUsd || 0);
+      const conversion = await convertClearedVaultToSpendableSparks(dbUser.id, requestedUsd);
+      return NextResponse.json({
+        success: true,
+        sparksCredited: conversion.sparksCredited,
+        usdConverted: conversion.usdConverted,
+        sparksBalance: conversion.newSpendableBalance,
+        clearedBalanceUsd: conversion.newClearedUsd,
+        message: `Converted $${conversion.usdConverted.toFixed(2)} USD into ${conversion.sparksCredited.toLocaleString()} spendable Sparks!`,
+      });
+    }
+
     if (action === "REQUEST_PAYOUT") {
+      await settleMaturedCreatorEarnings(dbUser.id).catch(() => {});
+
       const paypalEmail = String(body.paypalEmail || "").trim();
       const requestedUsd = Number(body.amountUsd || 0);
 
@@ -186,7 +220,7 @@ export async function POST(req: NextRequest) {
             where: { id: wallet.id },
             data: {
               earnedSparks: wallet.earnedSparks - deductEarned,
-              balanceSparks: wallet.purchasedSparks + wallet.bonusSparks + (wallet.earnedSparks - deductEarned),
+              balanceSparks: computeSpendableSparks(wallet),
             },
           });
         }
@@ -200,16 +234,18 @@ export async function POST(req: NextRequest) {
           },
         });
 
-        await tx.notification.create({
-          data: {
-            userId: dbUser.id,
-            type: "SYSTEM",
-            title: `💸 Withdrawal Request Queued ($${withdrawAmount.toFixed(2)} USD)`,
-            message: `Your withdrawal request of $${withdrawAmount.toFixed(2)} USD to PayPal (${targetEmail}) has been queued for the next semi-monthly payout batch (1st & 15th).`,
-            actionTaken: `Payout Request #${reqRow.id.slice(-8)}`,
-            isAppealable: false,
-          },
-        }).catch(() => {});
+        await tx.notification
+          .create({
+            data: {
+              userId: dbUser.id,
+              type: "SYSTEM",
+              title: `💸 Withdrawal Request Queued ($${withdrawAmount.toFixed(2)} USD)`,
+              message: `Your withdrawal request of $${withdrawAmount.toFixed(2)} USD to PayPal (${targetEmail}) has been queued for the next semi-monthly payout batch (1st & 15th).`,
+              actionTaken: `Payout Request #${reqRow.id.slice(-8)}`,
+              isAppealable: false,
+            },
+          })
+          .catch(() => {});
 
         return reqRow;
       });

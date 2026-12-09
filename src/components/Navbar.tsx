@@ -576,8 +576,8 @@ export default function Navbar() {
             <div className="flex items-center gap-3">
               {/* Sparks pill */}
               <Link
-                href="/premium#sparks-store"
-                title="View Sparks Wallet & Buy Sparks"
+                href="/wallet"
+                title="Open My Sparks Wallet & Transaction Ledger"
                 className="flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-300 transition-all"
               >
                 <span>⚡</span>
@@ -742,7 +742,13 @@ export default function Navbar() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs text-slate-300">
                     <span>{currentUser.name}</span>
-                    <span className="text-amber-400 font-bold">⚡ {currentUser.sparksBalance} Sparks</span>
+                    <Link
+                      href="/wallet"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="text-amber-400 hover:text-amber-300 font-bold"
+                    >
+                      ⚡ {currentUser.sparksBalance} Sparks →
+                    </Link>
                   </div>
                   <button
                     type="button"

@@ -115,9 +115,7 @@ export async function POST(req: NextRequest) {
       }
 
       const adminSparks = resolvedStaff.wallet
-        ? resolvedStaff.wallet.purchasedSparks +
-          resolvedStaff.wallet.bonusSparks +
-          resolvedStaff.wallet.earnedSparks
+        ? resolvedStaff.wallet.purchasedSparks + resolvedStaff.wallet.bonusSparks
         : 9999;
 
       const adminSession: SessionPayload = {
@@ -246,9 +244,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Compute live Sparks & Membership from PostgreSQL
+    // Compute live Spendable Sparks & Membership from PostgreSQL (Creator Vault earnedSparks kept separate)
     const liveSparks = dbUser?.wallet
-      ? dbUser.wallet.purchasedSparks + dbUser.wallet.bonusSparks + dbUser.wallet.earnedSparks
+      ? dbUser.wallet.purchasedSparks + dbUser.wallet.bonusSparks
       : 450;
 
     const liveTier =

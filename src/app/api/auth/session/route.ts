@@ -53,7 +53,7 @@ export async function GET() {
 
       const liveRole = dbUser.role as any;
       const liveSparks = dbUser.wallet
-        ? dbUser.wallet.purchasedSparks + dbUser.wallet.bonusSparks + dbUser.wallet.earnedSparks
+        ? dbUser.wallet.purchasedSparks + dbUser.wallet.bonusSparks
         : session.sparksBalance ?? 0;
       const liveMembershipPlan =
         dbUser.membership && dbUser.membership.status === "ACTIVE"
