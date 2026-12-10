@@ -20,7 +20,7 @@ export default function Footer() {
               <img
                 src="/ficforge-logo.png"
                 alt="FicForge — Read · Write · Forge"
-                className="h-12 w-auto object-contain group-hover:scale-[1.03] transition-transform"
+                className="h-16 w-auto object-contain group-hover:scale-[1.03] transition-transform"
               />
             </Link>
 

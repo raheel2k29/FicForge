@@ -268,14 +268,14 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-white/10 bg-[#050B16]/90 backdrop-blur-md">
-      <div className="mx-auto flex h-20 max-w-[1180px] items-center justify-between px-4 sm:px-6">
+      <div className="mx-auto flex h-[74px] max-w-[1220px] items-center justify-between px-3 sm:px-4">
         
         {/* Logo */}
-        <Link href="/" className="flex items-center group shrink-0">
+        <Link href="/" className="flex items-center group shrink-0 py-0.5">
           <img
             src="/ficforge-logo.png"
             alt="FicForge — Read · Write · Forge"
-            className="h-10 sm:h-11 w-auto object-contain group-hover:scale-[1.03] transition-transform"
+            className="h-14 sm:h-16 w-auto object-contain group-hover:scale-[1.03] transition-transform"
           />
         </Link>
 
