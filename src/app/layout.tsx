@@ -15,9 +15,9 @@ export const metadata: Metadata = {
   description:
     "A story-first home for fanfiction and original serialized fiction. Clean reading, creator ownership, and community.",
   icons: {
-    icon: "/ficforge-favicon.jpg",
-    shortcut: "/ficforge-favicon.jpg",
-    apple: "/ficforge-favicon.jpg",
+    icon: "/ficforge-favicon.png?v=2",
+    shortcut: "/ficforge-favicon.png?v=2",
+    apple: "/ficforge-favicon.png?v=2",
   },
 };
 
