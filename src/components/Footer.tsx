@@ -16,13 +16,12 @@ export default function Footer() {
           
           {/* Brand Info */}
           <div className="lg:col-span-2">
-            <Link href="/" className="inline-flex items-center gap-3 group">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-[#6D5DFB] via-[#9333EA] to-[#F97316] text-xl shadow-lg shadow-purple-900/30 group-hover:scale-105 transition-transform">
-                🔥
-              </div>
-              <span className="text-2xl font-black tracking-tight text-white">
-                Fic<span className="text-[#F97316]">Forge</span>
-              </span>
+            <Link href="/" className="inline-flex items-center group">
+              <img
+                src="/ficforge-logo.png"
+                alt="FicForge — Read · Write · Forge"
+                className="h-12 w-auto object-contain group-hover:scale-[1.03] transition-transform"
+              />
             </Link>
 
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-400">

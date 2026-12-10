@@ -271,13 +271,12 @@ export default function Navbar() {
       <div className="mx-auto flex h-20 max-w-[1180px] items-center justify-between px-4 sm:px-6">
         
         {/* Logo */}
-        <Link href="/" className="flex items-center gap-3 group">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-tr from-[#6D5DFB] via-[#9333EA] to-[#F97316] text-2xl shadow-lg shadow-purple-900/30 group-hover:scale-105 transition-transform">
-            🔥
-          </div>
-          <span className="text-2xl font-black tracking-tight text-white">
-            Fic<span className="text-[#F97316]">Forge</span>
-          </span>
+        <Link href="/" className="flex items-center group shrink-0">
+          <img
+            src="/ficforge-logo.png"
+            alt="FicForge — Read · Write · Forge"
+            className="h-10 sm:h-11 w-auto object-contain group-hover:scale-[1.03] transition-transform"
+          />
         </Link>
 
         {/* Desktop Navigation Links */}
