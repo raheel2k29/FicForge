@@ -342,7 +342,7 @@ export default function EditProfilePage() {
                     href="/library"
                     className="px-3.5 py-2.5 rounded-2xl text-xs font-bold text-slate-300 hover:text-white hover:bg-white/5 border border-transparent transition-all"
                   >
-                    Saved Library
+                    Library
                   </Link>
                   <Link
                     href="/support-creator"

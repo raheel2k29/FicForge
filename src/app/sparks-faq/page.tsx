@@ -28,7 +28,7 @@ export default function SparksFaqPage() {
         {/* Live Sparks Packages */}
         <section className="space-y-4">
           <h2 className="text-xl font-black text-white">1. Consumer Sparks Packages</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {SPARKS_PACKAGES.map((pkg) => (
               <div
                 key={pkg.id}
@@ -82,7 +82,10 @@ export default function SparksFaqPage() {
                   <span className="text-xs font-normal text-slate-400"> / month</span>
                 </p>
                 <p className="text-xs font-bold text-indigo-300">
-                  {plan.totalMonthlySparks.toLocaleString()} Monthly Sparks ({plan.monthlyBaseSparks.toLocaleString()} + {plan.monthlyBonusSparks} bonus)
+                  {plan.monthlyBaseSparks.toLocaleString()} Base + {plan.monthlyBonusSparks} Bonus ({plan.totalMonthlySparks.toLocaleString()} Sparks)
+                </p>
+                <p className="text-xs font-bold text-emerald-300">
+                  {plan.chapterPasses} Chapter {plan.chapterPasses === 1 ? "Pass" : "Passes"} / mo
                 </p>
                 <p className="text-xs text-slate-400 leading-relaxed">{plan.tagline}</p>
               </div>
@@ -105,10 +108,10 @@ export default function SparksFaqPage() {
           <section className="rounded-3xl border border-orange-500/25 bg-slate-900/80 p-6 space-y-3">
             <h2 className="text-lg font-black text-white flex items-center gap-2">
               <ShieldAlert className="h-4 w-4 text-orange-400" />
-              4. Refunds, Disputes &amp; Chargebacks
+              4. Non-Expiring Sparks &amp; No Discretionary Refunds
             </h2>
             <p className="text-sm text-slate-300 leading-relaxed">
-              Sparks already spent on platform features or creator support are generally non-refundable. Payment disputes, chargebacks, or suspected fraud may trigger temporary wallet locks and reversals of associated balances.
+              Sparks do not expire once credited. FicForge does not offer discretionary refunds for changes of mind on Sparks, memberships, or passes (all mandatory legal cancellation and refund rights still apply). Payment reversals or chargebacks adjust associated balances.
             </p>
           </section>
         </div>

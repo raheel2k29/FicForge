@@ -64,7 +64,7 @@ export default function Footer() {
                 </li>
                 <li>
                   <Link href="/library" className="text-slate-400 hover:text-white transition-colors">
-                    Saved Library
+                    Library
                   </Link>
                 </li>
               </ul>

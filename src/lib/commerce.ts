@@ -19,23 +19,18 @@ export interface MembershipPlan {
   monthlyBaseSparks: number;
   monthlyBonusSparks: number;
   totalMonthlySparks: number;
+  chapterPasses: number;
   promoCredits: number;
   tagline: string;
   featured?: boolean;
   perks: string[];
 }
 
+/**
+ * Active standalone Sparks storefront packages (FF-CP-01 §5).
+ * Starter ($0.99) has been retired from retail sale.
+ */
 export const SPARKS_PACKAGES: SparksPackage[] = [
-  {
-    id: "starter_100",
-    name: "Starter Pack",
-    badge: "Starter Pack",
-    baseSparks: 100,
-    bonusSparks: 0,
-    totalSparks: 100,
-    priceUsd: 0.99,
-    description: "Baseline testing & quick tip pack.",
-  },
   {
     id: "casual_1000",
     name: "Casual Pack",
@@ -44,7 +39,7 @@ export const SPARKS_PACKAGES: SparksPackage[] = [
     bonusSparks: 0,
     totalSparks: 1000,
     priceUsd: 9.99,
-    description: "Everyday reading & creator tips.",
+    description: "Everyday reading & creator support.",
   },
   {
     id: "popular_5600",
@@ -53,7 +48,7 @@ export const SPARKS_PACKAGES: SparksPackage[] = [
     baseSparks: 5000,
     bonusSparks: 600,
     totalSparks: 5600,
-    priceUsd: 49.99,
+    priceUsd: 54.99,
     description: "Best balance for active readers & patrons.",
     featured: true,
   },
@@ -64,103 +59,143 @@ export const SPARKS_PACKAGES: SparksPackage[] = [
     baseSparks: 8000,
     bonusSparks: 1200,
     totalSparks: 9200,
-    priceUsd: 79.99,
-    description: "High-volume Sparks bundle with 15% bonus.",
+    priceUsd: 89.99,
+    description: "High-volume Sparks bundle with 1,200 bonus Sparks.",
+  },
+  {
+    id: "patron_15600",
+    name: "Patron Pack",
+    badge: "Patron Pack",
+    baseSparks: 13500,
+    bonusSparks: 2100,
+    totalSparks: 15600,
+    priceUsd: 149.99,
+    description: "Maximum value bundle with 2,100 bonus Sparks.",
+  },
+];
+
+/**
+ * Retired packages preserved solely for historical transaction/order reconciliation.
+ * Never exposed on the public storefront or checkout.
+ */
+export const RETIRED_SPARKS_PACKAGES: SparksPackage[] = [
+  {
+    id: "starter_100",
+    name: "Starter Pack (Retired)",
+    badge: "Retired",
+    baseSparks: 100,
+    bonusSparks: 0,
+    totalSparks: 100,
+    priceUsd: 0.99,
+    description: "Retired package.",
   },
   {
     id: "patron_17800",
-    name: "Patron Pack",
-    badge: "Patron Pack",
+    name: "Patron Pack (Legacy)",
+    badge: "Legacy",
     baseSparks: 15000,
     bonusSparks: 2800,
     totalSparks: 17800,
     priceUsd: 124.99,
-    description: "Maximum value bundle with 2,800 bonus Sparks.",
+    description: "Legacy package.",
   },
 ];
 
+/**
+ * Membership plans (FF-CP-01 §3 & §3.1).
+ * Spotlight allowances remain pending D009 owner decision (not auto-granted in prod).
+ */
 export const MEMBERSHIP_PLANS: MembershipPlan[] = [
   {
     tier: "READER",
     sessionTier: "SUPPORTER",
     name: "Reader",
-    badge: "Reader & Starter",
-    priceUsd: 4.99,
+    badge: "Reader Tier Badge",
+    priceUsd: 6.99,
     monthlyBaseSparks: 400,
-    monthlyBonusSparks: 200,
-    totalMonthlySparks: 600,
+    monthlyBonusSparks: 100,
+    totalMonthlySparks: 500,
+    chapterPasses: 0,
     promoCredits: 0,
-    tagline: "For readers who want ad-free reading, a recurring Sparks stipend, and full community perks.",
+    tagline: "Ad-free reading, enhanced Library organization, and 500 monthly Sparks.",
     perks: [
-      "100% Ad-Free reading experience",
-      "600 monthly Sparks for creator tips & Fast Pass",
-      "Reader Supporter tier badge on Account Hub",
-      "PostgreSQL-synced Library Bookmarks & Reading History",
-      "Full Chapter Reactions, Threaded Replies & GIF Comments",
+      "Ad-free browsing and reading",
+      "Reader tier membership badge",
+      "Standard username styling",
+      "Enhanced Personal Library (folders, reading statuses & filters)",
     ],
   },
   {
     tier: "SUPPORTER",
     sessionTier: "SUPPORTER",
     name: "Supporter",
-    badge: "Supporter & Writer",
-    priceUsd: 9.99,
-    monthlyBaseSparks: 800,
-    monthlyBonusSparks: 200,
-    totalMonthlySparks: 1000,
+    badge: "Supporter Tier Badge",
+    priceUsd: 10.99,
+    monthlyBaseSparks: 600,
+    monthlyBonusSparks: 150,
+    totalMonthlySparks: 750,
+    chapterPasses: 2,
     promoCredits: 0,
-    tagline: "For active readers and authors building serialized works in Creator Studio.",
+    tagline: "750 monthly Sparks plus 2 Chapter Passes (up to 50 Sparks each) for early access.",
     perks: [
-      "100% Ad-Free reading experience",
-      "1,000 monthly Sparks for creator support & Fast Pass",
-      "Supporter tier badge on Account Hub",
-      "Full Creator Studio access (/write & /my-stories)",
-      "Unlimited stories, chapters & Top/Bottom Author Notes",
-      "Direct drag-and-drop cover upload & Story Wizard",
+      "Ad-free browsing and reading",
+      "Supporter tier membership badge",
+      "Standard username styling",
+      "Enhanced Personal Library (folders, reading statuses & filters)",
     ],
   },
   {
     tier: "FORGE_PLUS",
     sessionTier: "PLUS",
     name: "Forge Plus",
-    badge: "Pro Creator & Super Reader",
-    priceUsd: 14.99,
-    monthlyBaseSparks: 1300,
+    badge: "Forge Plus Tier Badge",
+    priceUsd: 16.99,
+    monthlyBaseSparks: 1100,
     monthlyBonusSparks: 200,
-    totalMonthlySparks: 1500,
-    promoCredits: 1,
-    tagline: "Built for prolific writers using bulk chapter importing, scheduled drops, and Fast Pass.",
+    totalMonthlySparks: 1300,
+    chapterPasses: 5,
+    promoCredits: 0,
+    tagline: "1,300 monthly Sparks, 5 Chapter Passes, and advanced Creator Studio publishing tools.",
     featured: true,
     perks: [
-      "100% Ad-Free reading experience",
-      "1,500 monthly Sparks + Forge Plus tier badge",
-      "Smart Bulk Chapter Importer (.txt / .md auto-splitter)",
-      "Staggered Chapter Release Scheduler (timed drops)",
-      "Live Author Metrics (total words, views, likes & chapters)",
-      "Fast Pass Early Access locking on Original Fiction",
-      "1 Monthly Story Spotlight Credit (/write/promote)",
-      "Official Creator Earnings & Ledger tracking",
+      "Ad-free browsing and reading",
+      "Forge Plus tier membership badge",
+      "Standard username styling",
+      "Enhanced Personal Library (folders, reading statuses & filters)",
+      "Advanced manuscript bulk importing",
+      "Automated chapter release scheduling",
+      "Advanced story performance analytics",
+      "Chapter draft revision history",
+      "Downloadable story performance reports",
     ],
   },
   {
     tier: "FORGE_ELITE",
     sessionTier: "ELITE",
     name: "Forge Elite",
-    badge: "VIP Creator & Patron",
-    priceUsd: 20.99,
-    monthlyBaseSparks: 1900,
-    monthlyBonusSparks: 400,
-    totalMonthlySparks: 2300,
-    promoCredits: 3,
-    tagline: "For top-tier serialized creators and elite patrons commanding homepage spotlights & payouts.",
+    badge: "Forge Elite Tier Badge",
+    priceUsd: 24.99,
+    monthlyBaseSparks: 1700,
+    monthlyBonusSparks: 300,
+    totalMonthlySparks: 2000,
+    chapterPasses: 8,
+    promoCredits: 0,
+    tagline: "2,000 monthly Sparks, 8 Chapter Passes, and the full Forge Elite creator suite.",
     perks: [
-      "100% Ad-Free VIP reading & creator experience",
-      "2,300 monthly Sparks + Forge Elite tier badge",
-      "Full Multi-File Batch Importer & Release Scheduler",
-      "Fast Pass Monetization & 82% Creator Vault Earnings",
-      "PayPal Payouts & 7–14 Day Holding Vault Dashboard",
-      "3 Monthly Story Spotlight Credits (Homepage Hero & Carousel)",
-      "Full Story, Tag, Fandom & Age-Rating Controls",
+      "Ad-free browsing and reading",
+      "Forge Elite tier membership badge",
+      "Standard username styling",
+      "Enhanced Personal Library (folders, reading statuses & filters)",
+      "Advanced manuscript bulk importing",
+      "Automated chapter release scheduling",
+      "Advanced story performance analytics",
+      "Chapter draft revision history",
+      "Downloadable story performance reports",
+      "Multi-story management dashboard",
+      "Mass chapter editing and scheduling",
+      "Advanced audience and reader retention analytics",
+      "Collaborative writing tools",
+      "Advanced manuscript backup and recovery",
     ],
   },
 ];
@@ -174,6 +209,10 @@ export const MIN_FAST_PASS_SPARKS = 25;
 
 export function getSparksPackageById(id: string): SparksPackage | undefined {
   return SPARKS_PACKAGES.find((p) => p.id === id);
+}
+
+export function getAnySparksPackageById(id: string): SparksPackage | undefined {
+  return [...SPARKS_PACKAGES, ...RETIRED_SPARKS_PACKAGES].find((p) => p.id === id);
 }
 
 export function getMembershipPlanByTier(tier: string): MembershipPlan | undefined {

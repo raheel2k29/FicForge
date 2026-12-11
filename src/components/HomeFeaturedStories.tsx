@@ -102,7 +102,7 @@ export default function HomeFeaturedStories() {
     container.scrollBy({ left: scrollAmount, behavior: "smooth" });
   };
 
-  // Auto-advance multi-spotlight carousel every 6 seconds when not hovered
+  // Auto-advance multi-spotlight carousel every 1 second when not hovered (FF-CP-01 §4.4)
   useEffect(() => {
     if (carouselItems.length <= 1 || isPaused) return;
 
@@ -114,7 +114,7 @@ export default function HomeFeaturedStories() {
       } else {
         handleScroll("right");
       }
-    }, 6000);
+    }, 1000);
 
     return () => clearInterval(timer);
   }, [carouselItems.length, isPaused]);

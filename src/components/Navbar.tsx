@@ -304,7 +304,7 @@ export default function Navbar() {
           <Link
             href="/library"
             className="relative flex items-center justify-center p-2 rounded-xl border border-white/10 bg-slate-900/80 hover:border-white/30 text-slate-300 hover:text-white transition-all"
-            title={currentUser ? `Saved Library (${bookmarkCount} saved)` : "Saved Library (Sign in to access)"}
+            title={currentUser ? `Library (${bookmarkCount} saved)` : "Library (Sign in to access)"}
           >
             <Bookmark className={`h-4 w-4 ${currentUser && bookmarkCount > 0 ? "fill-[#6D5DFB] text-[#6D5DFB]" : ""}`} />
             {currentUser && bookmarkCount > 0 && (
@@ -706,7 +706,7 @@ export default function Navbar() {
             >
               <span className="flex items-center gap-2">
                 <Bookmark className="h-4 w-4 text-[#6D5DFB]" />
-                Saved Library
+                Library
               </span>
               {currentUser && bookmarkCount > 0 && (
                 <span className="rounded-full bg-[#6D5DFB] px-2 py-0.5 text-[10px] font-black text-white">

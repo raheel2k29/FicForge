@@ -270,7 +270,7 @@ export default function SavedLibraryPage() {
               </span>
             </div>
             <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight mt-1 flex items-center gap-3">
-              <span>Saved Library</span>
+              <span>Library</span>
               <span className="text-xs font-black px-2.5 py-1 rounded-full bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] text-white">
                 {savedStories.length} {savedStories.length === 1 ? "Story" : "Stories"}
               </span>
@@ -330,13 +330,13 @@ export default function SavedLibraryPage() {
 
           <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5">
             <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-              Database Sync
+              Total Chapters
             </span>
-            <p className="text-2xl sm:text-3xl font-black text-emerald-400 mt-1 flex items-center gap-1.5">
-              <span>Online</span>
+            <p className="text-2xl sm:text-3xl font-black text-white mt-1">
+              {savedStories.reduce((acc, s) => acc + (s.chapters?.length || 0), 0)}
             </p>
             <span className="text-[11px] text-slate-400 font-semibold mt-1 inline-block">
-              PostgreSQL Connected
+              Synced to your account
             </span>
           </div>
         </div>
@@ -488,7 +488,7 @@ export default function SavedLibraryPage() {
                         type="button"
                         onClick={() => handleRemove(story.slug, story.title)}
                         className="p-2 rounded-xl border border-white/10 bg-slate-800/80 text-slate-400 hover:text-red-400 hover:border-red-500/30 transition-all cursor-pointer"
-                        title="Remove from Saved Library"
+                        title="Remove from Library"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

@@ -360,11 +360,18 @@ export default function PremiumStoreClient() {
                   <div className="mt-3 text-4xl font-black text-white">
                     ${plan.priceUsd.toFixed(2)} <span className="text-xs font-bold text-slate-400">/ month</span>
                   </div>
-                  <div className="mt-2 text-sm font-black text-[#F97316]">
-                    {plan.monthlyBaseSparks.toLocaleString()} monthly Sparks
-                  </div>
-                  <div className="text-xs font-bold text-[#A78BFA]">
-                    +{plan.monthlyBonusSparks.toLocaleString()} bonus monthly · {plan.totalMonthlySparks.toLocaleString()} total
+                  <div className="mt-2.5 space-y-1">
+                    <div className="text-sm font-black text-[#F97316]">
+                      {plan.monthlyBaseSparks.toLocaleString()} Base Sparks / mo
+                    </div>
+                    <div className="text-xs font-bold text-[#A78BFA]">
+                      +{plan.monthlyBonusSparks.toLocaleString()} Bonus Sparks / mo ({plan.totalMonthlySparks.toLocaleString()} Sparks)
+                    </div>
+                    <div className="text-xs font-bold text-emerald-300">
+                      {plan.chapterPasses > 0
+                        ? `+ ${plan.chapterPasses} Chapter Passes / mo (up to 50 Sparks each)`
+                        : "0 Monthly Chapter Passes"}
+                    </div>
                   </div>
                   <p className="mt-3 text-xs leading-relaxed text-slate-400">{plan.tagline}</p>
 
@@ -417,14 +424,14 @@ export default function PremiumStoreClient() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {SPARKS_PACKAGES.map((pkg) => (
               <div
                 key={pkg.id}
                 className={`flex flex-col rounded-2xl p-5 shadow-lg transition-transform hover:-translate-y-1 ${
                   pkg.featured
                     ? "border-2 border-orange-500/60 bg-gradient-to-b from-orange-950/30 to-slate-900 shadow-xl"
-                    : pkg.id === "patron_17800"
+                    : pkg.id === "patron_15600"
                     ? "border border-purple-500/40 bg-slate-900/80"
                     : "border border-white/10 bg-slate-900/60"
                 }`}
@@ -433,7 +440,7 @@ export default function PremiumStoreClient() {
                   className={`text-[11px] font-black uppercase tracking-wider ${
                     pkg.featured
                       ? "text-[#F97316]"
-                      : pkg.id === "patron_17800"
+                      : pkg.id === "patron_15600"
                       ? "text-[#A78BFA]"
                       : "text-slate-400"
                   }`}
@@ -460,7 +467,7 @@ export default function PremiumStoreClient() {
                   className={`mt-auto block w-full rounded-xl py-2.5 text-center text-xs font-black text-white transition-all cursor-pointer ${
                     pkg.featured
                       ? "bg-gradient-to-r from-[#F97316] to-[#EA580C] shadow-md hover:opacity-95"
-                      : pkg.id === "patron_17800"
+                      : pkg.id === "patron_15600"
                       ? "bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] hover:opacity-95"
                       : "bg-slate-800 hover:bg-[#6D5DFB]"
                   }`}
@@ -470,6 +477,9 @@ export default function PremiumStoreClient() {
               </div>
             ))}
           </div>
+          <p className="mt-4 text-xs text-slate-400">
+            Sparks do not expire. Purchases are final (no discretionary refunds, except where required by law). Applicable consumption taxes may apply at checkout.
+          </p>
         </div>
 
         {/* Live Wallet Transactions Ledger */}
@@ -593,6 +603,12 @@ export default function PremiumStoreClient() {
               onSuccess={handleCheckoutSuccess}
               onError={(msg) => setBanner({ type: "error", message: msg })}
             />
+
+            <div className="rounded-xl border border-white/10 bg-slate-900/70 p-3 text-[11px] text-slate-400 leading-relaxed">
+              {checkoutModal.mode === "subscription"
+                ? "Billed monthly until canceled. Applicable consumption taxes may apply. No discretionary refunds for completed billing periods."
+                : "One-time purchase. Sparks never expire and are non-refundable except where required by law. Applicable consumption taxes may apply."}
+            </div>
 
             <div className="flex items-center justify-center gap-2 text-[11px] text-slate-500 font-mono">
               <Lock className="h-3 w-3" />

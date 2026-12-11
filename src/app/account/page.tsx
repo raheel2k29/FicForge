@@ -765,7 +765,7 @@ export default function AccountPage() {
                       className="rounded-2xl border border-white/10 bg-slate-950/70 p-4 hover:border-indigo-500/40 transition-all"
                     >
                       <Bookmark className="h-4 w-4 text-indigo-400 mb-2" />
-                      <p className="text-xs font-black text-white">Saved Library</p>
+                      <p className="text-xs font-black text-white">Library</p>
                     </Link>
                     <Link
                       href="/write"
@@ -1316,7 +1316,7 @@ export default function AccountPage() {
               <Bookmark className="h-5 w-5" />
             </div>
             <h3 className="text-lg font-black text-white group-hover:text-indigo-300 transition-colors">
-              Saved Library
+              Library
             </h3>
             <p className="text-xs text-slate-400 mt-1 leading-relaxed">
               Access your personal bookshelf, reading history, and offline synchronized chapters.
