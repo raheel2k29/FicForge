@@ -6,7 +6,12 @@ import { useState, useEffect, Suspense, useMemo } from "react";
 import { getAllStories, saveChapter, deleteChapter, syncStoriesWithServer, filterStoriesForAuthor } from "@/lib/storyStore";
 import { getCurrentUser } from "@/lib/authStore";
 import { StoryData, ChapterData } from "@/data/mockStories";
-import { MIN_FAST_PASS_SPARKS } from "@/lib/commerce";
+import {
+  MIN_FAST_PASS_SPARKS,
+  CHAPTER_PRICE_STEP_SPARKS,
+  CHAPTER_PRICE_PRESETS,
+  isValidChapterPrice,
+} from "@/lib/commerce";
 import { isStoryPaidEligible, StoryMonetizationMode } from "@/lib/storyPaidHelper";
 import WriterAuthGate from "@/components/WriterAuthGate";
 import CreatorStudioHeader from "@/components/CreatorStudioHeader";
@@ -154,10 +159,10 @@ function ChapterEditorContent() {
 
     if (
       activeMode !== "FREE" &&
-      (!fastPassPrice.trim() || !Number.isFinite(parsedPrice) || parsedPrice < MIN_FAST_PASS_SPARKS)
+      (!fastPassPrice.trim() || !isValidChapterPrice(parsedPrice))
     ) {
       setChapterError(
-        `Minimum chapter unlock fee is ${MIN_FAST_PASS_SPARKS} Sparks. Please set ${MIN_FAST_PASS_SPARKS} Sparks or higher.`
+        `Unlock fee must be at least ${MIN_FAST_PASS_SPARKS} Sparks in increments of ${CHAPTER_PRICE_STEP_SPARKS} (e.g. 25, 30, 35, 50).`
       );
       return;
     }
@@ -430,27 +435,64 @@ function ChapterEditorContent() {
                 <div className="pt-3 border-t border-white/10 flex flex-wrap items-end gap-6 text-xs">
                   <div>
                     <span className="block text-slate-400 font-bold mb-1">
-                      Unlock Fee (min {MIN_FAST_PASS_SPARKS} Sparks)
+                      Unlock Fee (min {MIN_FAST_PASS_SPARKS} Sparks, +{CHAPTER_PRICE_STEP_SPARKS} increments)
                     </span>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="number"
-                        min={MIN_FAST_PASS_SPARKS}
-                        max={500}
-                        value={fastPassPrice}
-                        onChange={(e) => {
-                          setFastPassPrice(e.target.value);
-                          if (chapterError) setChapterError(null);
-                        }}
-                        className={`w-24 h-9 rounded-lg border bg-[#020617] px-3 font-black outline-none ${
-                          !fastPassPrice.trim() ||
-                          !Number.isFinite(Number(fastPassPrice)) ||
-                          Number(fastPassPrice) < MIN_FAST_PASS_SPARKS
-                            ? "border-red-500 text-red-300"
-                            : "border-white/15 text-amber-300"
-                        }`}
-                      />
-                      {[25, 30, 50, 75, 100, 150, 200].map((preset) => (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="inline-flex items-center rounded-lg border border-white/15 bg-[#020617] overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cur = Number(fastPassPrice) || MIN_FAST_PASS_SPARKS;
+                            const next = Math.max(
+                              MIN_FAST_PASS_SPARKS,
+                              Math.floor((cur - CHAPTER_PRICE_STEP_SPARKS) / CHAPTER_PRICE_STEP_SPARKS) *
+                                CHAPTER_PRICE_STEP_SPARKS
+                            );
+                            setFastPassPrice(String(next));
+                            if (chapterError) setChapterError(null);
+                          }}
+                          className="h-9 px-2.5 text-slate-300 hover:text-white hover:bg-white/10 font-black cursor-pointer"
+                          title={`Decrease by ${CHAPTER_PRICE_STEP_SPARKS}`}
+                        >
+                          -{CHAPTER_PRICE_STEP_SPARKS}
+                        </button>
+                        <input
+                          type="number"
+                          min={MIN_FAST_PASS_SPARKS}
+                          max={500}
+                          step={CHAPTER_PRICE_STEP_SPARKS}
+                          value={fastPassPrice}
+                          onChange={(e) => {
+                            setFastPassPrice(e.target.value);
+                            if (chapterError) setChapterError(null);
+                          }}
+                          className={`w-16 h-9 bg-transparent text-center font-black outline-none ${
+                            !fastPassPrice.trim() || !isValidChapterPrice(Number(fastPassPrice))
+                              ? "text-red-300"
+                              : "text-amber-300"
+                          }`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cur = Number(fastPassPrice) || MIN_FAST_PASS_SPARKS;
+                            const next = Math.min(
+                              500,
+                              Math.max(
+                                MIN_FAST_PASS_SPARKS,
+                                Math.ceil((cur + 1) / CHAPTER_PRICE_STEP_SPARKS) * CHAPTER_PRICE_STEP_SPARKS
+                              )
+                            );
+                            setFastPassPrice(String(next));
+                            if (chapterError) setChapterError(null);
+                          }}
+                          className="h-9 px-2.5 text-slate-300 hover:text-white hover:bg-white/10 font-black cursor-pointer"
+                          title={`Increase by ${CHAPTER_PRICE_STEP_SPARKS}`}
+                        >
+                          +{CHAPTER_PRICE_STEP_SPARKS}
+                        </button>
+                      </div>
+                      {CHAPTER_PRICE_PRESETS.map((preset) => (
                         <button
                           key={preset}
                           type="button"
@@ -468,11 +510,10 @@ function ChapterEditorContent() {
                         </button>
                       ))}
                     </div>
-                    {(!fastPassPrice.trim() ||
-                      !Number.isFinite(Number(fastPassPrice)) ||
-                      Number(fastPassPrice) < MIN_FAST_PASS_SPARKS) && (
+                    {(!fastPassPrice.trim() || !isValidChapterPrice(Number(fastPassPrice))) && (
                       <span className="block text-[11px] font-bold text-red-400 mt-1">
-                        Minimum unlock fee is {MIN_FAST_PASS_SPARKS} Sparks.
+                        Unlock fee must be at least {MIN_FAST_PASS_SPARKS} Sparks in increments of{" "}
+                        {CHAPTER_PRICE_STEP_SPARKS} (e.g. 25, 30, 35, 50).
                       </span>
                     )}
                   </div>

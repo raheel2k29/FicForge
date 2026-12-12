@@ -6,7 +6,12 @@ import { useState, useRef } from "react";
 import { saveStory } from "@/lib/storyStore";
 import { getCurrentUser } from "@/lib/authStore";
 import { StoryData } from "@/data/mockStories";
-import { MIN_FAST_PASS_SPARKS } from "@/lib/commerce";
+import {
+  MIN_FAST_PASS_SPARKS,
+  CHAPTER_PRICE_STEP_SPARKS,
+  CHAPTER_PRICE_PRESETS,
+  isValidChapterPrice,
+} from "@/lib/commerce";
 import { isStoryPaidEligible, StoryMonetizationMode } from "@/lib/storyPaidHelper";
 import WriterAuthGate from "@/components/WriterAuthGate";
 import CreatorStudioHeader from "@/components/CreatorStudioHeader";
@@ -186,10 +191,10 @@ export default function NewStoryWizardPage() {
     if (
       paidEligible &&
       activeMode !== "FREE" &&
-      (!chapterPriceInput.trim() || !Number.isFinite(parsedPrice) || parsedPrice < MIN_FAST_PASS_SPARKS)
+      (!chapterPriceInput.trim() || !isValidChapterPrice(parsedPrice))
     ) {
       setFormError(
-        `Minimum chapter unlock fee is ${MIN_FAST_PASS_SPARKS} Sparks. Please set ${MIN_FAST_PASS_SPARKS} Sparks or higher.`
+        `Unlock fee must be at least ${MIN_FAST_PASS_SPARKS} Sparks in increments of ${CHAPTER_PRICE_STEP_SPARKS} (e.g. 25, 30, 35, 50).`
       );
       return;
     }
@@ -581,34 +586,86 @@ export default function NewStoryWizardPage() {
                         </span>
                       </div>
 
-                      <div className="flex flex-col items-start sm:items-end gap-1">
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="number"
-                            min={MIN_FAST_PASS_SPARKS}
-                            max={500}
-                            value={chapterPriceInput}
-                            onChange={(e) => {
-                              setChapterPriceInput(e.target.value);
-                              if (formError) setFormError(null);
-                            }}
-                            className={`w-20 h-9 rounded-lg border bg-[#020617] px-2.5 text-xs font-black outline-none ${
-                              !chapterPriceInput.trim() ||
-                              !Number.isFinite(Number(chapterPriceInput)) ||
-                              Number(chapterPriceInput) < MIN_FAST_PASS_SPARKS
-                                ? "border-red-500 text-red-300"
-                                : "border-amber-500/40 text-amber-300"
-                            }`}
-                          />
+                      <div className="flex flex-col items-start sm:items-end gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="inline-flex items-center rounded-lg border border-white/15 bg-[#020617] overflow-hidden">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const cur = Number(chapterPriceInput) || MIN_FAST_PASS_SPARKS;
+                                const next = Math.max(
+                                  MIN_FAST_PASS_SPARKS,
+                                  Math.floor((cur - CHAPTER_PRICE_STEP_SPARKS) / CHAPTER_PRICE_STEP_SPARKS) *
+                                    CHAPTER_PRICE_STEP_SPARKS
+                                );
+                                setChapterPriceInput(String(next));
+                                if (formError) setFormError(null);
+                              }}
+                              className="h-9 px-2.5 text-xs font-black text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+                            >
+                              -{CHAPTER_PRICE_STEP_SPARKS}
+                            </button>
+                            <input
+                              type="number"
+                              min={MIN_FAST_PASS_SPARKS}
+                              max={500}
+                              step={CHAPTER_PRICE_STEP_SPARKS}
+                              value={chapterPriceInput}
+                              onChange={(e) => {
+                                setChapterPriceInput(e.target.value);
+                                if (formError) setFormError(null);
+                              }}
+                              className={`w-16 h-9 bg-transparent text-center text-xs font-black outline-none ${
+                                !chapterPriceInput.trim() || !isValidChapterPrice(Number(chapterPriceInput))
+                                  ? "text-red-300"
+                                  : "text-amber-300"
+                              }`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const cur = Number(chapterPriceInput) || MIN_FAST_PASS_SPARKS;
+                                const next = Math.min(
+                                  500,
+                                  Math.max(
+                                    MIN_FAST_PASS_SPARKS,
+                                    Math.ceil((cur + 1) / CHAPTER_PRICE_STEP_SPARKS) * CHAPTER_PRICE_STEP_SPARKS
+                                  )
+                                );
+                                setChapterPriceInput(String(next));
+                                if (formError) setFormError(null);
+                              }}
+                              className="h-9 px-2.5 text-xs font-black text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+                            >
+                              +{CHAPTER_PRICE_STEP_SPARKS}
+                            </button>
+                          </div>
                           <span className="text-xs font-bold text-amber-400">
-                            Sparks (min {MIN_FAST_PASS_SPARKS})
+                            Sparks (min {MIN_FAST_PASS_SPARKS}, +{CHAPTER_PRICE_STEP_SPARKS})
                           </span>
                         </div>
-                        {(!chapterPriceInput.trim() ||
-                          !Number.isFinite(Number(chapterPriceInput)) ||
-                          Number(chapterPriceInput) < MIN_FAST_PASS_SPARKS) && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {CHAPTER_PRICE_PRESETS.map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => {
+                                setChapterPriceInput(String(preset));
+                                if (formError) setFormError(null);
+                              }}
+                              className={`h-7 px-2 rounded-md border text-[11px] font-bold cursor-pointer ${
+                                Number(chapterPriceInput) === preset
+                                  ? "border-amber-400 bg-amber-500/20 text-amber-300"
+                                  : "border-white/10 bg-white/5 text-slate-300 hover:text-white"
+                              }`}
+                            >
+                              {preset} ⚡
+                            </button>
+                          ))}
+                        </div>
+                        {(!chapterPriceInput.trim() || !isValidChapterPrice(Number(chapterPriceInput))) && (
                           <span className="text-[11px] font-bold text-red-400">
-                            Minimum fee is {MIN_FAST_PASS_SPARKS} Sparks.
+                            Fee must be at least {MIN_FAST_PASS_SPARKS} Sparks in increments of {CHAPTER_PRICE_STEP_SPARKS}.
                           </span>
                         )}
                       </div>

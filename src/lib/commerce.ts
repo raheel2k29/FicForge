@@ -206,6 +206,16 @@ export const SPARK_USD_RATE = 0.01; // 100 Sparks = $1.00 gross face value
 export const MIN_PAYOUT_THRESHOLD_USD = 50.0;
 export const MIN_PAYOUT_THRESHOLD_SPARKS = 5000;
 export const MIN_FAST_PASS_SPARKS = 25;
+export const CHAPTER_PRICE_STEP_SPARKS = 5;
+export const CHAPTER_PRICE_PRESETS = [25, 30, 50, 75, 100, 150, 200] as const;
+
+export function isValidChapterPrice(price: number): boolean {
+  return (
+    Number.isInteger(price) &&
+    price >= MIN_FAST_PASS_SPARKS &&
+    price % CHAPTER_PRICE_STEP_SPARKS === 0
+  );
+}
 
 export function getSparksPackageById(id: string): SparksPackage | undefined {
   return SPARKS_PACKAGES.find((p) => p.id === id);

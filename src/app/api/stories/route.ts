@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { mockStories, StoryData } from "@/data/mockStories";
 import { getServerSession, isStaffRole } from "@/lib/session";
 import { recordAuditLog } from "@/lib/auditLogger";
-import { MIN_FAST_PASS_SPARKS } from "@/lib/commerce";
+import { MIN_FAST_PASS_SPARKS, CHAPTER_PRICE_STEP_SPARKS, isValidChapterPrice } from "@/lib/commerce";
 import { ensureStoryPaidColumns, isStoryPaidEligible } from "@/lib/storyPaidHelper";
 
 function mapDbChapter(
@@ -379,11 +379,11 @@ export async function POST(request: Request) {
     const resolvedStoryPrice =
       resolvedMode !== "FREE" ? Number(story.chapterPriceSparks || 50) : 50;
 
-    if (resolvedMode !== "FREE" && (!Number.isFinite(resolvedStoryPrice) || resolvedStoryPrice < MIN_FAST_PASS_SPARKS)) {
+    if (resolvedMode !== "FREE" && !isValidChapterPrice(resolvedStoryPrice)) {
       return NextResponse.json(
         {
           success: false,
-          message: `Minimum chapter unlock fee is ${MIN_FAST_PASS_SPARKS} Sparks.`,
+          message: `Chapter unlock fee must be at least ${MIN_FAST_PASS_SPARKS} Sparks in increments of ${CHAPTER_PRICE_STEP_SPARKS}.`,
         },
         { status: 400 }
       );
@@ -465,11 +465,11 @@ export async function POST(request: Request) {
         const allowFastPassCheck = chNumCheck > 1 && Boolean(canMonetizeFastPass && ch.isFastPass);
         if (allowFastPassCheck && ch.fastPassPriceSparks !== undefined && ch.fastPassPriceSparks !== null) {
           const submittedPrice = Number(ch.fastPassPriceSparks);
-          if (!Number.isFinite(submittedPrice) || submittedPrice < MIN_FAST_PASS_SPARKS) {
+          if (!isValidChapterPrice(submittedPrice)) {
             return NextResponse.json(
               {
                 success: false,
-                message: `Minimum Fast Pass unlock fee is ${MIN_FAST_PASS_SPARKS} Sparks for Original + 18+ stories.`,
+                message: `Fast Pass unlock fee must be at least ${MIN_FAST_PASS_SPARKS} Sparks in increments of ${CHAPTER_PRICE_STEP_SPARKS} for Original + 18+ stories.`,
               },
               { status: 400 }
             );
