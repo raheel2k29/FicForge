@@ -130,6 +130,7 @@ function ChapterReaderContent() {
 
   // Fast Pass & Chapter Pass Unlock State (Synced with PostgreSQL SparksWallet)
   const [isUnlocked, setIsUnlocked] = useState(false);
+  const [checkingUnlock, setCheckingUnlock] = useState(false);
   const [userSparks, setUserSparks] = useState(0);
   const [userHalfPasses, setUserHalfPasses] = useState(0);
   const [unlockPaymentMode, setUnlockPaymentMode] = useState<"ALL_SPARKS" | "HALF_PASS" | "FULL_PASS">("ALL_SPARKS");
@@ -140,9 +141,30 @@ function ChapterReaderContent() {
     if (!currentUser) {
       setUserSparks(0);
       setUserHalfPasses(0);
+      setIsUnlocked(false);
+      setCheckingUnlock(false);
       return;
     }
     setUserSparks(currentUser.sparksBalance ?? 0);
+
+    let cachedUnlocked = false;
+    if (typeof window !== "undefined" && chapter?.slug) {
+      try {
+        const raw = sessionStorage.getItem(`ficforge_unlocked_${currentUser.id}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.includes(chapter.slug)) {
+            setIsUnlocked(true);
+            cachedUnlocked = true;
+          }
+        }
+      } catch {}
+    }
+
+    if (chapter?.isFastPass && !cachedUnlocked) {
+      setCheckingUnlock(true);
+    }
+
     fetch("/api/wallet", { cache: "no-store" })
       .then((r) => r.json())
       .then((data) => {
@@ -157,15 +179,26 @@ function ChapterReaderContent() {
           } else {
             setUnlockPaymentMode("ALL_SPARKS");
           }
-          if (chapter?.slug && Array.isArray(data.unlockedChapterSlugs)) {
-            if (data.unlockedChapterSlugs.includes(chapter.slug)) {
+          if (Array.isArray(data.unlockedChapterSlugs)) {
+            if (typeof window !== "undefined") {
+              try {
+                sessionStorage.setItem(
+                  `ficforge_unlocked_${currentUser.id}`,
+                  JSON.stringify(data.unlockedChapterSlugs)
+                );
+              } catch {}
+            }
+            if (chapter?.slug && data.unlockedChapterSlugs.includes(chapter.slug)) {
               setIsUnlocked(true);
             }
           }
         }
       })
-      .catch(() => {});
-  }, [currentUser?.id, chapter?.slug]);
+      .catch(() => {})
+      .finally(() => {
+        setCheckingUnlock(false);
+      });
+  }, [currentUser?.id, chapter?.slug, chapter?.isFastPass]);
 
   // Comments State
   const [commentText, setCommentText] = useState("");
@@ -409,6 +442,18 @@ function ChapterReaderContent() {
           );
         }
         setIsUnlocked(true);
+        if (typeof window !== "undefined" && currentUser?.id && chapterSlug) {
+          try {
+            const raw = sessionStorage.getItem(`ficforge_unlocked_${currentUser.id}`);
+            const arr: string[] = raw ? JSON.parse(raw) : [];
+            if (!arr.includes(chapterSlug)) {
+              sessionStorage.setItem(
+                `ficforge_unlocked_${currentUser.id}`,
+                JSON.stringify([...arr, chapterSlug])
+              );
+            }
+          } catch {}
+        }
         await syncServerSession();
       } else {
         setFastPassError(data.message || "Unable to unlock Fast Pass chapter.");
@@ -1142,7 +1187,12 @@ function ChapterReaderContent() {
         )}
 
         {/* Fast Pass Paywall Barrier (If chapter is locked) */}
-        {isLocked ? (
+        {isLocked && checkingUnlock ? (
+          <div className={`rounded-2xl border p-12 text-center my-10 ${cardStyles[theme]}`}>
+            <Loader2 className="h-7 w-7 animate-spin text-indigo-400 mx-auto mb-3" />
+            <p className="text-sm font-bold opacity-80">Checking chapter access...</p>
+          </div>
+        ) : isLocked ? (
           <div className={`rounded-2xl border p-8 sm:p-12 text-center my-10 ${cardStyles[theme]}`}>
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/20 text-amber-400 mb-4">
               <Lock className="h-7 w-7" />
