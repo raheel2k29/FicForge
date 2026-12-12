@@ -147,13 +147,14 @@ function ChapterReaderContent() {
     }
     setUserSparks(currentUser.sparksBalance ?? 0);
 
+    const unlockKey = slug && chapter?.slug ? `${slug}/${chapter.slug}` : "";
     let cachedUnlocked = false;
-    if (typeof window !== "undefined" && chapter?.slug) {
+    if (typeof window !== "undefined" && unlockKey) {
       try {
-        const raw = sessionStorage.getItem(`ficforge_unlocked_${currentUser.id}`);
+        const raw = sessionStorage.getItem(`ficforge_unlocked_keys_${currentUser.id}`);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.includes(chapter.slug)) {
+          if (Array.isArray(parsed) && parsed.includes(unlockKey)) {
             setIsUnlocked(true);
             cachedUnlocked = true;
           }
@@ -179,18 +180,17 @@ function ChapterReaderContent() {
           } else {
             setUnlockPaymentMode("ALL_SPARKS");
           }
-          if (Array.isArray(data.unlockedChapterSlugs)) {
+          if (Array.isArray(data.unlockedChapterKeys)) {
             if (typeof window !== "undefined") {
               try {
                 sessionStorage.setItem(
-                  `ficforge_unlocked_${currentUser.id}`,
-                  JSON.stringify(data.unlockedChapterSlugs)
+                  `ficforge_unlocked_keys_${currentUser.id}`,
+                  JSON.stringify(data.unlockedChapterKeys)
                 );
               } catch {}
             }
-            if (chapter?.slug && data.unlockedChapterSlugs.includes(chapter.slug)) {
-              setIsUnlocked(true);
-            }
+            const matchedByKey = Boolean(unlockKey && data.unlockedChapterKeys.includes(unlockKey));
+            setIsUnlocked(matchedByKey);
           }
         }
       })
@@ -198,7 +198,7 @@ function ChapterReaderContent() {
       .finally(() => {
         setCheckingUnlock(false);
       });
-  }, [currentUser?.id, chapter?.slug, chapter?.isFastPass]);
+  }, [currentUser?.id, slug, chapter?.slug, chapter?.isFastPass]);
 
   // Comments State
   const [commentText, setCommentText] = useState("");
@@ -442,14 +442,15 @@ function ChapterReaderContent() {
           );
         }
         setIsUnlocked(true);
-        if (typeof window !== "undefined" && currentUser?.id && chapterSlug) {
+        if (typeof window !== "undefined" && currentUser?.id && slug && chapterSlug) {
           try {
-            const raw = sessionStorage.getItem(`ficforge_unlocked_${currentUser.id}`);
+            const unlockKey = `${slug}/${chapterSlug}`;
+            const raw = sessionStorage.getItem(`ficforge_unlocked_keys_${currentUser.id}`);
             const arr: string[] = raw ? JSON.parse(raw) : [];
-            if (!arr.includes(chapterSlug)) {
+            if (!arr.includes(unlockKey)) {
               sessionStorage.setItem(
-                `ficforge_unlocked_${currentUser.id}`,
-                JSON.stringify([...arr, chapterSlug])
+                `ficforge_unlocked_keys_${currentUser.id}`,
+                JSON.stringify([...arr, unlockKey])
               );
             }
           } catch {}

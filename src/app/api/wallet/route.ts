@@ -139,6 +139,7 @@ export async function GET(req: NextRequest) {
       },
       membership,
       unlockedChapterIds: unlocks.map((u) => u.chapterId),
+      unlockedChapterKeys: unlocks.map((u) => `${u.chapter.story.slug}/${u.chapter.slug}`),
       unlockedChapterSlugs: unlocks.map((u) => u.chapter.slug),
       unlockedChapters: unlocks.map((u) => ({
         id: u.id,
