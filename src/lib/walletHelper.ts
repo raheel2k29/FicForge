@@ -250,7 +250,7 @@ export async function settleMaturedCreatorEarnings(userId: string) {
       });
 
       for (const row of legacyRows) {
-        const computedUsd = Number((row.amount * SPARK_USD_RATE * CREATOR_SPLIT_RATIO).toFixed(2));
+        const computedUsd = Number((row.amount * SPARK_USD_RATE * CREATOR_SPLIT_RATIO).toFixed(3));
         const computedClearsAt = new Date(row.createdAt.getTime() + CREATOR_CLEARING_MS);
         await tx.sparksTransaction.update({
           where: { id: row.id },
@@ -289,8 +289,8 @@ export async function settleMaturedCreatorEarnings(userId: string) {
         const rowUsd =
           row.creatorUsd !== null && row.creatorUsd !== undefined
             ? Number(row.creatorUsd)
-            : Number((row.amount * SPARK_USD_RATE * CREATOR_SPLIT_RATIO).toFixed(2));
-        claimedUsd = Number((claimedUsd + rowUsd).toFixed(2));
+            : Number((row.amount * SPARK_USD_RATE * CREATOR_SPLIT_RATIO).toFixed(3));
+        claimedUsd = Number((claimedUsd + rowUsd).toFixed(3));
         claimedCount += 1;
       }
     }
@@ -301,11 +301,11 @@ export async function settleMaturedCreatorEarnings(userId: string) {
 
     const currentPending = Number(vault.pendingHoldingUsd);
     const currentCleared = Number(vault.clearedBalanceUsd);
-    const actualMoveUsd = Number(Math.min(currentPending, claimedUsd).toFixed(2));
+    const actualMoveUsd = Number(Math.min(currentPending, claimedUsd).toFixed(3));
 
     if (actualMoveUsd > 0) {
-      const nextPending = Number(Math.max(0, currentPending - actualMoveUsd).toFixed(2));
-      const nextCleared = Number((currentCleared + actualMoveUsd).toFixed(2));
+      const nextPending = Number(Math.max(0, currentPending - actualMoveUsd).toFixed(3));
+      const nextCleared = Number((currentCleared + actualMoveUsd).toFixed(3));
       vault = await tx.creatorVault.update({
         where: { id: vault.id },
         data: {
@@ -349,7 +349,7 @@ export async function convertClearedVaultToSpendableSparks(userId: string, reque
     const sparksToCredit = Math.round(cleanUsd / SPARK_USD_RATE); // $1.00 = 100 Sparks
     const earnedEquivalent = Math.round(cleanUsd / (SPARK_USD_RATE * CREATOR_SPLIT_RATIO));
 
-    const newCleared = Number((clearedUsd - cleanUsd).toFixed(2));
+    const newCleared = Number((clearedUsd - cleanUsd).toFixed(3));
     const updatedVault = await tx.creatorVault.update({
       where: { id: vault.id },
       data: {

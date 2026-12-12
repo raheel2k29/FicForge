@@ -92,7 +92,7 @@ export async function GET() {
         creatorUsd:
           e.creatorUsd !== null && e.creatorUsd !== undefined
             ? Number(e.creatorUsd)
-            : Number((e.amount * SPARK_USD_RATE * CREATOR_SPLIT_RATIO).toFixed(2)),
+            : Number((e.amount * SPARK_USD_RATE * CREATOR_SPLIT_RATIO).toFixed(3)),
         clearsAt: e.clearsAt ? e.clearsAt.toISOString() : null,
         clearedAt: e.clearedAt ? e.clearedAt.toISOString() : null,
         type: e.type,
@@ -173,7 +173,10 @@ export async function POST(req: NextRequest) {
       }
 
       const clearedUsd = Number(vault.clearedBalanceUsd);
-      const withdrawAmount = requestedUsd > 0 ? Number(requestedUsd.toFixed(2)) : clearedUsd;
+      const withdrawAmount =
+        requestedUsd > 0
+          ? Number(requestedUsd.toFixed(2))
+          : Math.floor(clearedUsd * 100) / 100;
 
       if (clearedUsd < MIN_PAYOUT_THRESHOLD_USD) {
         return NextResponse.json(
@@ -203,7 +206,7 @@ export async function POST(req: NextRequest) {
           throw new Error("Insufficient cleared USD balance in Creator Vault.");
         }
 
-        const newCleared = Number((Number(freshVault.clearedBalanceUsd) - withdrawAmount).toFixed(2));
+        const newCleared = Number((Number(freshVault.clearedBalanceUsd) - withdrawAmount).toFixed(3));
         await tx.creatorVault.update({
           where: { id: vault.id },
           data: {
