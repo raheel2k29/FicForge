@@ -8,6 +8,22 @@ import {
 
 export const CREATOR_CLEARING_DAYS = 7;
 export const CREATOR_CLEARING_MS = CREATOR_CLEARING_DAYS * 24 * 60 * 60 * 1000;
+export const PASS_HALF_SPARKS = 25;
+export const PASS_FULL_SPARKS = 50;
+export const PASS_EXPIRY_DAYS = 30;
+export const PASS_EXPIRY_MS = PASS_EXPIRY_DAYS * 24 * 60 * 60 * 1000;
+export const PASS_PRE_EXPIRY_MS = 5 * 24 * 60 * 60 * 1000;
+
+export function formatHalfPassUnits(units: number): string {
+  const clean = Math.max(0, Math.floor(units || 0));
+  const full = Math.floor(clean / 2);
+  const half = clean % 2 === 1;
+  if (full === 0 && !half) return "0 Passes";
+  if (full === 0 && half) return "½ Pass";
+  if (full === 1 && !half) return "1 Pass";
+  if (half) return `${full}½ Passes`;
+  return `${full} Passes`;
+}
 
 /**
  * Compute spendable consumer Sparks strictly from purchased + bonus buckets.
@@ -159,7 +175,7 @@ export async function creditCreatorEarnings(
   txType: "TIP_AUTHOR" | "FAST_PASS_UNLOCK",
   referenceId: string,
   note: string,
-  breakdown?: { purchasedUsed?: number; bonusUsed?: number }
+  breakdown?: { purchasedUsed?: number; bonusUsed?: number; halfPassUnitsUsed?: number }
 ) {
   const creatorWallet = await ensureSparksWallet(creatorUserId, tx);
   const spendable = computeSpendableSparks(creatorWallet);
@@ -174,7 +190,7 @@ export async function creditCreatorEarnings(
   });
 
   const grossUsd = sparksAmount * SPARK_USD_RATE;
-  const creatorUsd = Number((grossUsd * CREATOR_SPLIT_RATIO).toFixed(2));
+  const creatorUsd = Number((grossUsd * CREATOR_SPLIT_RATIO).toFixed(3));
   const clearsAt = new Date(Date.now() + CREATOR_CLEARING_MS);
 
   await tx.sparksTransaction.create({
@@ -183,6 +199,7 @@ export async function creditCreatorEarnings(
       amount: sparksAmount,
       purchasedUsed: breakdown?.purchasedUsed ?? 0,
       bonusUsed: breakdown?.bonusUsed ?? 0,
+      halfPassUnitsUsed: breakdown?.halfPassUnitsUsed ?? 0,
       creatorUsd,
       clearsAt,
       clearedAt: null,
@@ -194,7 +211,7 @@ export async function creditCreatorEarnings(
   });
 
   const vault = await ensureCreatorVault(creatorUserId, tx);
-  const newPending = Number((Number(vault.pendingHoldingUsd) + creatorUsd).toFixed(2));
+  const newPending = Number((Number(vault.pendingHoldingUsd) + creatorUsd).toFixed(3));
   const clearedNum = Number(vault.clearedBalanceUsd);
 
   await tx.creatorVault.update({
@@ -391,4 +408,143 @@ export async function convertClearedVaultToSpendableSparks(userId: string, reque
       vault: updatedVault,
     };
   });
+}
+
+/**
+ * Reconcile active non-expired ChapterPassGrant rows into `SparksWallet.halfPassUnits`,
+ * and trigger an in-app pre-expiry notification when passes expire within 5 days.
+ */
+export async function reconcileActiveChapterPasses(
+  userId: string,
+  tx: Prisma.TransactionClient | typeof prisma = prisma
+) {
+  const now = new Date();
+  const wallet = await ensureSparksWallet(userId, tx);
+
+  const activeGrants = await tx.chapterPassGrant.findMany({
+    where: {
+      walletId: wallet.id,
+      unitsRemaining: { gt: 0 },
+      expiresAt: { gt: now },
+    },
+    orderBy: { expiresAt: "asc" },
+  });
+
+  const totalUnits = activeGrants.reduce((sum, g) => sum + g.unitsRemaining, 0);
+  if (wallet.halfPassUnits !== totalUnits) {
+    await tx.sparksWallet.update({
+      where: { id: wallet.id },
+      data: { halfPassUnits: totalUnits },
+    });
+  }
+
+  // Pre-expiry reminder (within 5 days)
+  const soonThreshold = new Date(now.getTime() + PASS_PRE_EXPIRY_MS);
+  const expiringSoon = activeGrants.filter(
+    (g) => g.expiresAt <= soonThreshold && !g.expiryNotifiedAt
+  );
+  if (expiringSoon.length > 0) {
+    const expiringUnits = expiringSoon.reduce((s, g) => s + g.unitsRemaining, 0);
+    const earliest = expiringSoon[0].expiresAt;
+    await tx.chapterPassGrant.updateMany({
+      where: { id: { in: expiringSoon.map((g) => g.id) }, expiryNotifiedAt: null },
+      data: { expiryNotifiedAt: now },
+    });
+    await tx.notification
+      .create({
+        data: {
+          userId,
+          type: "SYSTEM",
+          title: `⏳ ${formatHalfPassUnits(expiringUnits)} Expiring Soon`,
+          message: `You have ${formatHalfPassUnits(expiringUnits)} expiring on ${earliest.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}. Use them on early-access Original Fiction chapters before they expire.`,
+          actionTaken: "Chapter Pass Expiry Notice",
+          isAppealable: false,
+        },
+      })
+      .catch(() => {});
+  }
+
+  return {
+    halfPassUnits: totalUnits,
+    activeGrants,
+    nextExpiryAt: activeGrants[0]?.expiresAt || null,
+  };
+}
+
+/**
+ * Grant monthly Chapter Passes (2 Half-Pass units per Full Pass) idempotently per billing cycle.
+ */
+export async function grantMonthlyChapterPasses(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  tier: string,
+  fullPassesCount: number,
+  billingCycleRef: string,
+  source: "MEMBERSHIP_SUBSCRIPTION" | "MEMBERSHIP_RENEWAL"
+) {
+  if (fullPassesCount <= 0) return null;
+
+  const existing = await tx.chapterPassGrant.findUnique({
+    where: { billingCycleRef },
+  });
+  if (existing) return existing;
+
+  const wallet = await ensureSparksWallet(userId, tx);
+  const units = fullPassesCount * 2;
+  const expiresAt = new Date(Date.now() + PASS_EXPIRY_MS);
+
+  const grant = await tx.chapterPassGrant.create({
+    data: {
+      walletId: wallet.id,
+      unitsGranted: units,
+      unitsRemaining: units,
+      source,
+      tier,
+      billingCycleRef,
+      expiresAt,
+    },
+  });
+
+  await reconcileActiveChapterPasses(userId, tx);
+  return grant;
+}
+
+/**
+ * Atomically deduct `unitsNeeded` Half-Pass units in FIFO order (earliest expiring first).
+ */
+export async function deductChapterPassUnits(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  unitsNeeded: number
+) {
+  if (unitsNeeded <= 0) return { unitsDeducted: 0, remainingUnits: 0 };
+
+  const { halfPassUnits, activeGrants } = await reconcileActiveChapterPasses(userId, tx);
+  if (halfPassUnits < unitsNeeded) {
+    throw new Error(
+      `Insufficient Chapter Passes. You have ${formatHalfPassUnits(halfPassUnits)}, but ${formatHalfPassUnits(unitsNeeded)} required.`
+    );
+  }
+
+  let remainingToDeduct = unitsNeeded;
+  for (const grant of activeGrants) {
+    if (remainingToDeduct <= 0) break;
+    const take = Math.min(grant.unitsRemaining, remainingToDeduct);
+    if (take > 0) {
+      await tx.chapterPassGrant.update({
+        where: { id: grant.id },
+        data: { unitsRemaining: grant.unitsRemaining - take },
+      });
+      remainingToDeduct -= take;
+    }
+  }
+
+  const wallet = await ensureSparksWallet(userId, tx);
+  const newUnits = Math.max(0, halfPassUnits - unitsNeeded);
+  await tx.sparksWallet.update({
+    where: { id: wallet.id },
+    data: { halfPassUnits: newUnits },
+  });
+
+  return { unitsDeducted: unitsNeeded, remainingUnits: newUnits };
 }

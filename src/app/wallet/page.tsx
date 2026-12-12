@@ -27,6 +27,9 @@ interface WalletState {
   purchasedSparks: number;
   bonusSparks: number;
   earnedSparks: number;
+  halfPassUnits?: number;
+  chapterPassesDisplay?: string;
+  nextPassExpiryAt?: string | null;
   totalEarnedSparks: number;
   totalSpentSparks: number;
 }
@@ -323,19 +326,25 @@ export default function SparksWalletPage() {
                   </button>
                 </div>
 
-                {/* Active VIP Membership */}
+                {/* Active VIP Membership & Chapter Passes */}
                 <div className="rounded-3xl border border-white/10 bg-slate-900/85 p-6 space-y-3 shadow-xl">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black uppercase tracking-wider text-slate-400">
-                      VIP Membership
+                      VIP &amp; Chapter Passes
                     </span>
                     <Crown className="h-4 w-4 text-amber-400" />
                   </div>
-                  <p className="text-2xl font-black text-white uppercase">{activeTier}</p>
-                  <p className="text-xs text-slate-400">
-                    {membership?.status === "ACTIVE" && membership.currentPeriodEnd
-                      ? `Renews ${new Date(membership.currentPeriodEnd).toLocaleDateString()}`
-                      : "Get monthly bonus Sparks & ad-free reading."}
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-2xl font-black text-white uppercase">{activeTier}</p>
+                    <span className="rounded-full bg-indigo-500/15 border border-indigo-500/30 px-2.5 py-0.5 text-[11px] font-black text-indigo-300">
+                      {wallet?.chapterPassesDisplay || "0 Passes"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    1 Pass = 50 Sparks max (½ Pass = 25 Sparks).
+                    {wallet?.nextPassExpiryAt
+                      ? ` Next batch expires ${new Date(wallet.nextPassExpiryAt).toLocaleDateString()}.`
+                      : " Passes expire 30 days after grant."}
                   </p>
                   <Link
                     href="/premium"

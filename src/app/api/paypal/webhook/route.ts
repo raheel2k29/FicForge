@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyPayPalWebhookSignature } from "@/lib/paypal";
-import { ensureSparksWallet } from "@/lib/walletHelper";
+import { ensureSparksWallet, grantMonthlyChapterPasses } from "@/lib/walletHelper";
 import { getMembershipPlanByTier } from "@/lib/commerce";
 
 export async function POST(req: NextRequest) {
@@ -72,6 +72,17 @@ export async function POST(req: NextRequest) {
                 note: `Monthly ${planMeta.name} renewal stipend (+${planMeta.totalMonthlySparks} Sparks)`,
               },
             });
+
+            if (planMeta.chapterPasses > 0) {
+              await grantMonthlyChapterPasses(
+                tx,
+                membership.userId,
+                planMeta.tier,
+                planMeta.chapterPasses,
+                `sale_${saleId}`,
+                "MEMBERSHIP_RENEWAL"
+              );
+            }
 
             await tx.platformMembership.update({
               where: { id: membership.id },

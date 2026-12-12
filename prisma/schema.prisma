@@ -280,9 +280,11 @@ model SparksWallet {
   purchasedSparks   Int                 @default(0) // Spendable / non-cashable
   bonusSparks       Int                 @default(0) // Platform promotional grants
   earnedSparks      Int                 @default(0) // Tipped by readers / Fast Pass earnings (cashable via PayPal)
+  halfPassUnits     Int                 @default(0) // 2 units = 1 Full Pass (50 Sparks max); 1 unit = 1 Half Pass (25 Sparks max)
   totalEarnedSparks Int                 @default(0)
   totalSpentSparks  Int                 @default(0)
   transactions      SparksTransaction[]
+  passGrants        ChapterPassGrant[]
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
 }
@@ -291,10 +293,11 @@ model SparksTransaction {
   id             String                @id @default(cuid())
   walletId       String
   wallet         SparksWallet          @relation(fields: [walletId], references: [id], onDelete: Cascade)
-  amount         Int
-  purchasedUsed  Int                   @default(0)
-  bonusUsed      Int                   @default(0)
-  creatorUsd     Decimal?              @db.Decimal(10, 2)
+  amount            Int
+  purchasedUsed     Int                   @default(0)
+  bonusUsed         Int                   @default(0)
+  halfPassUnitsUsed Int                   @default(0)
+  creatorUsd        Decimal?              @db.Decimal(10, 3)
   clearsAt       DateTime?
   clearedAt      DateTime?
   type           SparksTransactionType
@@ -308,14 +311,32 @@ model SparksTransaction {
   @@index([walletId, clearedAt, clearsAt])
 }
 
+model ChapterPassGrant {
+  id               String       @id @default(cuid())
+  walletId         String
+  wallet           SparksWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  unitsGranted     Int          // 2 units per Full Pass
+  unitsRemaining   Int
+  source           String       // "MEMBERSHIP_SUBSCRIPTION" | "MEMBERSHIP_RENEWAL"
+  tier             String
+  billingCycleRef  String?      @unique
+  expiresAt        DateTime
+  expiryNotifiedAt DateTime?
+  createdAt        DateTime     @default(now())
+
+  @@index([walletId, expiresAt])
+}
+
 model FastPassUnlock {
-  id          String   @id @default(cuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  chapterId   String
-  chapter     Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
-  sparksSpent Int
-  unlockedAt  DateTime @default(now())
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chapterId         String
+  chapter           Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  sparksSpent       Int
+  halfPassUnitsUsed Int      @default(0)
+  creatorUsd        Decimal? @db.Decimal(10, 3)
+  unlockedAt        DateTime @default(now())
 
   @@unique([userId, chapterId])
 }
@@ -439,8 +460,8 @@ model CreatorVault {
   id                  String          @id @default(cuid())
   userId              String          @unique
   user                User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  clearedBalanceUsd   Decimal         @default(0.00) @db.Decimal(10, 2)
-  pendingHoldingUsd   Decimal         @default(0.00) @db.Decimal(10, 2) // 7-14 day buffer
+  clearedBalanceUsd   Decimal         @default(0.000) @db.Decimal(10, 3)
+  pendingHoldingUsd   Decimal         @default(0.000) @db.Decimal(10, 3) // Clearing buffer
   paypalEmail         String?
   isEligibleForPayout Boolean         @default(false) // Min $50 threshold
   payouts             PayoutRequest[]

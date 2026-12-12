@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/lib/session";
-import { ensureSparksWallet, resolveDbUser } from "@/lib/walletHelper";
+import { ensureSparksWallet, resolveDbUser, grantMonthlyChapterPasses } from "@/lib/walletHelper";
 import { getMembershipPlanByTier, MEMBERSHIP_PLANS, mapDbTierToSessionTier } from "@/lib/commerce";
 import {
   ensurePayPalBillingPlan,
@@ -188,6 +188,17 @@ export async function POST(req: NextRequest) {
               note: `${planMeta.name} Membership Activated (${planMeta.monthlyBaseSparks} + ${planMeta.monthlyBonusSparks} bonus Sparks)`,
             },
           });
+
+          if (planMeta.chapterPasses > 0) {
+            await grantMonthlyChapterPasses(
+              tx,
+              dbUser.id,
+              planMeta.tier,
+              planMeta.chapterPasses,
+              `sub_${subscriptionId}_init`,
+              "MEMBERSHIP_SUBSCRIPTION"
+            );
+          }
 
           const gross = planMeta.priceUsd;
           const fee = Number((gross * 0.0349 + 0.49).toFixed(2));

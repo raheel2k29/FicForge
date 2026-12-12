@@ -6,8 +6,13 @@ import {
   ensureSparksWallet,
   ensureCreatorVault,
   deductSpendableSparks,
+  deductChapterPassUnits,
+  reconcileActiveChapterPasses,
+  formatHalfPassUnits,
   creditCreatorEarnings,
   settleMaturedCreatorEarnings,
+  PASS_HALF_SPARKS,
+  PASS_FULL_SPARKS,
 } from "@/lib/walletHelper";
 import {
   CREATOR_SPLIT_RATIO,
@@ -56,8 +61,13 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Auto-settle any matured 7-day CreatorVault holdings first
+    // Auto-settle matured 7-day holdings & reconcile active Chapter Passes (with pre-expiry alert)
     await settleMaturedCreatorEarnings(dbUser.id).catch(() => {});
+    const passStatus = await reconcileActiveChapterPasses(dbUser.id).catch(() => ({
+      halfPassUnits: 0,
+      activeGrants: [],
+      nextExpiryAt: null,
+    }));
 
     const [wallet, vault] = await Promise.all([
       ensureSparksWallet(dbUser.id),
@@ -111,6 +121,9 @@ export async function GET(req: NextRequest) {
         purchasedSparks: wallet.purchasedSparks,
         bonusSparks: wallet.bonusSparks,
         earnedSparks: wallet.earnedSparks,
+        halfPassUnits: passStatus.halfPassUnits,
+        chapterPassesDisplay: formatHalfPassUnits(passStatus.halfPassUnits),
+        nextPassExpiryAt: passStatus.nextExpiryAt ? passStatus.nextExpiryAt.toISOString() : null,
         totalEarnedSparks: wallet.totalEarnedSparks,
         totalSpentSparks: wallet.totalSpentSparks,
       },
@@ -367,20 +380,61 @@ export async function POST(req: NextRequest) {
       }
 
       const priceSparks = Math.max(MIN_FAST_PASS_SPARKS, chapter.fastPassPriceSparks || 50);
+      const rawMode = String(body.paymentMode || "ALL_SPARKS").toUpperCase();
+      const paymentMode: "ALL_SPARKS" | "HALF_PASS" | "FULL_PASS" =
+        rawMode === "HALF_PASS" || rawMode === "FULL_PASS" ? rawMode : "ALL_SPARKS";
+
+      const passUnitsToUse = paymentMode === "FULL_PASS" ? 2 : paymentMode === "HALF_PASS" ? 1 : 0;
+      const maxCoverage =
+        paymentMode === "FULL_PASS"
+          ? PASS_FULL_SPARKS
+          : paymentMode === "HALF_PASS"
+          ? PASS_HALF_SPARKS
+          : 0;
+      const passCoveredSparks = Math.min(priceSparks, maxCoverage);
+      const sparksToDeduct = Math.max(0, priceSparks - passCoveredSparks);
 
       const result = await prisma.$transaction(async (tx) => {
-        const updatedWallet = await deductSpendableSparks(tx, senderUser.id, priceSparks);
+        let remainingPassUnits = 0;
+        if (passUnitsToUse > 0) {
+          const passRes = await deductChapterPassUnits(tx, senderUser.id, passUnitsToUse);
+          remainingPassUnits = passRes.remainingUnits;
+        } else {
+          const recon = await reconcileActiveChapterPasses(senderUser.id, tx);
+          remainingPassUnits = recon.halfPassUnits;
+        }
+
+        const updatedWallet =
+          sparksToDeduct > 0
+            ? await deductSpendableSparks(tx, senderUser.id, sparksToDeduct)
+            : {
+                ...(await ensureSparksWallet(senderUser.id, tx)),
+                purchasedUsed: 0,
+                bonusUsed: 0,
+              };
+
+        const expectedCreatorUsd = Number(
+          (priceSparks * SPARK_USD_RATE * CREATOR_SPLIT_RATIO).toFixed(3)
+        );
+
+        const paymentNote =
+          passUnitsToUse > 0 && sparksToDeduct > 0
+            ? `Unlocked Fast Pass: "${chapter.story.title}" — Ch. ${chapter.chapterNumber} (${formatHalfPassUnits(passUnitsToUse)} + ${sparksToDeduct} Sparks)`
+            : passUnitsToUse > 0
+            ? `Unlocked Fast Pass: "${chapter.story.title}" — Ch. ${chapter.chapterNumber} (${formatHalfPassUnits(passUnitsToUse)})`
+            : `Unlocked Fast Pass: "${chapter.story.title}" — Ch. ${chapter.chapterNumber}`;
 
         await tx.sparksTransaction.create({
           data: {
             walletId: updatedWallet.id,
-            amount: -priceSparks,
+            amount: -sparksToDeduct,
             purchasedUsed: updatedWallet.purchasedUsed,
             bonusUsed: updatedWallet.bonusUsed,
+            halfPassUnitsUsed: passUnitsToUse,
             type: "FAST_PASS_UNLOCK",
             status: "COMPLETED",
             referenceId: chapter.id,
-            note: `Unlocked Fast Pass: "${chapter.story.title}" — Ch. ${chapter.chapterNumber}`,
+            note: paymentNote,
           },
         });
 
@@ -388,7 +442,9 @@ export async function POST(req: NextRequest) {
           data: {
             userId: senderUser.id,
             chapterId: chapter.id,
-            sparksSpent: priceSparks,
+            sparksSpent: sparksToDeduct,
+            halfPassUnitsUsed: passUnitsToUse,
+            creatorUsd: expectedCreatorUsd,
           },
         });
 
@@ -402,6 +458,7 @@ export async function POST(req: NextRequest) {
           {
             purchasedUsed: updatedWallet.purchasedUsed,
             bonusUsed: updatedWallet.bonusUsed,
+            halfPassUnitsUsed: passUnitsToUse,
           }
         );
 
@@ -412,12 +469,12 @@ export async function POST(req: NextRequest) {
           data: {
             userId: chapter.story.authorId,
             type: "SYSTEM",
-            title: `📖⚡ Fast Pass Unlocked: ${chapterLabel} (+${priceSparks} Sparks)`,
-            message: `@${senderUser.username} spent ${priceSparks} Sparks to unlock ${chapterLabel} of "${chapter.story.title}" early. Your Creator Vault was credited $${creatorUsd.toFixed(2)} USD (82% creator split) in the 7-day holding buffer.`,
+            title: `📖⚡ Fast Pass Unlocked: ${chapterLabel} (+${priceSparks} Sparks value)`,
+            message: `@${senderUser.username} unlocked ${chapterLabel} of "${chapter.story.title}" early. Your Creator Vault was credited $${creatorUsd.toFixed(3)} USD (82% creator split) in the 7-day holding buffer.`,
             storyId: chapter.story.id,
             storyTitle: storyLabel,
             storySlug: chapter.story.slug,
-            actionTaken: `Fast Pass Chapter Unlock (+${priceSparks} ⚡)`,
+            actionTaken: `Fast Pass Chapter Unlock (+$${creatorUsd.toFixed(3)})`,
             isAppealable: false,
           },
         });
@@ -426,25 +483,29 @@ export async function POST(req: NextRequest) {
           data: {
             userId: senderUser.id,
             type: "SYSTEM",
-            title: `🔓 Unlocked ${chapterLabel} via Fast Pass (-${priceSparks} Sparks)`,
-            message: `You spent ${priceSparks} Sparks to unlock ${chapterLabel} of "${chapter.story.title}". Remaining spendable balance: ${updatedWallet.balanceSparks.toLocaleString()} Sparks.`,
+            title: `🔓 Unlocked ${chapterLabel} (${passUnitsToUse > 0 ? formatHalfPassUnits(passUnitsToUse) : ""}${passUnitsToUse > 0 && sparksToDeduct > 0 ? " + " : ""}${sparksToDeduct > 0 ? `${sparksToDeduct} Sparks` : ""})`,
+            message: `You unlocked ${chapterLabel} of "${chapter.story.title}". Remaining balance: ${updatedWallet.balanceSparks.toLocaleString()} Sparks, ${formatHalfPassUnits(remainingPassUnits)}.`,
             storyId: chapter.story.id,
             storyTitle: storyLabel,
             storySlug: chapter.story.slug,
-            actionTaken: `Fast Pass Spent (-${priceSparks} ⚡)`,
+            actionTaken: `Fast Pass Unlocked`,
             isAppealable: false,
           },
         });
 
-        return { newBalance: updatedWallet.balanceSparks };
+        return {
+          newBalance: updatedWallet.balanceSparks,
+          halfPassUnits: remainingPassUnits,
+        };
       });
 
       return NextResponse.json({
         success: true,
         unlocked: true,
         sparksBalance: result.newBalance,
+        halfPassUnits: result.halfPassUnits,
         chapterContent: chapter.content ? [chapter.content] : [],
-        message: `Unlocked Chapter ${chapter.chapterNumber} for ${priceSparks} Sparks!`,
+        message: `Unlocked Chapter ${chapter.chapterNumber}!`,
       });
     }
 

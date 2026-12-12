@@ -33,6 +33,7 @@ import {
   VolumeX,
   X,
   Image as ImageIcon,
+  Loader2,
 } from "lucide-react";
 import ReportStoryModal from "@/components/ReportStoryModal";
 
@@ -127,15 +128,18 @@ function ChapterReaderContent() {
   });
   const [userReaction, setUserReaction] = useState<string | null>(null);
 
-  // Fast Pass Unlock State (Synced with PostgreSQL SparksWallet)
+  // Fast Pass & Chapter Pass Unlock State (Synced with PostgreSQL SparksWallet)
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [userSparks, setUserSparks] = useState(0);
+  const [userHalfPasses, setUserHalfPasses] = useState(0);
+  const [unlockPaymentMode, setUnlockPaymentMode] = useState<"ALL_SPARKS" | "HALF_PASS" | "FULL_PASS">("ALL_SPARKS");
   const [fastPassError, setFastPassError] = useState<string | null>(null);
   const [unlockingFastPass, setUnlockingFastPass] = useState(false);
 
   useEffect(() => {
     if (!currentUser) {
       setUserSparks(0);
+      setUserHalfPasses(0);
       return;
     }
     setUserSparks(currentUser.sparksBalance ?? 0);
@@ -144,6 +148,15 @@ function ChapterReaderContent() {
       .then((data) => {
         if (data.success && data.wallet) {
           setUserSparks(data.wallet.balanceSparks);
+          const units = Number(data.wallet.halfPassUnits ?? 0);
+          setUserHalfPasses(units);
+          if (units >= 2) {
+            setUnlockPaymentMode("FULL_PASS");
+          } else if (units === 1) {
+            setUnlockPaymentMode("HALF_PASS");
+          } else {
+            setUnlockPaymentMode("ALL_SPARKS");
+          }
           if (chapter?.slug && Array.isArray(data.unlockedChapterSlugs)) {
             if (data.unlockedChapterSlugs.includes(chapter.slug)) {
               setIsUnlocked(true);
@@ -360,7 +373,7 @@ function ChapterReaderContent() {
     }
   };
 
-  const handleUnlockFastPass = async () => {
+  const handleUnlockFastPass = async (modeOverride?: "ALL_SPARKS" | "HALF_PASS" | "FULL_PASS") => {
     if (!chapter || unlockingFastPass) return;
     setUnlockingFastPass(true);
     setFastPassError(null);
@@ -372,12 +385,16 @@ function ChapterReaderContent() {
           action: "UNLOCK_FAST_PASS",
           storySlug: slug,
           chapterSlug,
+          paymentMode: modeOverride ?? unlockPaymentMode,
         }),
       });
       const data = await res.json();
       if (data.success && data.unlocked) {
         if (typeof data.sparksBalance === "number") {
           setUserSparks(data.sparksBalance);
+        }
+        if (typeof data.halfPassUnits === "number") {
+          setUserHalfPasses(data.halfPassUnits);
         }
         if (Array.isArray(data.chapterContent) && data.chapterContent.length > 0) {
           setChapter((prev) =>
@@ -1146,35 +1163,233 @@ function ChapterReaderContent() {
                 : `⏰ ${chapter.fastPassUnlockAt || (chapter.isScheduled ? `Free release: ${chapter.publishedAt}` : "Auto-unlocks on schedule")}`}
             </div>
 
-            <div className="max-w-xs mx-auto space-y-3">
-              <button
-                type="button"
-                onClick={() => {
-                  if (!currentUser) {
-                    setAuthModalType("fastpass");
-                    setAuthModalOpen(true);
-                    return;
-                  }
-                  handleUnlockFastPass();
-                }}
-                className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 py-3.5 px-6 text-sm font-black text-slate-950 shadow-lg shadow-amber-500/20 hover:from-amber-400 hover:to-orange-400 transition-all cursor-pointer"
-              >
-                <Zap className="h-4 w-4 fill-slate-950" />
-                Unlock for {chapter.fastPassPriceSparks} Sparks
-              </button>
+            {(() => {
+              const priceSparks = Number(chapter.fastPassPriceSparks || 0);
+              const halfPassCoverage = Math.min(priceSparks, 25);
+              const fullPassCoverage = Math.min(priceSparks, 50);
+              const halfPassSparksNeeded = Math.max(0, priceSparks - 25);
+              const fullPassSparksNeeded = Math.max(0, priceSparks - 50);
 
-              <div className="text-xs opacity-70">
-                Your Balance: <strong className="text-amber-400">{userSparks.toLocaleString()} Sparks</strong>
-              </div>
-              {fastPassError && (
-                <div className="text-xs text-red-400 font-bold bg-red-500/10 border border-red-500/30 rounded-lg p-2.5">
-                  {fastPassError}{" "}
-                  <Link href="/premium#sparks-store" className="underline text-amber-300 ml-1">
-                    Buy Sparks →
-                  </Link>
+              const formatPassLabel = (units: number) => {
+                if (units <= 0) return "0 Passes";
+                if (units === 1) return "½ Pass";
+                if (units === 2) return "1 Pass";
+                if (units === 3) return "1½ Passes";
+                return units % 2 === 0 ? `${units / 2} Passes` : `${Math.floor(units / 2)}½ Passes`;
+              };
+
+              const canUseAllSparks = userSparks >= priceSparks;
+              const canUseHalfPass = userHalfPasses >= 1 && userSparks >= halfPassSparksNeeded;
+              const canUseFullPass = userHalfPasses >= 2 && userSparks >= fullPassSparksNeeded;
+
+              const effectiveMode =
+                unlockPaymentMode === "FULL_PASS" && userHalfPasses < 2
+                  ? userHalfPasses >= 1
+                    ? "HALF_PASS"
+                    : "ALL_SPARKS"
+                  : unlockPaymentMode === "HALF_PASS" && userHalfPasses < 1
+                  ? "ALL_SPARKS"
+                  : unlockPaymentMode;
+
+              const activeSparksCost =
+                effectiveMode === "FULL_PASS"
+                  ? fullPassSparksNeeded
+                  : effectiveMode === "HALF_PASS"
+                  ? halfPassSparksNeeded
+                  : priceSparks;
+              const activePassUnitsCost =
+                effectiveMode === "FULL_PASS" ? 2 : effectiveMode === "HALF_PASS" ? 1 : 0;
+              const activeCoverage =
+                effectiveMode === "FULL_PASS"
+                  ? fullPassCoverage
+                  : effectiveMode === "HALF_PASS"
+                  ? halfPassCoverage
+                  : 0;
+              const creatorReceivesUsd = ((priceSparks * 0.82) / 100).toFixed(3);
+              const canConfirm =
+                !currentUser ||
+                (effectiveMode === "FULL_PASS"
+                  ? canUseFullPass
+                  : effectiveMode === "HALF_PASS"
+                  ? canUseHalfPass
+                  : canUseAllSparks);
+
+              return (
+                <div className="max-w-md mx-auto rounded-3xl border border-white/10 bg-[#0B1221] text-white p-6 text-left shadow-2xl space-y-5">
+                  <div className="flex items-center justify-between border-b border-white/10 pb-3.5">
+                    <div className="flex items-center gap-2">
+                      <Lock className="h-4 w-4 text-indigo-400" />
+                      <h3 className="text-base font-black tracking-tight text-white">
+                        Unlock Early Access
+                      </h3>
+                    </div>
+                    <span className="rounded-full border border-amber-500/30 bg-amber-500/15 px-3 py-1 text-xs font-black text-amber-300">
+                      {priceSparks} Sparks
+                    </span>
+                  </div>
+
+                  {/* Available Balances */}
+                  <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-3.5 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-400 font-semibold">Available Chapter Pass</span>
+                      <span className="font-black text-indigo-300">{formatPassLabel(userHalfPasses)}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-400 font-semibold">Sparks balance</span>
+                      <span className="font-black text-amber-400">{userSparks.toLocaleString()} Sparks</span>
+                    </div>
+                  </div>
+
+                  {/* 3 Payment Mode Radio Options */}
+                  <div className="space-y-2">
+                    <label
+                      className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs font-bold transition-all ${
+                        effectiveMode === "ALL_SPARKS"
+                          ? "border-indigo-400 bg-indigo-500/15 text-white"
+                          : "border-white/10 bg-slate-900/50 text-slate-300 hover:border-white/25"
+                      } ${!currentUser || canUseAllSparks ? "cursor-pointer" : "opacity-45 cursor-not-allowed"}`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <input
+                          type="radio"
+                          name="unlockPaymentMode"
+                          checked={effectiveMode === "ALL_SPARKS"}
+                          disabled={Boolean(currentUser && !canUseAllSparks)}
+                          onChange={() => setUnlockPaymentMode("ALL_SPARKS")}
+                          className="accent-indigo-500"
+                        />
+                        <span>Pay {priceSparks} Sparks</span>
+                      </span>
+                      {currentUser && !canUseAllSparks && (
+                        <span className="text-[10px] text-rose-300">Need {priceSparks - userSparks} more</span>
+                      )}
+                    </label>
+
+                    <label
+                      className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs font-bold transition-all ${
+                        effectiveMode === "HALF_PASS"
+                          ? "border-indigo-400 bg-indigo-500/15 text-white"
+                          : "border-white/10 bg-slate-900/50 text-slate-300 hover:border-white/25"
+                      } ${!currentUser || canUseHalfPass ? "cursor-pointer" : "opacity-45 cursor-not-allowed"}`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <input
+                          type="radio"
+                          name="unlockPaymentMode"
+                          checked={effectiveMode === "HALF_PASS"}
+                          disabled={Boolean(currentUser && !canUseHalfPass)}
+                          onChange={() => setUnlockPaymentMode("HALF_PASS")}
+                          className="accent-indigo-500"
+                        />
+                        <span>
+                          Use ½ Pass{halfPassSparksNeeded > 0 ? ` + ${halfPassSparksNeeded} Sparks` : ""}
+                        </span>
+                      </span>
+                      <span className="text-[10px] text-indigo-300">Covers {halfPassCoverage} ⚡</span>
+                    </label>
+
+                    <label
+                      className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs font-bold transition-all ${
+                        effectiveMode === "FULL_PASS"
+                          ? "border-indigo-400 bg-indigo-500/15 text-white"
+                          : "border-white/10 bg-slate-900/50 text-slate-300 hover:border-white/25"
+                      } ${!currentUser || canUseFullPass ? "cursor-pointer" : "opacity-45 cursor-not-allowed"}`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <input
+                          type="radio"
+                          name="unlockPaymentMode"
+                          checked={effectiveMode === "FULL_PASS"}
+                          disabled={Boolean(currentUser && !canUseFullPass)}
+                          onChange={() => setUnlockPaymentMode("FULL_PASS")}
+                          className="accent-indigo-500"
+                        />
+                        <span>
+                          Use 1 Pass{fullPassSparksNeeded > 0 ? ` + ${fullPassSparksNeeded} Sparks` : ""}
+                        </span>
+                      </span>
+                      <span className="text-[10px] text-indigo-300">Covers {fullPassCoverage} ⚡</span>
+                    </label>
+                  </div>
+
+                  {/* Live Breakdown Grid */}
+                  <div className="grid grid-cols-2 gap-3 border-t border-white/10 pt-3.5 text-xs">
+                    <div>
+                      <div className="text-[11px] text-slate-400">Sparks remaining</div>
+                      <div className="text-sm font-black text-amber-400 mt-0.5">
+                        {Math.max(0, userSparks - activeSparksCost).toLocaleString()}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] text-slate-400">Chapter Pass remaining</div>
+                      <div className="text-sm font-black text-indigo-300 mt-0.5">
+                        {formatPassLabel(Math.max(0, userHalfPasses - activePassUnitsCost))}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] text-slate-400">Creator receives</div>
+                      <div className="text-sm font-black text-emerald-400 mt-0.5">
+                        ${creatorReceivesUsd}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] text-slate-400">Membership-funded coverage</div>
+                      <div className="text-sm font-black text-white mt-0.5">
+                        {activeCoverage} Sparks
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Scheduled Release Notice */}
+                  <div className="text-[11px] text-slate-400 border-t border-white/10 pt-3">
+                    {chapter.fastPassPermanent
+                      ? "🔒 Permanent Paid Chapter — unlocks permanently for your account."
+                      : `Scheduled free release: ${
+                          chapter.fastPassUnlockAt ||
+                          (chapter.isScheduled ? chapter.publishedAt : "Auto-unlocks on schedule")
+                        }`}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={unlockingFastPass || (Boolean(currentUser) && !canConfirm)}
+                    onClick={() => {
+                      if (!currentUser) {
+                        setAuthModalType("fastpass");
+                        setAuthModalOpen(true);
+                        return;
+                      }
+                      if (effectiveMode !== unlockPaymentMode) {
+                        setUnlockPaymentMode(effectiveMode);
+                      }
+                      handleUnlockFastPass(effectiveMode);
+                    }}
+                    className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#6366F1] to-[#7C3AED] hover:from-[#5558E6] hover:to-[#6D28D9] disabled:opacity-50 py-3.5 px-6 text-sm font-black text-white shadow-lg shadow-indigo-500/25 transition-all cursor-pointer"
+                  >
+                    {unlockingFastPass ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Unlocking Chapter...
+                      </>
+                    ) : (
+                      <>
+                        <Zap className="h-4 w-4 fill-white" />
+                        Confirm Chapter Unlock
+                      </>
+                    )}
+                  </button>
+
+                  {fastPassError && (
+                    <div className="text-xs text-red-400 font-bold bg-red-500/10 border border-red-500/30 rounded-lg p-2.5">
+                      {fastPassError}{" "}
+                      <Link href="/premium#sparks-store" className="underline text-amber-300 ml-1">
+                        Buy Sparks →
+                      </Link>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              );
+            })()}
           </div>
         ) : (
           /* Chapter Reading Content */
