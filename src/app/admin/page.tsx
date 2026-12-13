@@ -85,6 +85,9 @@ interface AdminUserItem {
   suspendedUntil?: string | null;
   suspensionReason?: string | null;
   warningsCount?: number;
+  membershipTier?: string;
+  membershipStatus?: string;
+  membershipPeriodEnd?: string | null;
   warnings?: Array<{
     id: string;
     category: string;
@@ -1488,6 +1491,54 @@ export default function AdminDashboardPage() {
     setTimeout(() => setFeedback(null), 4000);
   };
 
+  // 6c. ADMIN: UPDATE / CANCEL USER SUBSCRIPTION
+  const handleUpdateUserMembership = async (
+    userId: string,
+    username: string,
+    membershipTier: string,
+    membershipAction: "SET_TIER" | "CANCEL"
+  ) => {
+    const confirmMsg =
+      membershipAction === "CANCEL" || membershipTier === "FREE"
+        ? `Cancel active subscription for @${username} and set to FREE? (Existing Sparks remain preserved)`
+        : `Change @${username}'s subscription tier to ${membershipTier}?`;
+    if (!window.confirm(confirmMsg)) return;
+
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "UPDATE_USER_MEMBERSHIP",
+          userId,
+          membershipTier,
+          membershipAction,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setUsers((prev) =>
+          prev.map((u) =>
+            u.id === userId
+              ? {
+                  ...u,
+                  membershipTier: data.membershipTier,
+                  membershipStatus: data.membershipStatus,
+                  membershipPeriodEnd: data.membershipPeriodEnd,
+                }
+              : u
+          )
+        );
+        setFeedback({ type: "success", message: data.message });
+      } else {
+        setFeedback({ type: "error", message: data.message || "Failed to update subscription." });
+      }
+    } catch (err: any) {
+      setFeedback({ type: "error", message: err.message });
+    }
+    setTimeout(() => setFeedback(null), 4000);
+  };
+
   // 7. SPOTLIGHT: STAFF MANUAL PIN
   const handleStaffPinSpotlight = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2514,6 +2565,7 @@ export default function AdminDashboardPage() {
                       <th className="py-3 px-4">Moderation History</th>
                       <th className="py-3 px-4">Stories Authored</th>
                       <th className="py-3 px-4">Sparks Balance</th>
+                      <th className="py-3 px-4">Membership / Plan</th>
                       <th className="py-3 px-4 text-right">Registration</th>
                     </tr>
                   </thead>
@@ -2709,6 +2761,39 @@ export default function AdminDashboardPage() {
 
                         <td className="py-3.5 px-4 font-mono">{u.storyCount}</td>
                         <td className="py-3.5 px-4 font-mono text-amber-300">⚡ {u.sparksBalance}</td>
+                        <td className="py-3.5 px-4">
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              value={u.membershipTier || "FREE"}
+                              onChange={(e) => {
+                                const next = e.target.value;
+                                handleUpdateUserMembership(
+                                  u.id,
+                                  u.username,
+                                  next,
+                                  next === "FREE" ? "CANCEL" : "SET_TIER"
+                                );
+                              }}
+                              className="rounded-lg border border-white/15 bg-slate-950 px-2 py-1 text-[11px] font-bold text-indigo-200 outline-none cursor-pointer"
+                            >
+                              <option value="FREE">FREE</option>
+                              <option value="READER">READER ($6.99)</option>
+                              <option value="SUPPORTER">SUPPORTER ($10.99)</option>
+                              <option value="FORGE_PLUS">FORGE PLUS ($16.99)</option>
+                              <option value="FORGE_ELITE">FORGE ELITE ($24.99)</option>
+                            </select>
+                            {u.membershipTier && u.membershipTier !== "FREE" && u.membershipStatus === "ACTIVE" && (
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateUserMembership(u.id, u.username, "FREE", "CANCEL")}
+                                className="px-2 py-1 rounded-lg bg-rose-500/15 border border-rose-500/30 text-[10px] font-bold text-rose-300 hover:bg-rose-500/30 cursor-pointer"
+                                title="Cancel active subscription"
+                              >
+                                Cancel
+                              </button>
+                            )}
+                          </div>
+                        </td>
                         <td className="py-3.5 px-4 font-mono text-right text-slate-400">
                           {new Date(u.createdAt).toLocaleDateString()}
                         </td>

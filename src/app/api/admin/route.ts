@@ -139,6 +139,7 @@ export async function GET(request: NextRequest) {
       const users = await prisma.user.findMany({
         include: {
           profile: true,
+          membership: true,
           _count: { select: { stories: true, warningsReceived: true } },
           wallet: true,
           warningsReceived: {
@@ -167,6 +168,9 @@ export async function GET(request: NextRequest) {
         avatarUrl: u.profile?.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
         storyCount: u._count?.stories || 0,
         sparksBalance: (u.wallet?.purchasedSparks || 0) + (u.wallet?.bonusSparks || 0),
+        membershipTier: u.membership?.status === "ACTIVE" ? u.membership.tier : "FREE",
+        membershipStatus: u.membership?.status || "INACTIVE",
+        membershipPeriodEnd: u.membership?.currentPeriodEnd?.toISOString() || null,
         commentMutedUntil: u.commentMutedUntil?.toISOString() || null,
         commentMuteReason: u.commentMuteReason || null,
         commentMutedIndefinite: Boolean(u.commentMutedIndefinite),
@@ -1790,6 +1794,100 @@ export async function POST(request: NextRequest) {
         processedCount: validItems.length,
         totalUsd: Number(totalBatchUsd.toFixed(2)),
         message: `PayPal Batch #${paypalBatchId} dispatched ($${totalBatchUsd.toFixed(2)} USD to ${validItems.length} creator(s))!`,
+      });
+    }
+
+    // =========================================================================
+    // 16. ADMIN SUBSCRIPTION OVERRIDE (CANCEL / CHANGE TIER)
+    // =========================================================================
+    if (action === "UPDATE_USER_MEMBERSHIP" && userId) {
+      if (session?.role !== "SUPER_ADMIN") {
+        return NextResponse.json(
+          { success: false, message: "Only Super Admins can alter user subscriptions." },
+          { status: 403 }
+        );
+      }
+
+      const targetUser = await prisma.user.findUnique({ where: { id: userId } });
+      if (!targetUser) {
+        return NextResponse.json({ success: false, message: "User not found." }, { status: 404 });
+      }
+
+      const PAID_TIERS = ["READER", "SUPPORTER", "FORGE_PLUS", "FORGE_ELITE"] as const;
+      type PaidTierType = (typeof PAID_TIERS)[number];
+      const requestedTier = String(body.membershipTier || "FREE").toUpperCase();
+      const mode = String(body.membershipAction || "SET_TIER").toUpperCase();
+
+      if (requestedTier !== "FREE" && !PAID_TIERS.includes(requestedTier as PaidTierType)) {
+        return NextResponse.json({ success: false, message: "Invalid membership tier." }, { status: 400 });
+      }
+
+      const isCancel = mode === "CANCEL" || requestedTier === "FREE";
+      const existingMembership = await prisma.platformMembership.findUnique({
+        where: { userId: targetUser.id },
+      });
+      const nextTier: PaidTierType = isCancel
+        ? (existingMembership?.tier as PaidTierType) || "READER"
+        : (requestedTier as PaidTierType);
+      const nextStatus: "ACTIVE" | "CANCELED" = isCancel ? "CANCELED" : "ACTIVE";
+      const nextPeriodEnd = isCancel
+        ? new Date()
+        : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+      const updatedMembership = await prisma.platformMembership.upsert({
+        where: { userId: targetUser.id },
+        create: {
+          userId: targetUser.id,
+          tier: nextTier,
+          status: nextStatus,
+          currentPeriodEnd: nextPeriodEnd,
+        },
+        update: {
+          tier: nextTier,
+          status: nextStatus,
+          currentPeriodEnd: nextPeriodEnd,
+        },
+      });
+
+      await prisma.notification
+        .create({
+          data: {
+            userId: targetUser.id,
+            type: "SYSTEM",
+            title: isCancel
+              ? "Membership Subscription Cancelled"
+              : `Membership Updated to ${nextTier.replace("_", " ")}`,
+            message: isCancel
+              ? "An administrator has cancelled your active membership. Your previously credited Sparks remain preserved."
+              : `An administrator has updated your membership tier to ${nextTier.replace("_", " ")} (Active for 30 days).`,
+            actionTaken: isCancel ? "Subscription Cancelled" : `Tier Set: ${nextTier}`,
+            isAppealable: false,
+          },
+        })
+        .catch(() => {});
+
+      await recordAuditLog({
+        moderatorId: session?.id || "admin_master",
+        moderatorName: session?.username || session?.name || "Super Admin",
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "USER_ROLE_CHANGE",
+        targetType: "USER",
+        targetId: targetUser.id,
+        targetTitle: `@${targetUser.username}`,
+        details: isCancel
+          ? `Admin cancelled subscription for @${targetUser.username} (moved to FREE / CANCELED; Sparks preserved).`
+          : `Admin updated @${targetUser.username} subscription to ${nextTier} (ACTIVE).`,
+        reason: "Administrative subscription management",
+      });
+
+      return NextResponse.json({
+        success: true,
+        membershipTier: isCancel ? "FREE" : updatedMembership.tier,
+        membershipStatus: updatedMembership.status,
+        membershipPeriodEnd: updatedMembership.currentPeriodEnd?.toISOString() || null,
+        message: isCancel
+          ? `Cancelled subscription for @${targetUser.username} (moved to FREE).`
+          : `Updated @${targetUser.username} subscription to ${nextTier}.`,
       });
     }
 
