@@ -171,7 +171,6 @@ function StudioEliteContent() {
                   [
                     { id: "MASS_EDIT", label: "Mass Edit & Schedule", icon: Layers },
                     { id: "RETENTION", label: "Reader Retention", icon: TrendingDown },
-                    { id: "COLLAB", label: "Collaborators", icon: Users },
                     { id: "BACKUP", label: "Backup & Recovery", icon: Download },
                   ] as const
                 ).map((t) => {
