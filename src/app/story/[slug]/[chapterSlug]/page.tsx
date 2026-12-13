@@ -200,6 +200,23 @@ function ChapterReaderContent() {
       });
   }, [currentUser?.id, slug, chapter?.slug, chapter?.isFastPass]);
 
+  // Record reading progress for Enhanced Library unread chapter counts
+  useEffect(() => {
+    if (!currentUser || !slug || !chapter?.slug || !chapter?.number) return;
+    const locked = Boolean(chapter.isFastPass && !isAuthor && !isUnlocked);
+    if (locked || checkingUnlock) return;
+    fetch("/api/library/enhanced", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "RECORD_PROGRESS",
+        storySlug: slug,
+        chapterSlug: chapter.slug,
+        chapterNumber: chapter.number,
+      }),
+    }).catch(() => {});
+  }, [currentUser?.id, slug, chapter?.slug, chapter?.number, chapter?.isFastPass, isAuthor, isUnlocked, checkingUnlock]);
+
   // Comments State
   const [commentText, setCommentText] = useState("");
   const [selectedCommentGif, setSelectedCommentGif] = useState<string | null>(null);

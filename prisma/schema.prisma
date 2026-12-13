@@ -48,6 +48,7 @@ model User {
   membership    PlatformMembership?
   fastPassUnlocks FastPassUnlock[]
   bookmarks     Bookmark[]
+  libraryCollections LibraryCollection[]
   readingHistory ReadingHistory[]
   comments      Comment[]
   commentLikes  CommentLike[]
@@ -151,6 +152,7 @@ model Story {
   genres                StoryGenre[]
   tags                  StoryTag[]
   bookmarks             Bookmark[]
+  collectionItems       LibraryCollectionItem[]
   readingHistory        ReadingHistory[]
   analytics             StoryAnalytics?
   spotlights            SpotlightPromotion[]
@@ -379,24 +381,53 @@ model PlatformMembership {
 // ==========================================
 
 model Bookmark {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  storyId   String
-  story     Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
-
-  @@unique([userId, storyId])
-}
-
-model ReadingHistory {
   id            String   @id @default(cuid())
   userId        String
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   storyId       String
   story         Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
-  lastChapterId String?
-  lastReadAt    DateTime @default(now())
+  readingStatus String   @default("READING") // READING | PLAN_TO_READ | ON_HOLD | COMPLETED | DROPPED
+  isPinned      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
+
+  @@unique([userId, storyId])
+}
+
+model LibraryCollection {
+  id        String                  @id @default(cuid())
+  userId    String
+  user      User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  color     String                  @default("indigo")
+  sortOrder Int                     @default(0)
+  items     LibraryCollectionItem[]
+  createdAt DateTime                @default(now())
+  updatedAt DateTime                @updatedAt
+
+  @@unique([userId, name])
+}
+
+model LibraryCollectionItem {
+  id           String            @id @default(cuid())
+  collectionId String
+  collection   LibraryCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  storyId      String
+  story        Story             @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  addedAt      DateTime          @default(now())
+
+  @@unique([collectionId, storyId])
+}
+
+model ReadingHistory {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storyId           String
+  story             Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  lastChapterId     String?
+  lastChapterNumber Int      @default(0)
+  lastReadAt        DateTime @default(now())
 
   @@unique([userId, storyId])
 }

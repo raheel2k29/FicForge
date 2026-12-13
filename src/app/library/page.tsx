@@ -25,20 +25,145 @@ import {
   UserPlus,
   RefreshCw,
   Compass,
+  Folder,
+  FolderPlus,
+  Pin,
+  PinOff,
+  Edit3,
+  Check,
+  X,
+  Crown,
+  Filter,
+  CheckSquare,
+  Square,
+  Layers,
 } from "lucide-react";
+
+type ReadingStatusType = "READING" | "PLAN_TO_READ" | "ON_HOLD" | "COMPLETED" | "DROPPED";
+type SortMode = "RECENT_UPDATES" | "TITLE" | "ACTIVITY" | "UNREAD";
+
+interface LibraryCollectionItem {
+  id: string;
+  name: string;
+  color: string;
+  sortOrder: number;
+  storyIds: string[];
+  storyCount: number;
+}
+
+interface EnhancedLibraryEntry {
+  bookmarkId: string;
+  storyId: string;
+  slug: string;
+  title: string;
+  synopsis: string;
+  coverImageUrl: string;
+  classification: string;
+  rating: string;
+  storyStatus: string;
+  authorName: string;
+  authorUsername: string;
+  genres: string[];
+  fandoms: string[];
+  totalChapters: number;
+  totalWords: number;
+  readingStatus: ReadingStatusType;
+  isPinned: boolean;
+  collectionIds: string[];
+  lastChapterNumber: number;
+  lastReadAt: string | null;
+  unreadCount: number;
+  latestUpdateAt: string;
+  bookmarkedAt: string;
+}
+
+const READING_STATUS_META: Record<
+  ReadingStatusType,
+  { label: string; badgeClass: string }
+> = {
+  READING: {
+    label: "Reading",
+    badgeClass: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+  },
+  PLAN_TO_READ: {
+    label: "Plan to Read",
+    badgeClass: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
+  },
+  ON_HOLD: {
+    label: "On Hold",
+    badgeClass: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+  },
+  COMPLETED: {
+    label: "Completed",
+    badgeClass: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+  },
+  DROPPED: {
+    label: "Dropped",
+    badgeClass: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+  },
+};
 
 export default function SavedLibraryPage() {
   const [currentUser, setCurrentUser] = useState<UserSession | null>(null);
   const [hasCheckedAuth, setHasCheckedAuth] = useState(false);
   const [savedStories, setSavedStories] = useState<StoryData[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<"ALL" | "ORIGINAL" | "FANFICTION">("ALL");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Enhanced Library (Paid-Tier) State
+  const [canEditEnhanced, setCanEditEnhanced] = useState(false);
+  const [membershipTier, setMembershipTier] = useState<string>("FREE");
+  const [collections, setCollections] = useState<LibraryCollectionItem[]>([]);
+  const [enhancedEntries, setEnhancedEntries] = useState<EnhancedLibraryEntry[]>([]);
+  const [hasEnhancedLoaded, setHasEnhancedLoaded] = useState(false);
+
+  // Filters, Folders & Sorting
+  const [selectedFolderId, setSelectedFolderId] = useState<string>("ALL"); // "ALL" | "PINNED" | collectionId
+  const [activeTab, setActiveTab] = useState<"ALL" | "ORIGINAL" | "FANFICTION">("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | ReadingStatusType>("ALL");
+  const [genreFilter, setGenreFilter] = useState<string>("ALL");
+  const [fandomFilter, setFandomFilter] = useState<string>("ALL");
+  const [sortMode, setSortMode] = useState<SortMode>("RECENT_UPDATES");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // Folder Management State
+  const [newFolderName, setNewFolderName] = useState("");
+  const [isCreatingFolder, setIsCreatingFolder] = useState(false);
+  const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
+  const [renameFolderValue, setRenameFolderValue] = useState("");
+  const [folderPickerStoryId, setFolderPickerStoryId] = useState<string | null>(null);
+
+  // Bulk Selection State
+  const [bulkMode, setBulkMode] = useState(false);
+  const [selectedStoryIds, setSelectedStoryIds] = useState<string[]>([]);
+  const [bulkStatusTarget, setBulkStatusTarget] = useState<ReadingStatusType>("READING");
+  const [bulkFolderTarget, setBulkFolderTarget] = useState<string>("");
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((curr) => (curr === msg ? null : curr));
+    }, 3200);
+  };
 
   const loadBookmarks = () => {
     const list = getBookmarkedStories();
     setSavedStories(list);
+  };
+
+  const fetchEnhancedLibrary = async () => {
+    try {
+      const res = await fetch("/api/library/enhanced", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.success) {
+        setCanEditEnhanced(Boolean(data.canEditEnhanced));
+        setMembershipTier(data.membershipTier || "FREE");
+        setCollections(Array.isArray(data.collections) ? data.collections : []);
+        setEnhancedEntries(Array.isArray(data.entries) ? data.entries : []);
+        setHasEnhancedLoaded(true);
+      }
+    } catch {}
   };
 
   useEffect(() => {
@@ -49,8 +174,7 @@ export default function SavedLibraryPage() {
     if (user) {
       loadBookmarks();
       setIsLoading(true);
-      // Synchronize authoritatively with Neon PostgreSQL database
-      syncUserBookmarksWithServer()
+      Promise.all([syncUserBookmarksWithServer(), fetchEnhancedLibrary()])
         .then(() => {
           loadBookmarks();
         })
@@ -64,8 +188,11 @@ export default function SavedLibraryPage() {
       setCurrentUser(updatedUser);
       if (updatedUser) {
         loadBookmarks();
+        fetchEnhancedLibrary();
       } else {
         setSavedStories([]);
+        setEnhancedEntries([]);
+        setCollections([]);
       }
     };
 
@@ -79,51 +206,204 @@ export default function SavedLibraryPage() {
     };
   }, []);
 
+  const callEnhancedApi = async (payload: Record<string, any>, successMsg?: string) => {
+    try {
+      const res = await fetch("/api/library/enhanced", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.message || "Unable to update library.");
+        return false;
+      }
+      await fetchEnhancedLibrary();
+      if (successMsg) showToast(successMsg);
+      return true;
+    } catch {
+      showToast("Network error updating library.");
+      return false;
+    }
+  };
+
   const handleRemove = (slug: string, title: string) => {
     removeStoryBookmark(slug);
     loadBookmarks();
+    setEnhancedEntries((prev) => prev.filter((e) => e.slug !== slug));
     showToast(`Removed "${title}" from your Library`);
   };
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage((curr) => (curr === msg ? null : curr));
-    }, 3000);
-  };
+  // Merge DB enhanced entries with local free bookmarks fallback
+  const mergedEntries: EnhancedLibraryEntry[] = useMemo(() => {
+    if (hasEnhancedLoaded && enhancedEntries.length > 0) {
+      return enhancedEntries;
+    }
+    return savedStories.map((s) => ({
+      bookmarkId: s.slug,
+      storyId: s.id || s.slug,
+      slug: s.slug,
+      title: s.title,
+      synopsis: s.synopsis,
+      coverImageUrl: s.coverImageUrl,
+      classification: s.classification,
+      rating: s.rating,
+      storyStatus: s.status,
+      authorName: s.author?.name || "FicForge Author",
+      authorUsername: s.author?.username || "author",
+      genres: s.genres || [],
+      fandoms: s.fandom ? [s.fandom] : [],
+      totalChapters: s.chapters?.length || s.stats?.chapterCount || 0,
+      totalWords: s.stats?.words || 0,
+      readingStatus: "READING",
+      isPinned: false,
+      collectionIds: [],
+      lastChapterNumber: 0,
+      lastReadAt: null,
+      unreadCount: s.chapters?.length || s.stats?.chapterCount || 0,
+      latestUpdateAt: new Date().toISOString(),
+      bookmarkedAt: new Date().toISOString(),
+    }));
+  }, [hasEnhancedLoaded, enhancedEntries, savedStories]);
 
-  // Filtered stories based on tab and search query
+  const availableGenres = useMemo(() => {
+    const set = new Set<string>();
+    mergedEntries.forEach((e) => e.genres.forEach((g) => g && set.add(g)));
+    return Array.from(set).sort();
+  }, [mergedEntries]);
+
+  const availableFandoms = useMemo(() => {
+    const set = new Set<string>();
+    mergedEntries.forEach((e) => e.fandoms.forEach((f) => f && set.add(f)));
+    return Array.from(set).sort();
+  }, [mergedEntries]);
+
+  const hasPreservedDowngradeData = useMemo(() => {
+    if (canEditEnhanced) return false;
+    return (
+      collections.length > 0 ||
+      enhancedEntries.some((e) => e.isPinned || e.readingStatus !== "READING")
+    );
+  }, [canEditEnhanced, collections.length, enhancedEntries]);
+
   const filteredStories = useMemo(() => {
-    return savedStories.filter((story) => {
-      if (!story) return false;
+    const list = mergedEntries.filter((entry) => {
+      if (selectedFolderId === "PINNED" && !entry.isPinned) return false;
+      if (
+        selectedFolderId !== "ALL" &&
+        selectedFolderId !== "PINNED" &&
+        !entry.collectionIds.includes(selectedFolderId)
+      ) {
+        return false;
+      }
 
-      // Tab filter
-      if (activeTab === "ORIGINAL" && story.classification !== "ORIGINAL") return false;
-      if (activeTab === "FANFICTION" && story.classification !== "FANFICTION") return false;
+      if (activeTab === "ORIGINAL" && entry.classification !== "ORIGINAL") return false;
+      if (activeTab === "FANFICTION" && entry.classification !== "FANFICTION") return false;
 
-      // Search query
+      if (statusFilter !== "ALL" && entry.readingStatus !== statusFilter) return false;
+      if (genreFilter !== "ALL" && !entry.genres.includes(genreFilter)) return false;
+      if (fandomFilter !== "ALL" && !entry.fandoms.includes(fandomFilter)) return false;
+
       const q = searchQuery.toLowerCase().trim();
       if (!q) return true;
 
       return (
-        story.title.toLowerCase().includes(q) ||
-        (story.author?.name || "").toLowerCase().includes(q) ||
-        (story.fandom && story.fandom.toLowerCase().includes(q)) ||
-        (story.genres || []).some((g) => g.toLowerCase().includes(q))
+        entry.title.toLowerCase().includes(q) ||
+        entry.authorName.toLowerCase().includes(q) ||
+        entry.fandoms.some((f) => f.toLowerCase().includes(q)) ||
+        entry.genres.some((g) => g.toLowerCase().includes(q))
       );
     });
-  }, [savedStories, activeTab, searchQuery]);
 
-  // Aggregate Stats
-  const totalChapters = useMemo(() => {
-    return savedStories.reduce((acc, s) => acc + (s.chapters?.length || 0), 0);
-  }, [savedStories]);
+    return [...list].sort((a, b) => {
+      if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+      if (sortMode === "TITLE") return a.title.localeCompare(b.title);
+      if (sortMode === "UNREAD") return b.unreadCount - a.unreadCount;
+      if (sortMode === "ACTIVITY") {
+        const aTime = a.lastReadAt ? new Date(a.lastReadAt).getTime() : 0;
+        const bTime = b.lastReadAt ? new Date(b.lastReadAt).getTime() : 0;
+        return bTime - aTime;
+      }
+      return new Date(b.latestUpdateAt).getTime() - new Date(a.latestUpdateAt).getTime();
+    });
+  }, [
+    mergedEntries,
+    selectedFolderId,
+    activeTab,
+    statusFilter,
+    genreFilter,
+    fandomFilter,
+    searchQuery,
+    sortMode,
+  ]);
 
-  const totalWords = useMemo(() => {
-    return savedStories.reduce((acc, s) => acc + (s.stats?.words || 0), 0);
-  }, [savedStories]);
+  const totalChapters = useMemo(
+    () => mergedEntries.reduce((acc, s) => acc + s.totalChapters, 0),
+    [mergedEntries]
+  );
 
-  // Loading state while checking local storage on initial mount
+  const totalUnread = useMemo(
+    () => mergedEntries.reduce((acc, s) => acc + s.unreadCount, 0),
+    [mergedEntries]
+  );
+
+  const totalWords = useMemo(
+    () => mergedEntries.reduce((acc, s) => acc + s.totalWords, 0),
+    [mergedEntries]
+  );
+
+  const handleCreateFolder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newFolderName.trim()) return;
+    setIsCreatingFolder(true);
+    const ok = await callEnhancedApi(
+      { action: "CREATE_COLLECTION", name: newFolderName.trim() },
+      `Created folder "${newFolderName.trim()}"`
+    );
+    if (ok) setNewFolderName("");
+    setIsCreatingFolder(false);
+  };
+
+  const handleRenameFolder = async (collectionId: string) => {
+    if (!renameFolderValue.trim()) {
+      setRenamingFolderId(null);
+      return;
+    }
+    const ok = await callEnhancedApi(
+      { action: "RENAME_COLLECTION", collectionId, name: renameFolderValue.trim() },
+      "Folder renamed"
+    );
+    if (ok) setRenamingFolderId(null);
+  };
+
+  const handleDeleteFolder = async (collectionId: string, name: string) => {
+    if (!window.confirm(`Delete folder "${name}"? Stories inside remain bookmarked.`)) return;
+    const ok = await callEnhancedApi(
+      { action: "DELETE_COLLECTION", collectionId },
+      `Deleted folder "${name}"`
+    );
+    if (ok && selectedFolderId === collectionId) {
+      setSelectedFolderId("ALL");
+    }
+  };
+
+  const toggleBulkSelect = (storyId: string) => {
+    setSelectedStoryIds((prev) =>
+      prev.includes(storyId) ? prev.filter((id) => id !== storyId) : [...prev, storyId]
+    );
+  };
+
+  const toggleSelectAllFiltered = () => {
+    const filteredIds = filteredStories.map((s) => s.storyId);
+    const allSelected =
+      filteredIds.length > 0 && filteredIds.every((id) => selectedStoryIds.includes(id));
+    if (allSelected) {
+      setSelectedStoryIds((prev) => prev.filter((id) => !filteredIds.includes(id)));
+    } else {
+      setSelectedStoryIds(Array.from(new Set([...selectedStoryIds, ...filteredIds])));
+    }
+  };
+
   if (!hasCheckedAuth) {
     return (
       <div className="min-h-[70vh] bg-[#050B16] flex items-center justify-center text-slate-500">
@@ -132,16 +412,11 @@ export default function SavedLibraryPage() {
     );
   }
 
-  // ========================================================
-  // UNATHENTICATED STATE: Strict Reader Library Gate
-  // Logged-out guests CANNOT view or access a saved library
-  // ========================================================
+  // Unauthenticated Reader Library Gate
   if (!currentUser) {
     return (
       <div className="min-h-[85vh] bg-[#050B16] text-white py-16 px-4 sm:px-6 lg:px-8 flex items-center justify-center">
         <div className="max-w-[1040px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          
-          {/* Left Column: Platform Pitch */}
           <div className="lg:col-span-6 space-y-6">
             <span className="inline-flex items-center text-xs font-black tracking-widest uppercase text-[#F97316] bg-orange-500/10 border border-orange-500/30 rounded-full px-3.5 py-1.5">
               READER ACCOUNT REQUIRED
@@ -185,7 +460,6 @@ export default function SavedLibraryPage() {
             </div>
           </div>
 
-          {/* Right Column: Sign In Card */}
           <div className="lg:col-span-6 rounded-3xl border border-white/10 bg-slate-900/95 p-8 sm:p-10 shadow-2xl relative overflow-hidden backdrop-blur-xl">
             <div className="mb-6 text-center sm:text-left">
               <div className="h-12 w-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-400 flex items-center justify-center mb-4">
@@ -215,7 +489,6 @@ export default function SavedLibraryPage() {
               </Link>
             </div>
 
-            {/* Instant Testing Helper */}
             <div className="mt-6 pt-5 border-t border-white/10">
               <button
                 type="button"
@@ -234,297 +507,745 @@ export default function SavedLibraryPage() {
                 ← Return to Public Story Catalog
               </Link>
             </div>
-
           </div>
-
         </div>
       </div>
     );
   }
 
-  // ========================================================
-  // AUTHENTICATED STATE: Real Saved Library
-  // ========================================================
   return (
-    <div className="min-h-screen bg-[#050B16] text-white py-12 px-4 sm:px-6 lg:px-8">
-      {/* Toast Feedback */}
+    <div className="min-h-screen bg-[#050B16] text-white py-10 px-4 sm:px-6 lg:px-8">
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 rounded-2xl border border-indigo-500/40 bg-[#070E1E]/95 px-5 py-3 text-sm font-bold text-white shadow-2xl backdrop-blur-md flex items-center gap-3 animate-in fade-in slide-in-from-bottom-3 duration-200">
+        <div className="fixed bottom-6 right-6 z-50 rounded-2xl border border-indigo-500/40 bg-[#070E1E]/95 px-5 py-3 text-sm font-bold text-white shadow-2xl backdrop-blur-md flex items-center gap-3">
           <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}
 
-      <div className="max-w-[1240px] mx-auto space-y-8">
-        
-        {/* Top Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-white/10 pb-6">
+      <div className="max-w-[1320px] mx-auto space-y-6">
+        {/* Header & Stats */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-white/10 pb-6">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-black tracking-widest uppercase text-[#F97316]">
-                MY BOOKSHELF
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+              <span className="inline-flex items-center gap-1.5 text-xs font-black tracking-widest uppercase text-[#F97316] bg-orange-500/10 border border-orange-500/30 rounded-full px-3 py-1">
+                <Bookmark className="h-3.5 w-3.5 fill-[#F97316]" /> PERSONAL BOOKSHELF
               </span>
-              <span className="text-xs text-slate-500">•</span>
-              <span className="text-xs text-slate-400 font-semibold">
-                @{currentUser.username}
-              </span>
-            </div>
-            <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight mt-1 flex items-center gap-3">
-              <span>Library</span>
-              <span className="text-xs font-black px-2.5 py-1 rounded-full bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] text-white">
-                {savedStories.length} {savedStories.length === 1 ? "Story" : "Stories"}
-              </span>
-            </h1>
-            <p className="mt-1 text-sm text-slate-400">
-              Your personalized reading collection synchronized with your FicForge account.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <Link
-              href="/browse"
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] px-5 py-2.5 text-xs font-extrabold text-white shadow-lg shadow-indigo-600/30 hover:from-[#5B4BE0] hover:to-[#6D5DFB] transition-all"
-            >
-              <Compass className="h-4 w-4" /> Browse More Stories
-            </Link>
-          </div>
-        </div>
-
-        {/* Stats Row */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-              Saved Stories
-            </span>
-            <p className="text-2xl sm:text-3xl font-black text-white mt-1">
-              {savedStories.length}
-            </p>
-            <span className="text-[11px] text-emerald-400 font-semibold mt-1 inline-block">
-              ● In your collection
-            </span>
-          </div>
-
-          <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-              Total Chapters
-            </span>
-            <p className="text-2xl sm:text-3xl font-black text-white mt-1">
-              {totalChapters}
-            </p>
-            <span className="text-[11px] text-indigo-400 font-semibold mt-1 inline-block">
-              Ready to read
-            </span>
-          </div>
-
-          <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-              Words in Library
-            </span>
-            <p className="text-2xl sm:text-3xl font-black text-white mt-1">
-              {totalWords.toLocaleString()}
-            </p>
-            <span className="text-[11px] text-amber-400 font-semibold mt-1 inline-block">
-              Total manuscript content
-            </span>
-          </div>
-
-          <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-              Total Chapters
-            </span>
-            <p className="text-2xl sm:text-3xl font-black text-white mt-1">
-              {savedStories.reduce((acc, s) => acc + (s.chapters?.length || 0), 0)}
-            </p>
-            <span className="text-[11px] text-slate-400 font-semibold mt-1 inline-block">
-              Synced to your account
-            </span>
-          </div>
-        </div>
-
-        {/* Filters and Search Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          {/* Classification Tabs */}
-          <div className="flex items-center gap-1 rounded-xl bg-slate-900/90 p-1 border border-white/10">
-            <button
-              type="button"
-              onClick={() => setActiveTab("ALL")}
-              className={`flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                activeTab === "ALL"
-                  ? "bg-[#6D5DFB] text-white shadow-md shadow-indigo-600/30"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              All Saved ({savedStories.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("ORIGINAL")}
-              className={`flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                activeTab === "ORIGINAL"
-                  ? "bg-orange-600 text-white shadow-md shadow-orange-600/30"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              Originals ({savedStories.filter((s) => s.classification === "ORIGINAL").length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("FANFICTION")}
-              className={`flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                activeTab === "FANFICTION"
-                  ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/30"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              Fanfiction ({savedStories.filter((s) => s.classification === "FANFICTION").length})
-            </button>
-          </div>
-
-          {/* Search Input */}
-          <div className="relative w-full sm:w-72">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search your library..."
-              className="w-full h-11 rounded-xl border border-white/10 bg-slate-900/80 pl-10 pr-4 text-xs text-white placeholder-slate-500 outline-none focus:border-[#6D5DFB] transition-colors"
-            />
-          </div>
-        </div>
-
-        {/* Stories Grid */}
-        {filteredStories.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {filteredStories.map((story) => {
-              const storyId = story.id || story.slug;
-
-              return (
-                <div
-                  key={storyId}
-                  className="rounded-2xl border border-white/10 bg-slate-900/80 overflow-hidden shadow-xl hover:border-[#6D5DFB]/40 hover:bg-slate-900 transition-all duration-300 flex flex-col justify-between group"
+              {canEditEnhanced ? (
+                <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 rounded-full px-3 py-1">
+                  <Crown className="h-3 w-3 text-amber-400" /> Enhanced Library Active ({membershipTier})
+                </span>
+              ) : (
+                <Link
+                  href="/premium"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/25 rounded-full px-3 py-1 hover:bg-amber-500/20"
                 >
-                  <div>
-                    {/* Cover Art */}
-                    <div className="relative h-60 w-full overflow-hidden bg-slate-950">
-                      <Link href={`/story/${story.slug}`} className="block h-full w-full">
-                        <img
-                          src={story.coverImageUrl || "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=600&q=80"}
-                          alt={story.title}
-                          className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-black/60" />
-                      </Link>
-
-                      {/* Top Badges */}
-                      <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between pointer-events-none">
-                        <span className="rounded-full bg-[#6D5DFB]/90 backdrop-blur-md px-2 py-0.5 text-[9px] font-black uppercase text-white shadow-md">
-                          In Library
-                        </span>
-
-                        <span className="rounded-full bg-black/60 backdrop-blur-md px-2 py-0.5 text-[10px] font-bold text-white uppercase border border-white/10">
-                          {story.rating || "TEEN"}
-                        </span>
-                      </div>
-
-                      {/* Bottom Classification on Cover */}
-                      <div className="absolute bottom-2.5 left-2.5 right-2.5 pointer-events-none">
-                        {story.classification === "FANFICTION" ? (
-                          <span className="inline-block rounded-md bg-emerald-500/90 backdrop-blur-md px-2 py-0.5 text-[9px] font-black uppercase text-slate-950 shadow-md">
-                            Free Fanfiction • {story.fandom || "Fandom"}
-                          </span>
-                        ) : (
-                          <span className="inline-block rounded-md bg-gradient-to-r from-orange-500 to-amber-500 px-2 py-0.5 text-[9px] font-black uppercase text-slate-950 shadow-md">
-                            Original Webnovel
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Card Content */}
-                    <div className="p-4 space-y-2">
-                      <Link href={`/story/${story.slug}`}>
-                        <h3 className="text-base font-black text-white hover:text-[#F97316] transition-colors line-clamp-1 leading-snug">
-                          {story.title}
-                        </h3>
-                      </Link>
-
-                      <div className="flex items-center gap-2">
-                        <img
-                          src={story.author?.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80"}
-                          alt={story.author?.name || "Author"}
-                          className="h-5 w-5 rounded-full object-cover border border-white/10"
-                        />
-                        <span className="text-xs font-semibold text-slate-300 truncate">
-                          {story.author?.name || "Author"}
-                        </span>
-                        {story.author?.isVerified && (
-                          <span className="text-blue-400 text-xs font-bold">✓</span>
-                        )}
-                      </div>
-
-                      <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
-                        {story.synopsis}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Card Footer Actions */}
-                  <div className="p-4 pt-0 space-y-3">
-                    <div className="pt-3 border-t border-white/5 flex items-center justify-between text-[11px] font-semibold text-slate-400">
-                      <span>📖 {story.chapters?.length || 0} Chapters</span>
-                      <span>✍️ {(story.stats?.words || 0).toLocaleString()} words</span>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <Link
-                        href={`/story/${story.slug}`}
-                        className="flex-1 rounded-xl bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] py-2 text-xs font-black text-white shadow-md shadow-indigo-600/20 hover:from-[#5B4BE0] hover:to-[#6D5DFB] transition-all text-center flex items-center justify-center gap-1.5"
-                      >
-                        Continue Reading <ArrowRight className="h-3 w-3" />
-                      </Link>
-
-                      <button
-                        type="button"
-                        onClick={() => handleRemove(story.slug, story.title)}
-                        className="p-2 rounded-xl border border-white/10 bg-slate-800/80 text-slate-400 hover:text-red-400 hover:border-red-500/30 transition-all cursor-pointer"
-                        title="Remove from Library"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          /* Empty State */
-          <div className="rounded-3xl border border-white/10 bg-slate-900/60 p-12 text-center max-w-lg mx-auto space-y-4">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-3xl">
-              📚
+                  <Sparkles className="h-3 w-3" /> Upgrade for Custom Folders &amp; Statuses →
+                </Link>
+              )}
             </div>
-            <h3 className="text-xl font-black text-white">
-              {searchQuery ? "No matching saved stories found" : "Your Library is Empty"}
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-              {searchQuery
-                ? `No bookmarked stories matched "${searchQuery}". Try a different keyword or reset filters.`
-                : "You haven't added any stories to your bookshelf yet. Browse original webnovels and fanfiction across FicForge to start building your personal library."}
+
+            <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+              {currentUser.name}&apos;s Library
+            </h1>
+            <p className="text-sm text-slate-400 mt-1">
+              Organize bookmarked webnovels, track reading statuses, unread chapters, and custom folders.
             </p>
+          </div>
 
-            <div className="pt-2 flex items-center justify-center">
-              <Link
-                href="/browse"
-                className="w-full sm:w-auto rounded-xl bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] px-6 py-3 text-xs font-black text-white shadow-md shadow-indigo-600/30 hover:opacity-95 transition-all flex items-center justify-center gap-2"
-              >
-                <Compass className="h-4 w-4" />
-                <span>Explore Stories Catalog</span>
-              </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="rounded-2xl border border-white/10 bg-slate-900/70 px-4 py-2.5 text-center min-w-[88px]">
+              <span className="block text-xl font-black text-white">{mergedEntries.length}</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Saved</span>
             </div>
+            <div className="rounded-2xl border border-white/10 bg-slate-900/70 px-4 py-2.5 text-center min-w-[88px]">
+              <span className="block text-xl font-black text-amber-400">{totalUnread}</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Unread Ch.</span>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-slate-900/70 px-4 py-2.5 text-center min-w-[88px]">
+              <span className="block text-xl font-black text-indigo-400">{totalChapters}</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Chapters</span>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-slate-900/70 px-4 py-2.5 text-center min-w-[88px]">
+              <span className="block text-xl font-black text-[#F97316]">
+                {totalWords >= 1000 ? `${(totalWords / 1000).toFixed(1)}K` : totalWords}
+              </span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Words</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Downgrade Read-Only Preservation Banner */}
+        {hasPreservedDowngradeData && (
+          <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <Lock className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+              <div className="text-xs text-amber-100 leading-relaxed">
+                <strong className="font-black text-amber-300 block">
+                  Enhanced Library in Read-Only Preservation Mode
+                </strong>
+                Your custom folders, pinned titles, and reading statuses are safely preserved without data loss. Renew a Paid Membership to edit folders, change statuses, or use bulk tools.
+              </div>
+            </div>
+            <Link
+              href="/premium"
+              className="shrink-0 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-4 py-2 transition-colors"
+            >
+              Restore Full Access
+            </Link>
           </div>
         )}
 
+        {/* Main 2-Column Layout: Collections Sidebar + Story Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Sidebar: Custom Collections / Folders */}
+          <aside className="lg:col-span-3 rounded-2xl border border-white/10 bg-slate-900/70 p-4 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                <Layers className="h-3.5 w-3.5 text-indigo-400" /> Collections &amp; Folders
+              </h2>
+              {!canEditEnhanced && <Lock className="h-3.5 w-3.5 text-slate-500" />}
+            </div>
+
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => setSelectedFolderId("ALL")}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  selectedFolderId === "ALL"
+                    ? "bg-indigo-600 text-white"
+                    : "text-slate-300 hover:bg-white/5"
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Bookmark className="h-3.5 w-3.5" /> All Saved Stories
+                </span>
+                <span className="text-[11px] opacity-80">{mergedEntries.length}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedFolderId("PINNED")}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  selectedFolderId === "PINNED"
+                    ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                    : "text-slate-300 hover:bg-white/5"
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Pin className="h-3.5 w-3.5" /> Pinned Titles
+                </span>
+                <span className="text-[11px] opacity-80">
+                  {mergedEntries.filter((e) => e.isPinned).length}
+                </span>
+              </button>
+            </div>
+
+            <div className="border-t border-white/10 pt-3 space-y-1.5">
+              <div className="text-[10px] font-black uppercase tracking-wider text-slate-500 px-1">
+                Custom Folders ({collections.length})
+              </div>
+
+              {collections.length === 0 ? (
+                <p className="text-[11px] text-slate-500 px-1 py-2">
+                  {canEditEnhanced
+                    ? "Create folders to organize stories by mood, binge queue, or tropes."
+                    : "Paid members can create unlimited custom folders."}
+                </p>
+              ) : (
+                collections.map((col) => (
+                  <div
+                    key={col.id}
+                    className={`group flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-xl text-xs transition-all ${
+                      selectedFolderId === col.id
+                        ? "bg-indigo-600/25 border border-indigo-500/40 text-indigo-200"
+                        : "text-slate-300 hover:bg-white/5"
+                    }`}
+                  >
+                    {renamingFolderId === col.id ? (
+                      <div className="flex items-center gap-1 flex-1">
+                        <input
+                          type="text"
+                          value={renameFolderValue}
+                          onChange={(e) => setRenameFolderValue(e.target.value)}
+                          className="w-full rounded bg-slate-950 border border-indigo-500/50 px-2 py-1 text-xs text-white outline-none"
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRenameFolder(col.id)}
+                          className="p-1 text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRenamingFolderId(null)}
+                          className="p-1 text-slate-400 hover:text-white cursor-pointer"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedFolderId(col.id)}
+                          className="flex items-center gap-2 flex-1 text-left font-semibold truncate cursor-pointer"
+                        >
+                          <Folder className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
+                          <span className="truncate">{col.name}</span>
+                        </button>
+                        <span className="text-[10px] text-slate-400 mr-1">{col.storyCount}</span>
+                        {canEditEnhanced && (
+                          <div className="hidden group-hover:flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRenamingFolderId(col.id);
+                                setRenameFolderValue(col.name);
+                              }}
+                              className="p-1 text-slate-400 hover:text-white cursor-pointer"
+                              title="Rename folder"
+                            >
+                              <Edit3 className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteFolder(col.id, col.name)}
+                              className="p-1 text-slate-400 hover:text-rose-400 cursor-pointer"
+                              title="Delete folder"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                ))
+              )}
+
+              {canEditEnhanced && (
+                <form onSubmit={handleCreateFolder} className="pt-2 flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    placeholder="New folder name..."
+                    value={newFolderName}
+                    onChange={(e) => setNewFolderName(e.target.value)}
+                    maxLength={48}
+                    className="flex-1 rounded-xl border border-white/10 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isCreatingFolder || !newFolderName.trim()}
+                    className="rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 p-2 text-white cursor-pointer"
+                    title="Create folder"
+                  >
+                    <FolderPlus className="h-3.5 w-3.5" />
+                  </button>
+                </form>
+              )}
+            </div>
+          </aside>
+
+          {/* Right Main Content */}
+          <div className="lg:col-span-9 space-y-5">
+            {/* Search, Filters & Sort Toolbar */}
+            <div className="rounded-2xl border border-white/10 bg-slate-900/50 p-4 space-y-3">
+              <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+                <div className="flex flex-wrap items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-white/10">
+                  {(["ALL", "ORIGINAL", "FANFICTION"] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => setActiveTab(tab)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        activeTab === tab
+                          ? "bg-[#6D5DFB] text-white"
+                          : "text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      {tab === "ALL" ? "All Types" : tab === "ORIGINAL" ? "Original" : "Fanfiction"}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-2 flex-1 md:max-w-sm">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Search title, author, genre, fandom..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="w-full rounded-xl border border-white/10 bg-slate-950 pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:border-[#6D5DFB] outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsLoading(true);
+                      Promise.all([syncUserBookmarksWithServer(), fetchEnhancedLibrary()])
+                        .then(loadBookmarks)
+                        .finally(() => {
+                          setIsLoading(false);
+                          showToast("Library synced with database");
+                        });
+                    }}
+                    className="p-2 rounded-xl border border-white/10 bg-slate-950 text-slate-400 hover:text-white cursor-pointer"
+                    title="Sync library"
+                  >
+                    <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin text-orange-400" : ""}`} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Advanced Filters & Bulk Toggle */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400">
+                    <Filter className="h-3 w-3" /> Filters:
+                  </span>
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value as any)}
+                    className="rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 outline-none"
+                  >
+                    <option value="ALL">All Statuses</option>
+                    {Object.entries(READING_STATUS_META).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={genreFilter}
+                    onChange={(e) => setGenreFilter(e.target.value)}
+                    className="rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 outline-none"
+                  >
+                    <option value="ALL">All Genres</option>
+                    {availableGenres.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </select>
+
+                  {availableFandoms.length > 0 && (
+                    <select
+                      value={fandomFilter}
+                      onChange={(e) => setFandomFilter(e.target.value)}
+                      className="rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 outline-none"
+                    >
+                      <option value="ALL">All Fandoms</option>
+                      {availableFandoms.map((f) => (
+                        <option key={f} value={f}>
+                          {f}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  <select
+                    value={sortMode}
+                    onChange={(e) => setSortMode(e.target.value as SortMode)}
+                    className="rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 outline-none"
+                  >
+                    <option value="RECENT_UPDATES">Sort: Pinned &amp; Recent Updates</option>
+                    <option value="UNREAD">Sort: Most Unread Chapters</option>
+                    <option value="ACTIVITY">Sort: Recent Reading Activity</option>
+                    <option value="TITLE">Sort: Title (A–Z)</option>
+                  </select>
+                </div>
+
+                {canEditEnhanced && mergedEntries.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBulkMode(!bulkMode);
+                      setSelectedStoryIds([]);
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                      bulkMode
+                        ? "border-indigo-400 bg-indigo-500/20 text-indigo-200"
+                        : "border-white/10 bg-slate-950 text-slate-300 hover:text-white"
+                    }`}
+                  >
+                    <CheckSquare className="h-3.5 w-3.5" />
+                    {bulkMode ? "Exit Bulk Select" : "Bulk Organize"}
+                  </button>
+                )}
+              </div>
+
+              {/* Bulk Action Bar */}
+              {bulkMode && canEditEnhanced && (
+                <div className="rounded-xl border border-indigo-500/35 bg-indigo-950/30 p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={toggleSelectAllFiltered}
+                      className="font-bold text-indigo-300 hover:text-white cursor-pointer"
+                    >
+                      {filteredStories.length > 0 &&
+                      filteredStories.every((s) => selectedStoryIds.includes(s.storyId))
+                        ? "Deselect All"
+                        : `Select All (${filteredStories.length})`}
+                    </button>
+                    <span className="text-slate-400">
+                      <strong className="text-white">{selectedStoryIds.length}</strong> selected
+                    </span>
+                  </div>
+
+                  {selectedStoryIds.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={bulkStatusTarget}
+                        onChange={(e) => setBulkStatusTarget(e.target.value as ReadingStatusType)}
+                        className="rounded-lg border border-white/15 bg-slate-950 px-2 py-1 text-xs text-white"
+                      >
+                        {Object.entries(READING_STATUS_META).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v.label}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          callEnhancedApi(
+                            {
+                              action: "BULK_ACTION",
+                              bulkType: "SET_STATUS",
+                              storyIds: selectedStoryIds,
+                              readingStatus: bulkStatusTarget,
+                            },
+                            `Updated status for ${selectedStoryIds.length} stories`
+                          )
+                        }
+                        className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3 py-1 font-bold text-white cursor-pointer"
+                      >
+                        Apply Status
+                      </button>
+
+                      {collections.length > 0 && (
+                        <>
+                          <select
+                            value={bulkFolderTarget}
+                            onChange={(e) => setBulkFolderTarget(e.target.value)}
+                            className="rounded-lg border border-white/15 bg-slate-950 px-2 py-1 text-xs text-white"
+                          >
+                            <option value="">Choose folder...</option>
+                            {collections.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={!bulkFolderTarget}
+                            onClick={() =>
+                              callEnhancedApi(
+                                {
+                                  action: "BULK_ACTION",
+                                  bulkType: "ADD_TO_COLLECTION",
+                                  storyIds: selectedStoryIds,
+                                  collectionId: bulkFolderTarget,
+                                },
+                                `Added ${selectedStoryIds.length} stories to folder`
+                              )
+                            }
+                            className="rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 px-3 py-1 font-bold text-white cursor-pointer"
+                          >
+                            Add to Folder
+                          </button>
+                        </>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!window.confirm(`Remove ${selectedStoryIds.length} bookmarks?`)) return;
+                          callEnhancedApi(
+                            {
+                              action: "BULK_ACTION",
+                              bulkType: "REMOVE_BOOKMARKS",
+                              storyIds: selectedStoryIds,
+                            },
+                            `Removed ${selectedStoryIds.length} stories`
+                          ).then((ok) => {
+                            if (ok) {
+                              setSelectedStoryIds([]);
+                              syncUserBookmarksWithServer().then(loadBookmarks);
+                            }
+                          });
+                        }}
+                        className="rounded-lg bg-rose-600/80 hover:bg-rose-500 px-3 py-1 font-bold text-white cursor-pointer"
+                      >
+                        Remove Selected
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Library Grid or Empty State */}
+            {mergedEntries.length === 0 ? (
+              <div className="rounded-3xl border border-white/10 bg-slate-900/40 p-12 text-center space-y-5">
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-400">
+                  <Compass className="h-8 w-8" />
+                </div>
+                <div className="space-y-2 max-w-md mx-auto">
+                  <h2 className="text-2xl font-black text-white">Your library is currently empty</h2>
+                  <p className="text-sm text-slate-400 leading-relaxed">
+                    Browse our catalog and click the &ldquo;Save Story&rdquo; button on any webnovel or fanfiction to build your personal bookshelf.
+                  </p>
+                </div>
+                <Link
+                  href="/browse"
+                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] px-6 py-3 text-sm font-extrabold text-white shadow-lg shadow-indigo-600/30"
+                >
+                  <Sparkles className="h-4 w-4" /> Explore Stories
+                </Link>
+              </div>
+            ) : filteredStories.length === 0 ? (
+              <div className="rounded-2xl border border-white/10 bg-slate-900/30 p-12 text-center text-slate-400 text-sm">
+                No saved stories match your current folder or filter selection.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                {filteredStories.map((entry) => {
+                  const statusMeta = READING_STATUS_META[entry.readingStatus] || READING_STATUS_META.READING;
+                  const nextChapterNum =
+                    entry.lastChapterNumber > 0 && entry.lastChapterNumber < entry.totalChapters
+                      ? entry.lastChapterNumber + 1
+                      : 1;
+                  const isSelected = selectedStoryIds.includes(entry.storyId);
+
+                  return (
+                    <div
+                      key={entry.storyId}
+                      className={`group rounded-2xl border bg-slate-900/70 overflow-hidden flex flex-col justify-between transition-all shadow-xl ${
+                        entry.isPinned
+                          ? "border-amber-500/45 shadow-amber-950/20"
+                          : isSelected
+                          ? "border-indigo-400"
+                          : "border-white/10 hover:border-indigo-500/40"
+                      }`}
+                    >
+                      <div>
+                        {/* Cover Banner */}
+                        <div className="relative h-44 w-full overflow-hidden bg-slate-950">
+                          {entry.coverImageUrl ? (
+                            <img
+                              src={entry.coverImageUrl}
+                              alt={entry.title}
+                              className="h-full w-full object-cover opacity-85 group-hover:scale-105 transition-transform duration-500"
+                            />
+                          ) : (
+                            <div className="h-full w-full bg-gradient-to-br from-indigo-950 to-slate-900 flex items-center justify-center">
+                              <BookOpen className="h-10 w-10 text-indigo-400/50" />
+                            </div>
+                          )}
+                          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent" />
+
+                          {/* Top Left: Bulk Checkbox or Classification */}
+                          <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                            {bulkMode && canEditEnhanced && (
+                              <button
+                                type="button"
+                                onClick={() => toggleBulkSelect(entry.storyId)}
+                                className="h-7 w-7 rounded-lg bg-slate-950/85 border border-white/20 flex items-center justify-center text-white cursor-pointer"
+                              >
+                                {isSelected ? (
+                                  <CheckSquare className="h-4 w-4 text-indigo-400" />
+                                ) : (
+                                  <Square className="h-4 w-4 text-slate-400" />
+                                )}
+                              </button>
+                            )}
+                            <span
+                              className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider backdrop-blur-md border ${
+                                entry.classification === "ORIGINAL"
+                                  ? "bg-orange-500/20 text-orange-300 border-orange-500/30"
+                                  : "bg-indigo-500/20 text-indigo-300 border-indigo-500/30"
+                              }`}
+                            >
+                              {entry.classification}
+                            </span>
+                          </div>
+
+                          {/* Top Right: Pin & Remove */}
+                          <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                            {(canEditEnhanced || entry.isPinned) && (
+                              <button
+                                type="button"
+                                disabled={!canEditEnhanced}
+                                onClick={() =>
+                                  callEnhancedApi(
+                                    { action: "TOGGLE_PIN", storyId: entry.storyId },
+                                    entry.isPinned ? "Unpinned story" : "Pinned to top of Library"
+                                  )
+                                }
+                                title={entry.isPinned ? "Pinned" : "Pin to top"}
+                                className={`h-7 w-7 rounded-lg backdrop-blur-md border flex items-center justify-center transition-all ${
+                                  entry.isPinned
+                                    ? "bg-amber-500/30 border-amber-400 text-amber-300"
+                                    : "bg-slate-950/75 border-white/15 text-slate-300 hover:text-white"
+                                } ${canEditEnhanced ? "cursor-pointer" : "opacity-60 cursor-not-allowed"}`}
+                              >
+                                {entry.isPinned ? <Pin className="h-3.5 w-3.5" /> : <PinOff className="h-3.5 w-3.5" />}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleRemove(entry.slug, entry.title)}
+                              title="Remove bookmark"
+                              className="h-7 w-7 rounded-lg bg-slate-950/75 hover:bg-red-500/85 border border-white/15 text-slate-300 hover:text-white backdrop-blur-md flex items-center justify-center transition-all cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+
+                          {/* Bottom Overlay: Unread + Title */}
+                          <div className="absolute bottom-3 left-3.5 right-3.5 space-y-1">
+                            <div className="flex items-center gap-1.5">
+                              {entry.unreadCount > 0 ? (
+                                <span className="rounded-full bg-amber-500/90 text-slate-950 px-2 py-0.5 text-[10px] font-black">
+                                  {entry.unreadCount} unread
+                                </span>
+                              ) : (
+                                <span className="rounded-full bg-emerald-500/20 border border-emerald-500/35 text-emerald-300 px-2 py-0.5 text-[10px] font-bold">
+                                  Caught up
+                                </span>
+                              )}
+                              <span
+                                className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusMeta.badgeClass}`}
+                              >
+                                {statusMeta.label}
+                              </span>
+                            </div>
+                            <Link href={`/story/${entry.slug}`}>
+                              <h3 className="text-base font-black text-white group-hover:text-[#F97316] transition-colors line-clamp-1">
+                                {entry.title}
+                              </h3>
+                            </Link>
+                          </div>
+                        </div>
+
+                        {/* Metadata & Paid Controls */}
+                        <div className="p-4 space-y-3">
+                          <div className="flex items-center justify-between text-xs text-slate-400">
+                            <span>
+                              by <strong className="text-slate-200">{entry.authorName}</strong>
+                            </span>
+                            <span>
+                              Ch. {entry.lastChapterNumber}/{entry.totalChapters}
+                            </span>
+                          </div>
+
+                          <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
+                            {entry.synopsis}
+                          </p>
+
+                          {/* Reading Status & Folder Assignment */}
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <select
+                              disabled={!canEditEnhanced}
+                              value={entry.readingStatus}
+                              onChange={(e) =>
+                                callEnhancedApi(
+                                  {
+                                    action: "SET_STORY_STATUS",
+                                    storyId: entry.storyId,
+                                    readingStatus: e.target.value,
+                                  },
+                                  "Updated reading status"
+                                )
+                              }
+                              className="rounded-lg border border-white/10 bg-slate-950 px-2 py-1 text-[11px] font-bold text-slate-200 outline-none disabled:opacity-60"
+                            >
+                              {Object.entries(READING_STATUS_META).map(([k, v]) => (
+                                <option key={k} value={k}>
+                                  {v.label}
+                                </option>
+                              ))}
+                            </select>
+
+                            {collections.length > 0 && (
+                              <div className="relative">
+                                <button
+                                  type="button"
+                                  disabled={!canEditEnhanced}
+                                  onClick={() =>
+                                    setFolderPickerStoryId(
+                                      folderPickerStoryId === entry.storyId ? null : entry.storyId
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1 text-[11px] font-bold text-indigo-300 hover:border-indigo-400 disabled:opacity-60 cursor-pointer"
+                                >
+                                  <Folder className="h-3 w-3" />
+                                  Folders ({entry.collectionIds.length})
+                                </button>
+
+                                {folderPickerStoryId === entry.storyId && canEditEnhanced && (
+                                  <div className="absolute right-0 bottom-8 z-30 w-48 rounded-xl border border-white/15 bg-[#0B1221] p-2 shadow-2xl space-y-1">
+                                    <div className="text-[10px] font-black uppercase text-slate-400 px-1.5 pb-1 border-b border-white/10">
+                                      Assign to Folders
+                                    </div>
+                                    {collections.map((col) => {
+                                      const inFolder = entry.collectionIds.includes(col.id);
+                                      return (
+                                        <button
+                                          key={col.id}
+                                          type="button"
+                                          onClick={() =>
+                                            callEnhancedApi({
+                                              action: "TOGGLE_STORY_COLLECTION",
+                                              storyId: entry.storyId,
+                                              collectionId: col.id,
+                                            })
+                                          }
+                                          className="w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-xs text-slate-200 hover:bg-white/10 cursor-pointer"
+                                        >
+                                          <span className="truncate">{col.name}</span>
+                                          {inFolder && <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Card Footer */}
+                      <div className="px-4 py-3 border-t border-white/10 bg-slate-950/60 flex items-center justify-between gap-2">
+                        <Link
+                          href={`/story/${entry.slug}/chapter-${nextChapterNum}`}
+                          className="text-xs font-extrabold text-[#F97316] hover:text-orange-400 flex items-center gap-1"
+                        >
+                          <BookOpen className="h-3.5 w-3.5" />
+                          {entry.lastChapterNumber > 0 ? `Continue Ch. ${nextChapterNum}` : "Read Ch. 1"}
+                        </Link>
+                        <Link
+                          href={`/story/${entry.slug}`}
+                          className="text-xs font-bold text-slate-300 hover:text-white flex items-center gap-1"
+                        >
+                          Details <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );
