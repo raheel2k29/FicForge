@@ -14,6 +14,7 @@ interface PayPalButtonGroupProps {
   mode: "order" | "subscription";
   packageId?: string;
   tier?: "READER" | "SUPPORTER" | "FORGE_PLUS" | "FORGE_ELITE";
+  jurisdiction?: string;
   onSuccess: (data: any) => void;
   onError?: (message: string) => void;
 }
@@ -75,10 +76,13 @@ export default function PayPalButtonGroup({
   mode,
   packageId,
   tier,
+  jurisdiction = "ROW",
   onSuccess,
   onError,
 }: PayPalButtonGroupProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const jurisdictionRef = useRef(jurisdiction);
+  jurisdictionRef.current = jurisdiction;
   const [status, setStatus] = useState<"loading" | "ready" | "processing" | "error">("loading");
   const [errMsg, setErrMsg] = useState<string>("");
 
@@ -125,7 +129,7 @@ export default function PayPalButtonGroup({
             const res = await fetch("/api/paypal/orders", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ packageId }),
+              body: JSON.stringify({ packageId, jurisdiction: jurisdictionRef.current }),
             });
             const data = await res.json();
             if (!res.ok || !data.orderId) {
@@ -145,6 +149,7 @@ export default function PayPalButtonGroup({
                 body: JSON.stringify({
                   orderId: data.orderID,
                   packageId,
+                  jurisdiction: jurisdictionRef.current,
                 }),
               });
               const result = await res.json();

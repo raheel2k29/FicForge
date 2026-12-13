@@ -521,10 +521,16 @@ model PayoutRequest {
 model FinancialLedger {
   id                    String   @id @default(cuid())
   transactionType       String   // SPARKS_PACK, MEMBERSHIP_SUB
+  subtotalUsd           Decimal  @default(0.00) @db.Decimal(10, 2)
+  taxAmountUsd          Decimal  @default(0.00) @db.Decimal(10, 2)
+  taxRate               Decimal  @default(0.0000) @db.Decimal(6, 4)
+  taxJurisdiction       String?
   grossAmountUsd        Decimal  @db.Decimal(10, 2)
   gatewayFeeUsd         Decimal  @db.Decimal(10, 2)
+  entitlementReserveUsd Decimal  @default(0.00) @db.Decimal(10, 2)
   netPlatformRevenueUsd Decimal  @db.Decimal(10, 2)
   creatorLiabilityUsd   Decimal  @default(0.00) @db.Decimal(10, 2) // 82% allocation
+  reversalAmountUsd     Decimal  @default(0.00) @db.Decimal(10, 2)
   paypalTransactionId   String?  @unique
   createdAt             DateTime @default(now())
 }

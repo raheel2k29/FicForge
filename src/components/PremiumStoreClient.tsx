@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getCurrentUser, syncServerSession, UserSession } from "@/lib/authStore";
 import { MEMBERSHIP_PLANS, SPARKS_PACKAGES, MembershipPlan, SparksPackage } from "@/lib/commerce";
+import { CHECKOUT_JURISDICTIONS, calculateCheckoutTax } from "@/lib/taxHelper";
 import PayPalButtonGroup from "@/components/PayPalButtonGroup";
 import AuthRequiredModal from "@/components/AuthRequiredModal";
 import {
@@ -48,6 +49,7 @@ export default function PremiumStoreClient() {
   const [earnedSparks, setEarnedSparks] = useState<number>(0);
   const [membership, setMembership] = useState<ActiveMembership | null>(null);
   const [transactions, setTransactions] = useState<WalletTxItem[]>([]);
+  const [checkoutJurisdiction, setCheckoutJurisdiction] = useState<string>("US-OTHER");
 
   const [checkoutModal, setCheckoutModal] = useState<{
     isOpen: boolean;
@@ -551,55 +553,115 @@ export default function PremiumStoreClient() {
               </button>
             </div>
 
-            {checkoutModal.mode === "order" && checkoutModal.pkg && (
-              <div className="rounded-2xl border border-white/10 bg-slate-900 p-4 flex items-center justify-between">
-                <div>
-                  <span className="text-xs text-slate-400 block">{checkoutModal.pkg.name}</span>
-                  <strong className="text-lg font-black text-white">
-                    {checkoutModal.pkg.totalSparks.toLocaleString()} Sparks
-                  </strong>
-                  {checkoutModal.pkg.bonusSparks > 0 && (
-                    <span className="block text-[11px] text-[#A78BFA] font-bold">
-                      Includes +{checkoutModal.pkg.bonusSparks.toLocaleString()} bonus Sparks
-                    </span>
-                  )}
-                </div>
-                <div className="text-right">
-                  <span className="text-2xl font-black text-[#F97316]">
-                    ${checkoutModal.pkg.priceUsd.toFixed(2)}
-                  </span>
-                  <span className="block text-[10px] font-mono text-slate-400">USD ONE-TIME</span>
-                </div>
-              </div>
-            )}
+            {checkoutModal.mode === "order" && checkoutModal.pkg && (() => {
+              const tax = calculateCheckoutTax(checkoutModal.pkg.priceUsd, checkoutJurisdiction);
+              return (
+                <div className="space-y-3">
+                  <div className="rounded-2xl border border-white/10 bg-slate-900 p-4 flex items-center justify-between">
+                    <div>
+                      <span className="text-xs text-slate-400 block">{checkoutModal.pkg.name}</span>
+                      <strong className="text-lg font-black text-white">
+                        {checkoutModal.pkg.totalSparks.toLocaleString()} Sparks
+                      </strong>
+                      {checkoutModal.pkg.bonusSparks > 0 && (
+                        <span className="block text-[11px] text-[#A78BFA] font-bold">
+                          Includes +{checkoutModal.pkg.bonusSparks.toLocaleString()} bonus Sparks
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-right">
+                      <span className="text-2xl font-black text-[#F97316]">
+                        ${tax.totalUsd.toFixed(2)}
+                      </span>
+                      <span className="block text-[10px] font-mono text-slate-400">USD TOTAL</span>
+                    </div>
+                  </div>
 
-            {checkoutModal.mode === "subscription" && checkoutModal.plan && (
-              <div className="rounded-2xl border border-purple-500/30 bg-purple-950/20 p-4 flex items-center justify-between">
-                <div>
-                  <span className="text-xs text-purple-300 font-bold block">
-                    FicForge {checkoutModal.plan.name}
-                  </span>
-                  <strong className="text-base font-black text-white">
-                    {checkoutModal.plan.totalMonthlySparks.toLocaleString()} Sparks / month
-                  </strong>
-                  <span className="block text-[11px] text-slate-400">
-                    Ad-free reading · Cancel anytime
-                  </span>
+                  <div className="rounded-xl border border-white/10 bg-slate-900/70 p-3 space-y-2 text-xs">
+                    <label className="block text-[11px] font-bold text-slate-400">
+                      Billing Jurisdiction (for applicable consumption tax)
+                    </label>
+                    <select
+                      value={checkoutJurisdiction}
+                      onChange={(e) => setCheckoutJurisdiction(e.target.value)}
+                      className="w-full rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none"
+                    >
+                      {CHECKOUT_JURISDICTIONS.map((j) => (
+                        <option key={j.code} value={j.code}>
+                          {j.label}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="flex justify-between text-slate-400 pt-1">
+                      <span>Subtotal</span>
+                      <span className="text-white font-bold">${tax.subtotalUsd.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-slate-400">
+                      <span>Estimated Tax ({(tax.taxRate * 100).toFixed(2)}%)</span>
+                      <span className="text-white font-bold">${tax.taxAmountUsd.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between border-t border-white/10 pt-1.5 font-black text-white">
+                      <span>Total Due</span>
+                      <span className="text-[#F97316]">${tax.totalUsd.toFixed(2)} USD</span>
+                    </div>
+                  </div>
                 </div>
-                <div className="text-right">
-                  <span className="text-2xl font-black text-white">
-                    ${checkoutModal.plan.priceUsd.toFixed(2)}
-                  </span>
-                  <span className="block text-[10px] font-mono text-slate-400">PER MONTH</span>
+              );
+            })()}
+
+            {checkoutModal.mode === "subscription" && checkoutModal.plan && (() => {
+              const tax = calculateCheckoutTax(checkoutModal.plan.priceUsd, checkoutJurisdiction);
+              return (
+                <div className="space-y-3">
+                  <div className="rounded-2xl border border-purple-500/30 bg-purple-950/20 p-4 flex items-center justify-between">
+                    <div>
+                      <span className="text-xs text-purple-300 font-bold block">
+                        FicForge {checkoutModal.plan.name}
+                      </span>
+                      <strong className="text-base font-black text-white">
+                        {checkoutModal.plan.totalMonthlySparks.toLocaleString()} Sparks / month
+                      </strong>
+                      <span className="block text-[11px] text-slate-400">
+                        {checkoutModal.plan.chapterPasses} Chapter Passes · Ad-free reading
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-2xl font-black text-white">
+                        ${checkoutModal.plan.priceUsd.toFixed(2)}
+                      </span>
+                      <span className="block text-[10px] font-mono text-slate-400">BASE / MONTH</span>
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-slate-900/70 p-3 space-y-2 text-xs">
+                    <label className="block text-[11px] font-bold text-slate-400">
+                      Billing Jurisdiction (Consumption Tax Policy)
+                    </label>
+                    <select
+                      value={checkoutJurisdiction}
+                      onChange={(e) => setCheckoutJurisdiction(e.target.value)}
+                      className="w-full rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none"
+                    >
+                      {CHECKOUT_JURISDICTIONS.map((j) => (
+                        <option key={j.code} value={j.code}>
+                          {j.label}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="flex justify-between text-slate-400">
+                      <span>Base Monthly + Est. Tax ({(tax.taxRate * 100).toFixed(2)}%)</span>
+                      <span className="text-white font-bold">${tax.totalUsd.toFixed(2)} / mo</span>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             <PayPalButtonGroup
               clientId={paypalClientId}
               mode={checkoutModal.mode}
               packageId={checkoutModal.pkg?.id}
               tier={checkoutModal.plan?.tier}
+              jurisdiction={checkoutJurisdiction}
               onSuccess={handleCheckoutSuccess}
               onError={(msg) => setBanner({ type: "error", message: msg })}
             />

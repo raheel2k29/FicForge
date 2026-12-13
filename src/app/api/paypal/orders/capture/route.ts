@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/lib/session";
 import { ensureSparksWallet, resolveDbUser } from "@/lib/walletHelper";
 import { getSparksPackageById } from "@/lib/commerce";
+import { calculateCheckoutTax, calculateSparksPackReserveUsd } from "@/lib/taxHelper";
 import { capturePayPalOrder, getPayPalOrder } from "@/lib/paypal";
 
 export async function POST(req: NextRequest) {
@@ -69,7 +70,7 @@ export async function POST(req: NextRequest) {
     const captureObj = purchaseUnit?.payments?.captures?.[0];
     const captureId = captureObj?.id || orderId;
     const customId = String(purchaseUnit?.custom_id || captureObj?.custom_id || "");
-    const [customUserId, customPkgId] = customId.split("|");
+    const [customUserId, customPkgId, customJurisdiction] = customId.split("|");
 
     const targetUserId = customUserId || dbUser.id;
     const pkg = getSparksPackageById(customPkgId || fallbackPackageId);
@@ -80,12 +81,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const grossAmountUsd = Number(captureObj?.amount?.value || pkg.priceUsd);
+    const tax = calculateCheckoutTax(pkg.priceUsd, customJurisdiction || body.jurisdiction || "ROW");
+    const entitlementReserveUsd = calculateSparksPackReserveUsd(pkg.totalSparks);
+    const grossAmountUsd = Number(captureObj?.amount?.value || tax.totalUsd);
     const paypalFeeUsd = Number(
       captureObj?.seller_receivable_breakdown?.paypal_fee?.value ||
         Math.max(0.05, grossAmountUsd * 0.0349 + 0.49).toFixed(2)
     );
-    const netRevenueUsd = Number(Math.max(0, grossAmountUsd - paypalFeeUsd).toFixed(2));
+    // Keep collected consumption taxes strictly separate from platform net revenue
+    const netRevenueUsd = Number(
+      Math.max(0, grossAmountUsd - tax.taxAmountUsd - paypalFeeUsd).toFixed(2)
+    );
 
     // 3. Atomically credit SparksWallet & FinancialLedger
     const result = await prisma.$transaction(async (tx) => {
@@ -136,10 +142,15 @@ export async function POST(req: NextRequest) {
         await tx.financialLedger.create({
           data: {
             transactionType: "SPARKS_PACK",
+            subtotalUsd: tax.subtotalUsd,
+            taxAmountUsd: tax.taxAmountUsd,
+            taxRate: tax.taxRate,
+            taxJurisdiction: tax.jurisdiction,
             grossAmountUsd,
             gatewayFeeUsd: paypalFeeUsd,
+            entitlementReserveUsd,
             netPlatformRevenueUsd: netRevenueUsd,
-            creatorLiabilityUsd: 0,
+            creatorLiabilityUsd: entitlementReserveUsd,
             paypalTransactionId: captureId,
           },
         });

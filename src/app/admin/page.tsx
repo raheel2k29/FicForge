@@ -3230,6 +3230,45 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
+            {/* Funding Reserve & Tax Reconciliation Ledger (FF-CP-01 §7 & §8) */}
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div className="rounded-2xl border border-sky-500/25 bg-slate-900/80 p-5">
+                <span className="text-xs font-bold text-sky-300 uppercase tracking-wider block">Taxes Payable (Collected)</span>
+                <p className="text-2xl font-black text-sky-400 mt-2">
+                  ${(financeData?.totalTaxCollectedUsd ?? 0).toFixed(2)}
+                </p>
+                <p className="text-[11px] text-slate-400 mt-1">Separated from creator &amp; platform revenue</p>
+              </div>
+
+              <div className="rounded-2xl border border-indigo-500/25 bg-slate-900/80 p-5">
+                <span className="text-xs font-bold text-indigo-300 uppercase tracking-wider block">Issued Reserve Obligation</span>
+                <p className="text-2xl font-black text-indigo-400 mt-2">
+                  ${(financeData?.totalEntitlementReserveUsd ?? 0).toFixed(2)}
+                </p>
+                <p className="text-[11px] text-slate-400 mt-1">Sparks + Chapter Passes funded at issuance</p>
+              </div>
+
+              <div className="rounded-2xl border border-amber-500/25 bg-slate-900/80 p-5">
+                <span className="text-xs font-bold text-amber-300 uppercase tracking-wider block">Unredeemed Live Liability</span>
+                <p className="text-2xl font-black text-amber-400 mt-2">
+                  ${((financeData?.outstandingSparksReserveUsd ?? 0) + (financeData?.outstandingPassesReserveUsd ?? 0)).toFixed(2)}
+                </p>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Sparks: ${(financeData?.outstandingSparksReserveUsd ?? 0).toFixed(2)} · Passes: ${(financeData?.outstandingPassesReserveUsd ?? 0).toFixed(2)}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-rose-500/25 bg-slate-900/80 p-5">
+                <span className="text-xs font-bold text-rose-300 uppercase tracking-wider block">Gateway Fees &amp; Reversals</span>
+                <p className="text-2xl font-black text-rose-400 mt-2">
+                  ${((financeData?.totalGatewayFeesUsd ?? 0) + (financeData?.totalReversalsUsd ?? 0)).toFixed(2)}
+                </p>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Fees: ${(financeData?.totalGatewayFeesUsd ?? 0).toFixed(2)} · Reversals: ${(financeData?.totalReversalsUsd ?? 0).toFixed(2)}
+                </p>
+              </div>
+            </div>
+
             {/* Super Admin PayPal Controls */}
             {currentUser?.role === "SUPER_ADMIN" && (
               <div className="rounded-2xl border border-indigo-500/30 bg-indigo-950/20 p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">

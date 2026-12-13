@@ -338,12 +338,29 @@ export async function GET(request: NextRequest) {
         }),
         prisma.financialLedger.aggregate({
           _sum: {
+            subtotalUsd: true,
+            taxAmountUsd: true,
             grossAmountUsd: true,
             netPlatformRevenueUsd: true,
             gatewayFeeUsd: true,
+            entitlementReserveUsd: true,
+            reversalAmountUsd: true,
           },
         }),
+        prisma.chapterPassGrant.aggregate({
+          where: { expiresAt: { gt: new Date() }, unitsRemaining: { gt: 0 } },
+          _sum: { unitsRemaining: true },
+        }),
       ]);
+
+      const unredeemedSparks =
+        (walletAgg._sum.purchasedSparks || 0) + (walletAgg._sum.bonusSparks || 0);
+      const activeHalfPassUnits = Number(
+        (await prisma.chapterPassGrant.aggregate({
+          where: { expiresAt: { gt: new Date() }, unitsRemaining: { gt: 0 } },
+          _sum: { unitsRemaining: true },
+        }))._sum.unitsRemaining || 0
+      );
 
       return NextResponse.json({
         success: true,
@@ -351,19 +368,29 @@ export async function GET(request: NextRequest) {
           paypalConfigured: isPayPalConfigured(),
           paypalMode: getPayPalMode(),
           circulatingSparks:
-            (walletAgg._sum.purchasedSparks || 0) +
-            (walletAgg._sum.bonusSparks || 0) +
-            (walletAgg._sum.earnedSparks || 0),
+            unredeemedSparks + (walletAgg._sum.earnedSparks || 0),
           earnedSparksPool: walletAgg._sum.earnedSparks || 0,
           totalGrossUsd: Number(totalGrossAgg._sum.grossAmountUsd || 0),
+          totalSubtotalUsd: Number(totalGrossAgg._sum.subtotalUsd || 0),
+          totalTaxCollectedUsd: Number(totalGrossAgg._sum.taxAmountUsd || 0),
+          totalGatewayFeesUsd: Number(totalGrossAgg._sum.gatewayFeeUsd || 0),
+          totalEntitlementReserveUsd: Number(totalGrossAgg._sum.entitlementReserveUsd || 0),
+          totalReversalsUsd: Number(totalGrossAgg._sum.reversalAmountUsd || 0),
           totalNetPlatformUsd: Number(totalGrossAgg._sum.netPlatformRevenueUsd || 0),
           totalClearedVaultUsd: Number(vaultAgg._sum.clearedBalanceUsd || 0),
           totalPendingHoldingUsd: Number(vaultAgg._sum.pendingHoldingUsd || 0),
+          outstandingSparksReserveUsd: Number((unredeemedSparks * 0.0082).toFixed(2)),
+          outstandingPassesReserveUsd: Number((activeHalfPassUnits * 0.205).toFixed(2)),
+          activeHalfPassUnits,
           ledgerEntries: ledgerEntries.map((l) => ({
             id: l.id,
             transactionType: l.transactionType,
+            subtotalUsd: Number(l.subtotalUsd),
+            taxAmountUsd: Number(l.taxAmountUsd),
+            taxJurisdiction: l.taxJurisdiction,
             grossAmountUsd: Number(l.grossAmountUsd),
             gatewayFeeUsd: Number(l.gatewayFeeUsd),
+            entitlementReserveUsd: Number(l.entitlementReserveUsd),
             netPlatformRevenueUsd: Number(l.netPlatformRevenueUsd),
             paypalTransactionId: l.paypalTransactionId,
             createdAt: l.createdAt.toISOString(),
@@ -633,6 +660,30 @@ export async function POST(request: NextRequest) {
         details: `Account role modified to ${role}.`,
         reason: "Super Admin Role Modification",
       });
+
+      // Staff Security & RBAC Alert on staff role changes
+      if (targetRole === "MODERATOR" || targetRole === "SUPER_ADMIN" || role === "USER") {
+        const superAdmins = await prisma.user.findMany({
+          where: { role: "SUPER_ADMIN" },
+          select: { id: true },
+        });
+        await Promise.all(
+          superAdmins.map((sa) =>
+            prisma.notification
+              .create({
+                data: {
+                  userId: sa.id,
+                  type: "SYSTEM",
+                  title: `🛡️ RBAC Security Alert: @${updatedUser.username} → ${role}`,
+                  message: `Staff role change executed by @${session?.username || "admin"}: @${updatedUser.username} set to ${role}.`,
+                  actionTaken: `RBAC Alert: ${role}`,
+                  isAppealable: false,
+                },
+              })
+              .catch(() => {})
+          )
+        );
+      }
 
       return NextResponse.json({
         success: true,
