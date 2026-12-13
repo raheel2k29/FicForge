@@ -1019,8 +1019,10 @@ export default function SavedLibraryPage() {
                 {filteredStories.map((entry) => {
                   const statusMeta = READING_STATUS_META[entry.readingStatus] || READING_STATUS_META.READING;
                   const nextChapterNum =
-                    entry.lastChapterNumber > 0 && entry.lastChapterNumber < entry.totalChapters
-                      ? entry.lastChapterNumber + 1
+                    entry.lastChapterNumber > 0
+                      ? entry.lastChapterNumber < entry.totalChapters
+                        ? entry.lastChapterNumber + 1
+                        : Math.max(1, entry.totalChapters)
                       : 1;
                   const isSelected = selectedStoryIds.includes(entry.storyId);
 
@@ -1230,7 +1232,11 @@ export default function SavedLibraryPage() {
                           className="text-xs font-extrabold text-[#F97316] hover:text-orange-400 flex items-center gap-1"
                         >
                           <BookOpen className="h-3.5 w-3.5" />
-                          {entry.lastChapterNumber > 0 ? `Continue Ch. ${nextChapterNum}` : "Read Ch. 1"}
+                          {entry.lastChapterNumber > 0
+                            ? entry.lastChapterNumber < entry.totalChapters
+                              ? `Continue Ch. ${nextChapterNum}`
+                              : `Read Ch. ${nextChapterNum}`
+                            : "Read Ch. 1"}
                         </Link>
                         <Link
                           href={`/story/${entry.slug}`}

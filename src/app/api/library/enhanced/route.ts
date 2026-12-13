@@ -83,6 +83,7 @@ export async function GET() {
         (ch: any) =>
           ch.chapterNumber === 1 ||
           ch.isPublished ||
+          ch.isFastPass ||
           (ch.scheduledPublishAt && new Date(ch.scheduledPublishAt) <= now)
       );
       const publishedCount = publishedChapters.length || s.chapters?.length || 0;
