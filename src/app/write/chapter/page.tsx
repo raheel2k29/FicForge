@@ -31,6 +31,7 @@ import {
   Plus,
   History,
   RotateCcw,
+  Edit3,
 } from "lucide-react";
 
 function ChapterEditorContent() {
@@ -41,6 +42,7 @@ function ChapterEditorContent() {
 
   const [stories, setStories] = useState<StoryData[]>([]);
   const [selectedStorySlug, setSelectedStorySlug] = useState<string>("");
+  const [editingChapter, setEditingChapter] = useState<{ slug: string; number: number } | null>(null);
   const [isPlusOrElite, setIsPlusOrElite] = useState(false);
   const [activeRevisionChapterSlug, setActiveRevisionChapterSlug] = useState<string | null>(null);
   const [revisionsList, setRevisionsList] = useState<any[]>([]);
@@ -202,7 +204,35 @@ function ChapterEditorContent() {
     return selectedStory.chapters.length + 1;
   }, [selectedStory]);
 
-  const isFirstChapter = nextChapterNumber === 1;
+  const effectiveChapterNumber = editingChapter ? editingChapter.number : nextChapterNumber;
+  const isFirstChapter = effectiveChapterNumber === 1;
+
+  const handleEditExistingChapter = (ch: ChapterData) => {
+    setEditingChapter({ slug: ch.slug, number: ch.number });
+    setChapterTitle(ch.title || "");
+    setChapterBody(Array.isArray(ch.content) ? ch.content.join("\n\n") : String(ch.content || ""));
+    setTopNote(ch.topAuthorNote || "");
+    setBottomNote(ch.bottomAuthorNote || "");
+    if (ch.fastPassPriceSparks && ch.fastPassPriceSparks >= MIN_FAST_PASS_SPARKS) {
+      setFastPassPrice(String(ch.fastPassPriceSparks));
+    }
+    if (ch.number > 1 && isPaidEligible) {
+      setAccessMode(ch.isFastPass ? (ch.fastPassPermanent ? "COMPLETE_PAID" : "SCHEDULED") : "FREE");
+    } else {
+      setAccessMode("FREE");
+    }
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  const handleCancelEdit = () => {
+    setEditingChapter(null);
+    setChapterTitle("");
+    setChapterBody("");
+    setTopNote("");
+    setBottomNote("");
+  };
 
   // Live Word Counter
   const wordCount = useMemo(() => {
@@ -262,8 +292,8 @@ function ChapterEditorContent() {
     }
 
     const newChapter: ChapterData = {
-      number: nextChapterNumber,
-      slug: `chapter-${nextChapterNumber}`,
+      number: effectiveChapterNumber,
+      slug: editingChapter ? editingChapter.slug : `chapter-${nextChapterNumber}`,
       title: chapterTitle.trim(),
       wordCount,
       isPublished: activeMode === "SCHEDULED" ? false : true,
@@ -367,9 +397,20 @@ function ChapterEditorContent() {
               <span className="text-xs text-slate-400 font-bold uppercase tracking-wider block">
                 Chapter Index
               </span>
-              <span className="text-lg font-black text-[#F97316]">
-                Chapter #{nextChapterNumber}
-              </span>
+              <div className="flex items-center gap-2 justify-end">
+                <span className="text-lg font-black text-[#F97316]">
+                  {editingChapter ? `Editing Ch. #${effectiveChapterNumber}` : `Chapter #${effectiveChapterNumber}`}
+                </span>
+                {editingChapter && (
+                  <button
+                    type="button"
+                    onClick={handleCancelEdit}
+                    className="rounded-lg border border-amber-500/35 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold text-amber-300 hover:text-white cursor-pointer"
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -689,6 +730,15 @@ function ChapterEditorContent() {
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleEditExistingChapter(ch)}
+                      className="text-xs font-bold text-amber-300 hover:text-white bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 cursor-pointer"
+                      title={`Edit chapter "${ch.title}"`}
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      <span>Edit</span>
+                    </button>
                     {isPlusOrElite ? (
                       <button
                         type="button"
