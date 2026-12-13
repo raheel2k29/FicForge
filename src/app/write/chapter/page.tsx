@@ -683,7 +683,9 @@ function ChapterEditorContent() {
                 className="flex-1 sm:flex-none h-12 px-8 rounded-xl bg-gradient-to-r from-[#6D5DFB] via-[#7C3AED] to-[#F97316] text-sm font-black text-white shadow-xl shadow-indigo-600/30 hover:opacity-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Send className="h-4 w-4" />
-                Publish Chapter {nextChapterNumber} Now
+                {editingChapter
+                  ? `Save Changes to Chapter ${effectiveChapterNumber}`
+                  : `Publish Chapter ${effectiveChapterNumber} Now`}
               </button>
             </div>
           </div>
