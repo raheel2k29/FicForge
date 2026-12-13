@@ -29,6 +29,8 @@ import {
   HelpCircle,
   Trash2,
   Plus,
+  History,
+  RotateCcw,
 } from "lucide-react";
 
 function ChapterEditorContent() {
@@ -39,6 +41,81 @@ function ChapterEditorContent() {
 
   const [stories, setStories] = useState<StoryData[]>([]);
   const [selectedStorySlug, setSelectedStorySlug] = useState<string>("");
+  const [isPlusOrElite, setIsPlusOrElite] = useState(false);
+  const [activeRevisionChapterSlug, setActiveRevisionChapterSlug] = useState<string | null>(null);
+  const [revisionsList, setRevisionsList] = useState<any[]>([]);
+  const [revisionLoading, setRevisionLoading] = useState(false);
+  const [revisionMsg, setRevisionMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/creator-tools?mode=overview", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success) setIsPlusOrElite(Boolean(d.isPlusOrElite));
+      })
+      .catch(() => {});
+  }, []);
+
+  const loadChapterRevisions = async (chSlug: string) => {
+    if (!selectedStorySlug) return;
+    setActiveRevisionChapterSlug(chSlug);
+    setRevisionLoading(true);
+    setRevisionMsg(null);
+    try {
+      const res = await fetch(
+        `/api/creator-tools?mode=revisions&storySlug=${encodeURIComponent(
+          selectedStorySlug
+        )}&chapterSlug=${encodeURIComponent(chSlug)}`,
+        { cache: "no-store" }
+      );
+      const d = await res.json();
+      if (d.success) setRevisionsList(d.revisions || []);
+    } catch {}
+    setRevisionLoading(false);
+  };
+
+  const handleSaveSnapshot = async (ch: ChapterData) => {
+    setRevisionMsg(null);
+    const res = await fetch("/api/creator-tools", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "SAVE_REVISION",
+        storySlug: selectedStorySlug,
+        chapterSlug: ch.slug,
+        title: ch.title,
+        content: Array.isArray(ch.content) ? ch.content.join("\n\n") : ch.content,
+        wordCount: ch.wordCount,
+        summaryNote: "Manual creator snapshot",
+      }),
+    });
+    const d = await res.json();
+    if (d.success) {
+      setRevisionMsg("Saved revision snapshot!");
+      loadChapterRevisions(ch.slug);
+    } else {
+      setRevisionMsg(d.message || "Failed to save snapshot.");
+    }
+  };
+
+  const handleRestoreRevision = async (revisionId: string, chSlug: string) => {
+    if (!window.confirm("Restore this revision? Current chapter version will be auto-saved first.")) return;
+    const res = await fetch("/api/creator-tools", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "RESTORE_REVISION", revisionId }),
+    });
+    const d = await res.json();
+    if (d.success) {
+      setRevisionMsg(d.message || "Revision restored!");
+      loadChapterRevisions(chSlug);
+      syncStoriesWithServer().then((serverStories) => {
+        if (serverStories) setStories(filterStoriesForAuthor(serverStories, getCurrentUser()));
+      });
+    } else {
+      setRevisionMsg(d.message || "Failed to restore revision.");
+    }
+  };
 
   // Chapter Form States
   const [chapterTitle, setChapterTitle] = useState("");
@@ -595,8 +672,8 @@ function ChapterEditorContent() {
 
             <div className="divide-y divide-white/5">
               {selectedStory.chapters.map((ch) => (
+                <div key={ch.slug}>
                 <div
-                  key={ch.slug}
                   className="py-3 flex items-center justify-between gap-4 hover:bg-slate-800/30 px-2 rounded-xl transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -612,6 +689,28 @@ function ChapterEditorContent() {
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
+                    {isPlusOrElite ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          activeRevisionChapterSlug === ch.slug
+                            ? setActiveRevisionChapterSlug(null)
+                            : loadChapterRevisions(ch.slug)
+                        }
+                        className="text-xs font-bold text-indigo-300 hover:text-white bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 cursor-pointer"
+                      >
+                        <History className="h-3.5 w-3.5" />
+                        <span>Revisions</span>
+                      </button>
+                    ) : (
+                      <Link
+                        href="/premium"
+                        className="text-[11px] font-bold text-amber-300/80 hover:text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1.5 rounded-lg flex items-center gap-1"
+                        title="Forge Plus / Elite feature"
+                      >
+                        <Lock className="h-3 w-3" /> Revisions
+                      </Link>
+                    )}
                     <Link
                       href={`/story/${selectedStory.slug}/${ch.slug}`}
                       className="text-xs font-bold text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 px-3 py-1.5 rounded-lg transition-all"
@@ -628,6 +727,58 @@ function ChapterEditorContent() {
                       <span>Delete</span>
                     </button>
                   </div>
+                </div>
+                {activeRevisionChapterSlug === ch.slug && isPlusOrElite && (
+                  <div className="mx-2 mb-3 rounded-xl border border-indigo-500/30 bg-slate-950/90 p-4 space-y-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <strong className="text-indigo-300 flex items-center gap-1.5">
+                        <History className="h-3.5 w-3.5" /> Draft Revision History — Ch. {ch.number}
+                      </strong>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveSnapshot(ch)}
+                        className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 font-bold text-white cursor-pointer"
+                      >
+                        + Save Snapshot
+                      </button>
+                    </div>
+                    {revisionMsg && (
+                      <div className="text-emerald-300 font-bold">{revisionMsg}</div>
+                    )}
+                    {revisionLoading ? (
+                      <div className="text-slate-400">Loading snapshots...</div>
+                    ) : revisionsList.length === 0 ? (
+                      <div className="text-slate-400">
+                        No snapshots yet. Click &ldquo;+ Save Snapshot&rdquo; to archive this draft version.
+                      </div>
+                    ) : (
+                      <div className="space-y-2 max-h-56 overflow-y-auto">
+                        {revisionsList.map((rev) => (
+                          <div
+                            key={rev.id}
+                            className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-slate-900/70 px-3 py-2"
+                          >
+                            <div>
+                              <span className="font-black text-white">v{rev.versionNumber}</span>{" "}
+                              <span className="text-slate-300">— {rev.title}</span>
+                              <span className="block text-[11px] text-slate-400">
+                                {rev.wordCount} words · {rev.summaryNote || "Snapshot"} ·{" "}
+                                {new Date(rev.createdAt).toLocaleString()}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleRestoreRevision(rev.id, ch.slug)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/15 hover:bg-emerald-500/25 px-2.5 py-1 font-bold text-emerald-300 cursor-pointer shrink-0"
+                            >
+                              <RotateCcw className="h-3 w-3" /> Restore
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
                 </div>
               ))}
             </div>

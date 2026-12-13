@@ -163,6 +163,20 @@ export default function WriterPortalPage() {
                 >
                   <PenTool className="h-3.5 w-3.5 text-orange-400" /> {t("newStoryBtn")}
                 </Link>
+
+                <Link
+                  href="/write/analytics-pro"
+                  className="rounded-xl border border-indigo-500/35 bg-indigo-500/15 px-4 py-3 text-xs font-bold text-indigo-200 hover:bg-indigo-500/25 transition-all inline-flex items-center gap-1.5"
+                >
+                  <TrendingUp className="h-3.5 w-3.5 text-indigo-400" /> Analytics Pro
+                </Link>
+
+                <Link
+                  href="/write/studio-elite"
+                  className="rounded-xl border border-amber-500/35 bg-amber-500/15 px-4 py-3 text-xs font-bold text-amber-200 hover:bg-amber-500/25 transition-all inline-flex items-center gap-1.5"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-amber-400" /> Elite Suite
+                </Link>
               </div>
             </div>
           </div>

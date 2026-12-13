@@ -156,6 +156,7 @@ model Story {
   readingHistory        ReadingHistory[]
   analytics             StoryAnalytics?
   spotlights            SpotlightPromotion[]
+  collaborators         StoryCollaborator[]
 
   createdAt             DateTime            @default(now())
   updatedAt             DateTime            @updatedAt
@@ -184,6 +185,7 @@ model Chapter {
 
   unlocks             FastPassUnlock[]
   comments            Comment[]
+  revisions           ChapterRevision[]
 
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
@@ -584,6 +586,40 @@ model StoryAnalytics {
   bookmarks      Int      @default(0)
   completionRate Float    @default(0.0)
   lastUpdated    DateTime @default(now())
+}
+
+model ChapterRevision {
+  id               String   @id @default(cuid())
+  chapterId        String
+  chapter          Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  authorId         String
+  versionNumber    Int
+  title            String
+  content          String   @db.Text
+  topAuthorNote    String?  @db.Text
+  bottomAuthorNote String?  @db.Text
+  wordCount        Int      @default(0)
+  summaryNote      String?
+  createdAt        DateTime @default(now())
+
+  @@index([chapterId, versionNumber])
+}
+
+model StoryCollaborator {
+  id                String   @id @default(cuid())
+  storyId           String
+  story             Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  ownerId           String
+  collaboratorEmail String
+  collaboratorId    String?
+  role              String   @default("EDITOR") // CO_AUTHOR | EDITOR | BETA_READER
+  canEditChapters   Boolean  @default(true)
+  canPublish        Boolean  @default(false)
+  status            String   @default("PENDING") // PENDING | ACTIVE | REVOKED
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([storyId, collaboratorEmail])
 }
 
 
