@@ -715,7 +715,7 @@ function ChapterEditorContent() {
               {selectedStory.chapters.map((ch) => (
                 <div key={ch.slug}>
                 <div
-                  className="py-3 flex items-center justify-between gap-4 hover:bg-slate-800/30 px-2 rounded-xl transition-colors"
+                  className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-800/30 px-2 rounded-xl transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800 border border-white/10 text-xs font-black text-slate-300">
@@ -729,7 +729,7 @@ function ChapterEditorContent() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => handleEditExistingChapter(ch)}
