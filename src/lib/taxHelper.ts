@@ -73,3 +73,39 @@ export function calculateMembershipReserveUsd(
   const passesReserve = Math.max(0, chapterPasses) * 50 * SPARK_USD_RATE * CREATOR_SPLIT_RATIO;
   return Number((sparksReserve + passesReserve).toFixed(2));
 }
+
+const EU_COUNTRIES = new Set([
+  "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU",
+  "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
+]);
+
+/**
+ * Resolve customer tax jurisdiction strictly from trusted Vercel/Cloudflare edge geo headers.
+ * Prevents users from manually selecting a 0% tax region to evade consumption tax.
+ */
+export function resolveJurisdictionFromHeaders(headers: Headers): string | null {
+  const country = (
+    headers.get("x-vercel-ip-country") ||
+    headers.get("cf-ipcountry") ||
+    ""
+  )
+    .trim()
+    .toUpperCase();
+
+  if (!country) return null;
+
+  if (country === "US") {
+    const region = (headers.get("x-vercel-ip-country-region") || "").trim().toUpperCase();
+    if (region === "CA") return "US-CA";
+    if (region === "NY") return "US-NY";
+    if (region === "TX") return "US-TX";
+    if (region === "WA") return "US-WA";
+    return "US-OTHER";
+  }
+
+  if (country === "CA") return "CA";
+  if (country === "GB" || country === "UK") return "GB";
+  if (country === "AU") return "AU";
+  if (EU_COUNTRIES.has(country)) return "EU";
+  return "ROW";
+}

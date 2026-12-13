@@ -50,6 +50,7 @@ export default function PremiumStoreClient() {
   const [membership, setMembership] = useState<ActiveMembership | null>(null);
   const [transactions, setTransactions] = useState<WalletTxItem[]>([]);
   const [checkoutJurisdiction, setCheckoutJurisdiction] = useState<string>("US-OTHER");
+  const [jurisdictionLockedByGeo, setJurisdictionLockedByGeo] = useState<boolean>(false);
 
   const [checkoutModal, setCheckoutModal] = useState<{
     isOpen: boolean;
@@ -73,6 +74,10 @@ export default function PremiumStoreClient() {
       if (cfgData.success) {
         setPaypalClientId(cfgData.clientId || "");
         setPaypalMode(cfgData.mode || "sandbox");
+        if (cfgData.detectedJurisdiction) {
+          setCheckoutJurisdiction(cfgData.detectedJurisdiction);
+          setJurisdictionLockedByGeo(true);
+        }
       }
     } catch {}
 
@@ -578,13 +583,21 @@ export default function PremiumStoreClient() {
                   </div>
 
                   <div className="rounded-xl border border-white/10 bg-slate-900/70 p-3 space-y-2 text-xs">
-                    <label className="block text-[11px] font-bold text-slate-400">
-                      Billing Jurisdiction (for applicable consumption tax)
-                    </label>
+                    <div className="flex items-center justify-between">
+                      <label className="block text-[11px] font-bold text-slate-400">
+                        Billing Jurisdiction (Consumption Tax)
+                      </label>
+                      {jurisdictionLockedByGeo && (
+                        <span className="text-[10px] font-bold text-emerald-400">
+                          ✓ Auto-Detected
+                        </span>
+                      )}
+                    </div>
                     <select
+                      disabled={jurisdictionLockedByGeo}
                       value={checkoutJurisdiction}
                       onChange={(e) => setCheckoutJurisdiction(e.target.value)}
-                      className="w-full rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none"
+                      className="w-full rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none disabled:opacity-80 disabled:cursor-not-allowed"
                     >
                       {CHECKOUT_JURISDICTIONS.map((j) => (
                         <option key={j.code} value={j.code}>
@@ -633,13 +646,21 @@ export default function PremiumStoreClient() {
                     </div>
                   </div>
                   <div className="rounded-xl border border-white/10 bg-slate-900/70 p-3 space-y-2 text-xs">
-                    <label className="block text-[11px] font-bold text-slate-400">
-                      Billing Jurisdiction (Consumption Tax Policy)
-                    </label>
+                    <div className="flex items-center justify-between">
+                      <label className="block text-[11px] font-bold text-slate-400">
+                        Billing Jurisdiction (Consumption Tax Policy)
+                      </label>
+                      {jurisdictionLockedByGeo && (
+                        <span className="text-[10px] font-bold text-emerald-400">
+                          ✓ Auto-Detected
+                        </span>
+                      )}
+                    </div>
                     <select
+                      disabled={jurisdictionLockedByGeo}
                       value={checkoutJurisdiction}
                       onChange={(e) => setCheckoutJurisdiction(e.target.value)}
-                      className="w-full rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none"
+                      className="w-full rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none disabled:opacity-80 disabled:cursor-not-allowed"
                     >
                       {CHECKOUT_JURISDICTIONS.map((j) => (
                         <option key={j.code} value={j.code}>

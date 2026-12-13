@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "@/lib/session";
 import { resolveDbUser } from "@/lib/walletHelper";
 import { getSparksPackageById } from "@/lib/commerce";
-import { calculateCheckoutTax } from "@/lib/taxHelper";
+import { calculateCheckoutTax, resolveJurisdictionFromHeaders } from "@/lib/taxHelper";
 import { createPayPalOrder, isPayPalConfigured } from "@/lib/paypal";
 
 export async function POST(req: NextRequest) {
@@ -25,7 +25,8 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => ({}));
     const packageId = String(body.packageId || "").trim();
-    const jurisdiction = String(body.jurisdiction || "ROW").trim();
+    const detectedJurisdiction = resolveJurisdictionFromHeaders(req.headers);
+    const jurisdiction = detectedJurisdiction || String(body.jurisdiction || "ROW").trim();
     const pkg = getSparksPackageById(packageId);
 
     if (!pkg) {
