@@ -88,6 +88,14 @@ export default function AccountPage() {
   const [activeSection, setActiveSection] = useState<"overview" | "following" | "notices" | "hub" | "settings">("overview");
   const [bookmarkCount, setBookmarkCount] = useState(0);
   const [userStoryCount, setUserStoryCount] = useState(0);
+  const [walletSummary, setWalletSummary] = useState<{
+    balanceSparks: number;
+    halfPassUnits: number;
+    chapterPassesDisplay: string;
+    nextPassExpiryAt: string | null;
+    membershipTier: string;
+    membershipStatus: string;
+  } | null>(null);
   const [followingAuthors, setFollowingAuthors] = useState<FollowedAuthor[]>([]);
   const [followingExpanded, setFollowingExpanded] = useState(true);
   const [unfollowingId, setUnfollowingId] = useState<string | null>(null);
@@ -261,10 +269,26 @@ export default function AccountPage() {
         });
         fetchUserNotifications(user.id);
         fetchFollowingAuthors();
+        fetch("/api/wallet", { cache: "no-store" })
+          .then((r) => r.json())
+          .then((wData) => {
+            if (wData.success && wData.wallet) {
+              setWalletSummary({
+                balanceSparks: wData.wallet.balanceSparks ?? 0,
+                halfPassUnits: wData.wallet.halfPassUnits ?? 0,
+                chapterPassesDisplay: wData.wallet.chapterPassesDisplay || "0 Passes",
+                nextPassExpiryAt: wData.wallet.nextPassExpiryAt || null,
+                membershipTier: wData.membership?.tier || "FREE",
+                membershipStatus: wData.membership?.status || "INACTIVE",
+              });
+            }
+          })
+          .catch(() => {});
       } else {
         setNotifications([]);
         setUnreadNoticesCount(0);
         setFollowingAuthors([]);
+        setWalletSummary(null);
       }
     };
 
@@ -645,6 +669,73 @@ export default function AccountPage() {
                       </div>
                     </div>
                   </div>
+                </div>
+
+                {/* Reader Membership & Chapter Passes Card */}
+                <div className="rounded-3xl border border-indigo-500/30 bg-gradient-to-br from-indigo-950/35 via-slate-900 to-slate-950 p-6 shadow-xl space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <Crown className="h-4 w-4 text-amber-400" />
+                        <span className="text-xs font-black uppercase tracking-wider text-indigo-300">
+                          Membership &amp; Chapter Passes
+                        </span>
+                        <span className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[10px] font-black uppercase text-white">
+                          {walletSummary?.membershipStatus === "ACTIVE"
+                            ? walletSummary.membershipTier.replace("_", " ")
+                            : "FREE"}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-400">
+                        1 Full Pass covers up to <strong className="text-white">50 ⚡</strong> (½ Pass = <strong className="text-white">25 ⚡</strong>) on eligible Original 18+ chapters. Passes expire <strong className="text-slate-200">30 days</strong> after grant.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-4 shrink-0">
+                      <div className="rounded-2xl border border-indigo-400/30 bg-indigo-500/15 px-4 py-2.5 text-center">
+                        <span className="block text-[10px] font-bold uppercase text-indigo-300">Chapter Passes</span>
+                        <span className="text-lg font-black text-white">
+                          {walletSummary?.chapterPassesDisplay || "0 Passes"}
+                        </span>
+                      </div>
+                      <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-center">
+                        <span className="block text-[10px] font-bold uppercase text-amber-300">Sparks</span>
+                        <span className="text-lg font-black text-amber-400">
+                          ⚡ {(walletSummary?.balanceSparks ?? currentUser.sparksBalance ?? 0).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {walletSummary?.nextPassExpiryAt && (() => {
+                    const msLeft = new Date(walletSummary.nextPassExpiryAt).getTime() - Date.now();
+                    const daysLeft = Math.max(0, Math.ceil(msLeft / 86400000));
+                    const isExpiringSoon = daysLeft <= 5 && (walletSummary.halfPassUnits ?? 0) > 0;
+                    return (
+                      <div
+                        className={`rounded-xl border px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 ${
+                          isExpiringSoon
+                            ? "border-amber-500/45 bg-amber-500/15 text-amber-200 font-bold"
+                            : "border-white/10 bg-slate-950/60 text-slate-300"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <Clock className={`h-3.5 w-3.5 ${isExpiringSoon ? "text-amber-400" : "text-indigo-400"}`} />
+                          {isExpiringSoon
+                            ? `Pre-Expiry Alert: ${walletSummary.chapterPassesDisplay} expiring in ${daysLeft} day(s) (${new Date(walletSummary.nextPassExpiryAt).toLocaleDateString()})!`
+                            : `Next pass batch expires on ${new Date(walletSummary.nextPassExpiryAt).toLocaleDateString()} (${daysLeft} days remaining)`}
+                        </span>
+                        <div className="flex items-center gap-3">
+                          <Link href="/browse" className="text-indigo-300 hover:text-white font-bold">
+                            Use Passes →
+                          </Link>
+                          <Link href="/wallet" className="text-amber-300 hover:text-white font-bold">
+                            Wallet Ledger →
+                          </Link>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Quick Summary Row: Following & Recent Notices */}
