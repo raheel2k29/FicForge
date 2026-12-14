@@ -524,6 +524,29 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleReleaseSingleVault = async (vaultId: string, username: string, pendingUsd: number) => {
+    if (!window.confirm(`Approve and clear $${pendingUsd.toFixed(3)} USD pending earnings for @${username}?`)) return;
+    setIsFinanceActionLoading(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "RELEASE_SINGLE_VAULT", vaultId }),
+      });
+      const data = await res.json();
+      setFeedback({
+        type: data.success ? "success" : "error",
+        message: data.message || "Clearance action completed.",
+      });
+      await fetchFinanceData();
+    } catch (err: any) {
+      setFeedback({ type: "error", message: err?.message || "Network error." });
+    } finally {
+      setIsFinanceActionLoading(false);
+      setTimeout(() => setFeedback(null), 4000);
+    }
+  };
+
   const handleDispatchPayPalPayouts = async () => {
     if (!window.confirm("Execute PayPal Payouts Batch for all PENDING creator withdrawal requests?")) return;
     setIsFinanceActionLoading(true);
@@ -3303,6 +3326,83 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
             )}
+
+            {/* Per-Creator Incoming Funds & Clearance Approval Queue */}
+            <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
+                <div>
+                  <h3 className="text-sm font-black text-white uppercase tracking-wider">
+                    Incoming Creator Funds &amp; Clearance Approval
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Inspect incoming Fast Pass &amp; Tip earnings per creator and approve/clear pending balances for payout days.
+                  </p>
+                </div>
+                <span className="text-[11px] font-mono text-slate-400">
+                  {financeData?.creatorVaults?.length || 0} active creator vault(s)
+                </span>
+              </div>
+
+              {!financeData?.creatorVaults || financeData.creatorVaults.length === 0 ? (
+                <p className="text-xs text-slate-400 py-4">No creator earnings recorded yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-950/60 text-slate-400 uppercase text-[10px]">
+                      <tr>
+                        <th className="py-2.5 px-3">Creator</th>
+                        <th className="py-2.5 px-3">PayPal Email</th>
+                        <th className="py-2.5 px-3">Pending Holding</th>
+                        <th className="py-2.5 px-3">Cleared Vault</th>
+                        <th className="py-2.5 px-3">Payout Eligibility ($50)</th>
+                        <th className="py-2.5 px-3 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {financeData.creatorVaults.map((v: any) => (
+                        <tr key={v.vaultId} className="hover:bg-white/5">
+                          <td className="py-2.5 px-3 font-bold text-white">@{v.username}</td>
+                          <td className="py-2.5 px-3 font-mono text-slate-300">{v.email}</td>
+                          <td className="py-2.5 px-3 font-mono font-bold text-amber-300">
+                            ${Number(v.pendingHoldingUsd || 0).toFixed(3)}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono font-bold text-emerald-400">
+                            ${Number(v.clearedBalanceUsd || 0).toFixed(3)}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            {v.isEligibleForPayout ? (
+                              <span className="rounded-full bg-emerald-500/20 text-emerald-300 px-2 py-0.5 text-[10px] font-bold">
+                                Eligible ($50+)
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-slate-800 text-slate-400 px-2 py-0.5 text-[10px] font-bold">
+                                Below $50
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            {v.pendingHoldingUsd > 0 && currentUser?.role === "SUPER_ADMIN" ? (
+                              <button
+                                type="button"
+                                disabled={isFinanceActionLoading}
+                                onClick={() =>
+                                  handleReleaseSingleVault(v.vaultId, v.username, v.pendingHoldingUsd)
+                                }
+                                className="rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 px-3 py-1 text-[11px] font-black text-slate-950 cursor-pointer"
+                              >
+                                Approve &amp; Clear
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-slate-500">Cleared</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
 
             {/* Pending & Recent Payout Requests */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

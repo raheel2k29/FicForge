@@ -362,6 +362,17 @@ export async function GET(request: NextRequest) {
         }))._sum.unitsRemaining || 0
       );
 
+      const creatorVaults = await prisma.creatorVault.findMany({
+        where: {
+          OR: [{ pendingHoldingUsd: { gt: 0 } }, { clearedBalanceUsd: { gt: 0 } }],
+        },
+        include: {
+          user: { select: { id: true, username: true, email: true } },
+        },
+        orderBy: [{ pendingHoldingUsd: "desc" }, { clearedBalanceUsd: "desc" }],
+        take: 50,
+      });
+
       return NextResponse.json({
         success: true,
         finance: {
@@ -405,6 +416,15 @@ export async function GET(request: NextRequest) {
             paypalPayoutBatchId: p.paypalPayoutBatchId,
             requestedAt: p.requestedAt.toISOString(),
             processedAt: p.processedAt?.toISOString() || null,
+          })),
+          creatorVaults: creatorVaults.map((v) => ({
+            vaultId: v.id,
+            userId: v.userId,
+            username: v.user?.username || "creator",
+            email: v.paypalEmail || v.user?.email || "",
+            pendingHoldingUsd: Number(v.pendingHoldingUsd),
+            clearedBalanceUsd: Number(v.clearedBalanceUsd),
+            isEligibleForPayout: Number(v.clearedBalanceUsd) >= MIN_PAYOUT_THRESHOLD_USD,
           })),
         },
       });
@@ -1730,7 +1750,7 @@ export async function POST(request: NextRequest) {
       let releasedTotalUsd = 0;
       for (const v of vaultsWithPending) {
         const pending = Number(v.pendingHoldingUsd);
-        const newCleared = Number((Number(v.clearedBalanceUsd) + pending).toFixed(2));
+        const newCleared = Number((Number(v.clearedBalanceUsd) + pending).toFixed(3));
         releasedTotalUsd += pending;
         await prisma.creatorVault.update({
           where: { id: v.id },
@@ -1745,11 +1765,94 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         success: true,
         releasedCount: vaultsWithPending.length,
-        releasedTotalUsd: Number(releasedTotalUsd.toFixed(2)),
+        releasedTotalUsd: Number(releasedTotalUsd.toFixed(3)),
         message:
           vaultsWithPending.length > 0
-            ? `Released $${releasedTotalUsd.toFixed(2)} USD from ${vaultsWithPending.length} creator holding buffer(s) to cleared balance.`
+            ? `Released $${releasedTotalUsd.toFixed(3)} USD from ${vaultsWithPending.length} creator holding buffer(s) to cleared balance.`
             : "No pending holding balances found to release.",
+      });
+    }
+
+    // ==========================================
+    // ACTION: RELEASE_SINGLE_VAULT (Per-Creator Clearance Approval)
+    // ==========================================
+    if (action === "RELEASE_SINGLE_VAULT") {
+      if (session?.role !== "SUPER_ADMIN") {
+        return NextResponse.json(
+          { success: false, message: "Financial Isolation: Only Super Admins may approve creator vault clearance." },
+          { status: 403 }
+        );
+      }
+
+      const vaultId = String(body.vaultId || "").trim();
+      const vault = await prisma.creatorVault.findUnique({
+        where: { id: vaultId },
+        include: { user: { select: { id: true, username: true } } },
+      });
+      if (!vault) {
+        return NextResponse.json({ success: false, message: "Creator Vault not found." }, { status: 404 });
+      }
+
+      const pending = Number(vault.pendingHoldingUsd);
+      if (pending <= 0) {
+        return NextResponse.json({ success: false, message: "No pending holding balance to clear for this creator." }, { status: 400 });
+      }
+
+      const newCleared = Number((Number(vault.clearedBalanceUsd) + pending).toFixed(3));
+      const now = new Date();
+
+      await prisma.$transaction(async (tx) => {
+        await tx.creatorVault.update({
+          where: { id: vault.id },
+          data: {
+            pendingHoldingUsd: 0,
+            clearedBalanceUsd: newCleared,
+            isEligibleForPayout: newCleared >= MIN_PAYOUT_THRESHOLD_USD,
+          },
+        });
+
+        const wallet = await tx.sparksWallet.findUnique({ where: { userId: vault.userId } });
+        if (wallet) {
+          await tx.sparksTransaction.updateMany({
+            where: {
+              walletId: wallet.id,
+              type: { in: ["TIP_AUTHOR", "FAST_PASS_UNLOCK"] },
+              amount: { gt: 0 },
+              clearedAt: null,
+            },
+            data: { clearedAt: now },
+          });
+        }
+
+        await tx.notification
+          .create({
+            data: {
+              userId: vault.userId,
+              type: "SYSTEM",
+              title: `✅ Creator Earnings Cleared ($${pending.toFixed(3)} USD)`,
+              message: `An administrator has approved & cleared $${pending.toFixed(3)} USD from your pending holding buffer into your Cleared Vault ($${newCleared.toFixed(3)} USD).`,
+              actionTaken: `Cleared +$${pending.toFixed(3)} USD`,
+              isAppealable: false,
+            },
+          })
+          .catch(() => {});
+      });
+
+      await recordAuditLog({
+        moderatorId: session?.id || "admin_master",
+        moderatorName: session?.username || session?.name || "Super Admin",
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "PAYOUT_DISPATCHED",
+        targetType: "CREATOR_VAULT",
+        targetId: vault.id,
+        targetTitle: `@${vault.user?.username || "creator"}`,
+        details: `Approved early clearance of $${pending.toFixed(3)} USD pending holding into cleared balance ($${newCleared.toFixed(3)} USD).`,
+        reason: "Super Admin per-creator clearance approval",
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `Cleared $${pending.toFixed(3)} USD for @${vault.user?.username || "creator"}!`,
       });
     }
 
