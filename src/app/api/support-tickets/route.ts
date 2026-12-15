@@ -15,8 +15,53 @@ const VALID_CATEGORIES = [
 ] as const;
 const VALID_PRIORITIES = ["LOW", "NORMAL", "HIGH", "URGENT"] as const;
 
+let supportTablesEnsured = false;
+async function ensureSupportTicketTables() {
+  if (supportTablesEnsured) return;
+  try {
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "SupportTicket" (
+        "id" TEXT NOT NULL,
+        "ticketNumber" TEXT NOT NULL,
+        "userId" TEXT,
+        "requesterName" TEXT NOT NULL,
+        "requesterEmail" TEXT NOT NULL,
+        "category" TEXT NOT NULL DEFAULT 'GENERAL',
+        "priority" TEXT NOT NULL DEFAULT 'NORMAL',
+        "subject" TEXT NOT NULL,
+        "status" TEXT NOT NULL DEFAULT 'OPEN',
+        "assignedStaffName" TEXT,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "SupportTicket_pkey" PRIMARY KEY ("id")
+      );
+    `);
+    await prisma.$executeRawUnsafe(`
+      CREATE UNIQUE INDEX IF NOT EXISTS "SupportTicket_ticketNumber_key" ON "SupportTicket"("ticketNumber");
+    `);
+    await prisma.$executeRawUnsafe(`
+      CREATE TABLE IF NOT EXISTS "SupportTicketMessage" (
+        "id" TEXT NOT NULL,
+        "ticketId" TEXT NOT NULL,
+        "senderId" TEXT,
+        "senderName" TEXT NOT NULL,
+        "senderRole" TEXT NOT NULL DEFAULT 'USER',
+        "isStaff" BOOLEAN NOT NULL DEFAULT false,
+        "body" TEXT NOT NULL,
+        "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT "SupportTicketMessage_pkey" PRIMARY KEY ("id"),
+        CONSTRAINT "SupportTicketMessage_ticketId_fkey" FOREIGN KEY ("ticketId") REFERENCES "SupportTicket"("id") ON DELETE CASCADE ON UPDATE CASCADE
+      );
+    `);
+    supportTablesEnsured = true;
+  } catch (e) {
+    console.warn("ensureSupportTicketTables warning:", e);
+  }
+}
+
 export async function GET(req: NextRequest) {
   try {
+    await ensureSupportTicketTables();
     const session = await getServerSession();
     const { searchParams } = new URL(req.url);
     const scope = String(searchParams.get("scope") || "user").toLowerCase();
@@ -105,6 +150,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    await ensureSupportTicketTables();
     const session = await getServerSession();
     const dbUser = session ? await resolveDbUser(session) : null;
     const body = await req.json().catch(() => ({}));
