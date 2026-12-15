@@ -308,8 +308,79 @@ export default function AdminDashboardPage() {
     isLoading: false,
   });
 
-  // Tab State: overview, stories, users, spotlights, compliance, finance, moderators, audit, comments
-  const [activeTab, setActiveTab] = useState<"overview" | "stories" | "users" | "spotlights" | "compliance" | "finance" | "moderators" | "audit" | "comments">("overview");
+  // Tab State: overview, stories, users, spotlights, compliance, finance, moderators, audit, comments, tickets
+  const [activeTab, setActiveTab] = useState<"overview" | "stories" | "users" | "spotlights" | "compliance" | "finance" | "moderators" | "audit" | "comments" | "tickets">("overview");
+  const [supportTickets, setSupportTickets] = useState<any[]>([]);
+  const [supportFilter, setSupportFilter] = useState<"ALL" | "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED">("ALL");
+  const [selectedSupportTicketId, setSelectedSupportTicketId] = useState<string | null>(null);
+  const [supportReplyText, setSupportReplyText] = useState("");
+  const [isSupportSubmitting, setIsSupportSubmitting] = useState(false);
+
+  const fetchSupportTickets = async () => {
+    try {
+      const res = await fetch("/api/support-tickets?scope=staff", { cache: "no-store" });
+      const data = await res.json();
+      if (data.success && Array.isArray(data.tickets)) {
+        setSupportTickets(data.tickets);
+        if (!selectedSupportTicketId && data.tickets.length > 0) {
+          setSelectedSupportTicketId(data.tickets[0].id);
+        }
+      }
+    } catch {}
+  };
+
+  const handleReplySupportTicket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedSupportTicketId || !supportReplyText.trim()) return;
+    setIsSupportSubmitting(true);
+    try {
+      const res = await fetch("/api/support-tickets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "REPLY_TICKET",
+          ticketId: selectedSupportTicketId,
+          message: supportReplyText.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setSupportReplyText("");
+        setFeedback({ type: "success", message: "Support reply sent to user." });
+        await fetchSupportTickets();
+      } else {
+        setFeedback({ type: "error", message: data.message || "Failed to send reply." });
+      }
+    } catch {
+      setFeedback({ type: "error", message: "Network error sending reply." });
+    }
+    setIsSupportSubmitting(false);
+    setTimeout(() => setFeedback(null), 3500);
+  };
+
+  const handleUpdateSupportTicketStatus = async (ticketId: string, nextStatus: string) => {
+    try {
+      const res = await fetch("/api/support-tickets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "UPDATE_STATUS",
+          ticketId,
+          status: nextStatus,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setFeedback({ type: "success", message: data.message });
+        await fetchSupportTickets();
+      } else {
+        setFeedback({ type: "error", message: data.message || "Failed to update status." });
+      }
+    } catch {
+      setFeedback({ type: "error", message: "Network error updating status." });
+    }
+    setTimeout(() => setFeedback(null), 3500);
+  };
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [userSearchQuery, setUserSearchQuery] = useState("");
@@ -2013,6 +2084,27 @@ export default function AdminDashboardPage() {
                     {commentCounts.flagged > 0 ? `${commentCounts.flagged} Flagged` : `${commentCounts.total || commentsQueue.length} Logs`}
                   </span>
                 </button>
+
+                {/* 4.10 Support Tickets Desk (Admins & Moderators) */}
+                <button
+                  type="button"
+                  onClick={() => { setActiveTab("tickets"); setSidebarOpen(false); fetchSupportTickets(); }}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    activeTab === "tickets"
+                      ? "bg-red-600 text-white shadow-lg shadow-red-950/50"
+                      : "text-slate-400 hover:text-white hover:bg-white/5"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Mail className="h-4 w-4 shrink-0" />
+                    <span>4.10 Support Tickets</span>
+                  </div>
+                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full font-bold ${
+                    activeTab === "tickets" ? "bg-white/20 text-white" : "bg-amber-500/20 text-amber-300"
+                  }`}>
+                    {supportTickets.filter((t) => t.status === "OPEN").length} Open
+                  </span>
+                </button>
               </div>
             </div>
 
@@ -2108,6 +2200,7 @@ export default function AdminDashboardPage() {
                 {activeTab === "moderators" && "4.7 Staff & Moderation Governance"}
                 {activeTab === "audit" && "4.8 Immutable Staff Audit Trail"}
                 {activeTab === "comments" && "4.9 Chapter Comment Moderation Queue"}
+                {activeTab === "tickets" && "4.10 User Support Helpdesk"}
               </span>
             </div>
             <h2 className="text-xl font-black text-white tracking-tight mt-0.5">
@@ -2120,6 +2213,7 @@ export default function AdminDashboardPage() {
               {activeTab === "moderators" && "Staff Team & Appointed Platform Moderators"}
               {activeTab === "audit" && "Tamper-Proof Governance Log & Administrative History"}
               {activeTab === "comments" && "Chapter Discussion Stream & Community Standards Enforcement"}
+              {activeTab === "tickets" && "User Support Queries & Staff Ticketing Desk"}
             </h2>
           </div>
 
@@ -4700,6 +4794,180 @@ export default function AdminDashboardPage() {
             )}
           </div>
         )}
+
+        {/* ========================================================= */}
+        {/* TAB 10: 4.10 SUPPORT TICKETS DESK (ADMIN & MODERATORS)    */}
+        {/* ========================================================= */}
+        {activeTab === "tickets" && (() => {
+          const filteredTickets = supportTickets.filter((t) =>
+            supportFilter === "ALL" ? true : t.status === supportFilter
+          );
+          const activeTicket =
+            filteredTickets.find((t) => t.id === selectedSupportTicketId) ||
+            filteredTickets[0] ||
+            null;
+
+          return (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap gap-2">
+                  {(["ALL", "OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setSupportFilter(st)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all ${
+                        supportFilter === st
+                          ? "bg-red-600 text-white"
+                          : "bg-slate-900 border border-white/10 text-slate-300 hover:text-white"
+                      }`}
+                    >
+                      {st.replace("_", " ")} (
+                      {st === "ALL"
+                        ? supportTickets.length
+                        : supportTickets.filter((t) => t.status === st).length}
+                      )
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={fetchSupportTickets}
+                  className="px-3 py-1.5 rounded-xl border border-white/15 bg-slate-900 text-xs font-bold text-slate-200 hover:text-white cursor-pointer"
+                >
+                  Refresh Queue
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                {/* Ticket List */}
+                <div className="lg:col-span-5 rounded-2xl border border-white/10 bg-slate-900/80 divide-y divide-white/5 max-h-[600px] overflow-y-auto">
+                  {filteredTickets.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-slate-400">
+                      No support tickets in this queue.
+                    </div>
+                  ) : (
+                    filteredTickets.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setSelectedSupportTicketId(t.id)}
+                        className={`w-full p-4 text-left space-y-1 transition-all cursor-pointer ${
+                          activeTicket?.id === t.id
+                            ? "bg-indigo-950/35 border-l-2 border-indigo-400"
+                            : "hover:bg-white/5"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-mono font-black text-[#F97316]">
+                            #{t.ticketNumber}
+                          </span>
+                          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-200">
+                            {t.status}
+                          </span>
+                        </div>
+                        <strong className="block text-sm text-white truncate">{t.subject}</strong>
+                        <div className="text-[11px] text-slate-400 flex items-center justify-between">
+                          <span>
+                            {t.requesterName} ({t.requesterEmail})
+                          </span>
+                          <span>{t.category}</span>
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+
+                {/* Conversation Thread */}
+                <div className="lg:col-span-7 rounded-2xl border border-white/10 bg-slate-900/80 p-5 space-y-4">
+                  {!activeTicket ? (
+                    <div className="py-12 text-center text-xs text-slate-400">
+                      Select a support ticket from the left to view conversation &amp; reply.
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+                        <div>
+                          <span className="text-[11px] font-mono text-[#F97316] font-bold">
+                            #{activeTicket.ticketNumber} · {activeTicket.category} · Priority:{" "}
+                            {activeTicket.priority}
+                          </span>
+                          <h3 className="text-base font-black text-white mt-0.5">
+                            {activeTicket.subject}
+                          </h3>
+                          <p className="text-xs text-slate-400">
+                            From: {activeTicket.requesterName} ({activeTicket.requesterEmail})
+                          </p>
+                        </div>
+
+                        <select
+                          value={activeTicket.status}
+                          onChange={(e) =>
+                            handleUpdateSupportTicketStatus(activeTicket.id, e.target.value)
+                          }
+                          className="rounded-xl border border-white/15 bg-slate-950 px-3 py-1.5 text-xs font-bold text-white outline-none"
+                        >
+                          <option value="OPEN">OPEN</option>
+                          <option value="IN_PROGRESS">IN PROGRESS</option>
+                          <option value="RESOLVED">RESOLVED</option>
+                          <option value="CLOSED">CLOSED</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
+                        {(activeTicket.messages || []).map((m: any) => (
+                          <div
+                            key={m.id}
+                            className={`rounded-xl border p-3 text-xs space-y-1 ${
+                              m.isStaff
+                                ? "border-indigo-500/35 bg-indigo-950/30"
+                                : "border-white/10 bg-slate-950/70"
+                            }`}
+                          >
+                            <div className="flex items-center justify-between text-[10px]">
+                              <span className="font-black text-white">
+                                {m.senderName}{" "}
+                                {m.isStaff && (
+                                  <span className="ml-1 rounded bg-indigo-500/30 px-1.5 py-0.5 text-indigo-200">
+                                    STAFF ({m.senderRole})
+                                  </span>
+                                )}
+                              </span>
+                              <span className="text-slate-400">
+                                {new Date(m.createdAt).toLocaleString()}
+                              </span>
+                            </div>
+                            <p className="text-slate-200 whitespace-pre-wrap">{m.body}</p>
+                          </div>
+                        ))}
+                      </div>
+
+                      <form
+                        onSubmit={handleReplySupportTicket}
+                        className="flex gap-2 pt-3 border-t border-white/10"
+                      >
+                        <input
+                          type="text"
+                          value={supportReplyText}
+                          onChange={(e) => setSupportReplyText(e.target.value)}
+                          placeholder="Reply to user as FicForge Support..."
+                          className="flex-1 rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
+                        />
+                        <button
+                          type="submit"
+                          disabled={isSupportSubmitting || !supportReplyText.trim()}
+                          className="rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 px-4 py-2 text-xs font-black text-white cursor-pointer"
+                        >
+                          {isSupportSubmitting ? "Sending..." : "Send Reply"}
+                        </button>
+                      </form>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         </main>
       </div>
