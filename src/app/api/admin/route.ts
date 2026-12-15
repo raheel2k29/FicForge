@@ -1951,6 +1951,183 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // ==========================================
+    // ACTION: DISPATCH_SINGLE_PAYOUT (Per-Request Dispatch)
+    // ==========================================
+    if (action === "DISPATCH_SINGLE_PAYOUT") {
+      if (session?.role !== "SUPER_ADMIN") {
+        return NextResponse.json(
+          { success: false, message: "Financial Isolation: Only Super Admins can dispatch payouts." },
+          { status: 403 }
+        );
+      }
+      if (!isPayPalConfigured()) {
+        return NextResponse.json(
+          { success: false, message: "PayPal API credentials are not configured." },
+          { status: 503 }
+        );
+      }
+
+      const requestId = String(body.requestId || "").trim();
+      const reqRow = await prisma.payoutRequest.findUnique({
+        where: { id: requestId },
+        include: { creatorVault: { include: { user: true } } },
+      });
+      if (!reqRow || reqRow.status !== "PENDING") {
+        return NextResponse.json(
+          { success: false, message: "Pending payout request not found." },
+          { status: 404 }
+        );
+      }
+
+      const recipientEmail =
+        reqRow.creatorVault?.paypalEmail || reqRow.creatorVault?.user?.email || "";
+      const amountUsd = Number(reqRow.amountUsd);
+      const username = reqRow.creatorVault?.user?.username || "creator";
+      if (!recipientEmail || amountUsd <= 0) {
+        return NextResponse.json(
+          { success: false, message: "Invalid recipient email or payout amount." },
+          { status: 400 }
+        );
+      }
+
+      const senderBatchId = `ficforge_single_${Date.now()}`;
+      const batchRes = await createPayPalPayoutBatch({
+        senderBatchId,
+        items: [
+          {
+            recipientEmail,
+            amountUsd,
+            senderItemId: reqRow.id,
+            note: `FicForge Creator Vault Payout for @${username}`,
+          },
+        ],
+      });
+      const paypalBatchId = batchRes?.batch_header?.payout_batch_id || senderBatchId;
+
+      await prisma.payoutRequest.update({
+        where: { id: reqRow.id },
+        data: {
+          status: "COMPLETED",
+          paypalPayoutBatchId: paypalBatchId,
+          processedAt: new Date(),
+        },
+      });
+
+      if (reqRow.creatorVault?.userId) {
+        await prisma.notification
+          .create({
+            data: {
+              userId: reqRow.creatorVault.userId,
+              type: "SYSTEM",
+              title: `💸 PayPal Payout Sent ($${amountUsd.toFixed(2)} USD)`,
+              message: `Your withdrawal of $${amountUsd.toFixed(2)} USD has been dispatched to ${recipientEmail} (Batch #${paypalBatchId}).`,
+              actionTaken: `Batch #${paypalBatchId}`,
+              isAppealable: false,
+            },
+          })
+          .catch(() => {});
+      }
+
+      await recordAuditLog({
+        moderatorId: session?.id || "admin_master",
+        moderatorName: session?.username || session?.name || "Super Admin",
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "PAYOUT_DISPATCHED",
+        targetType: "PAYOUT_REQUEST",
+        targetId: reqRow.id,
+        targetTitle: `@${username}`,
+        details: `Dispatched single PayPal payout #${paypalBatchId} ($${amountUsd.toFixed(2)} USD) to ${recipientEmail}.`,
+        reason: "Super Admin single payout dispatch",
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `Dispatched $${amountUsd.toFixed(2)} USD to @${username} (Batch #${paypalBatchId})!`,
+      });
+    }
+
+    // ==========================================
+    // ACTION: REJECT_PAYOUT_REQUEST (Refund back to Cleared Vault)
+    // ==========================================
+    if (action === "REJECT_PAYOUT_REQUEST") {
+      if (session?.role !== "SUPER_ADMIN") {
+        return NextResponse.json(
+          { success: false, message: "Financial Isolation: Only Super Admins can reject payout requests." },
+          { status: 403 }
+        );
+      }
+
+      const requestId = String(body.requestId || "").trim();
+      const rejectReason = String(body.reason || "Returned to Cleared Vault by Administrator.").trim();
+      const reqRow = await prisma.payoutRequest.findUnique({
+        where: { id: requestId },
+        include: { creatorVault: { include: { user: true } } },
+      });
+      if (!reqRow || reqRow.status !== "PENDING") {
+        return NextResponse.json(
+          { success: false, message: "Pending payout request not found." },
+          { status: 404 }
+        );
+      }
+
+      const refundUsd = Number(reqRow.amountUsd);
+      const username = reqRow.creatorVault?.user?.username || "creator";
+
+      await prisma.$transaction(async (tx) => {
+        await tx.payoutRequest.update({
+          where: { id: reqRow.id },
+          data: { status: "FAILED", processedAt: new Date() },
+        });
+
+        const freshVault = await tx.creatorVault.findUnique({
+          where: { id: reqRow.creatorVaultId },
+        });
+        if (freshVault) {
+          const restoredCleared = Number((Number(freshVault.clearedBalanceUsd) + refundUsd).toFixed(3));
+          await tx.creatorVault.update({
+            where: { id: freshVault.id },
+            data: {
+              clearedBalanceUsd: restoredCleared,
+              isEligibleForPayout: restoredCleared >= MIN_PAYOUT_THRESHOLD_USD,
+            },
+          });
+        }
+
+        if (reqRow.creatorVault?.userId) {
+          await tx.notification
+            .create({
+              data: {
+                userId: reqRow.creatorVault.userId,
+                type: "SYSTEM",
+                title: `↩️ Payout Request Returned ($${refundUsd.toFixed(2)} USD)`,
+                message: `Your payout request of $${refundUsd.toFixed(2)} USD was returned to your Cleared Vault. Reason: ${rejectReason}`,
+                actionTaken: "Returned to Cleared Vault",
+                isAppealable: false,
+              },
+            })
+            .catch(() => {});
+        }
+      });
+
+      await recordAuditLog({
+        moderatorId: session?.id || "admin_master",
+        moderatorName: session?.username || session?.name || "Super Admin",
+        moderatorEmail: session?.email || "admin@ficforge.org",
+        actionType: "PAYOUT_DISPATCHED",
+        targetType: "PAYOUT_REQUEST",
+        targetId: reqRow.id,
+        targetTitle: `@${username}`,
+        details: `Rejected payout request ($${refundUsd.toFixed(2)} USD) and refunded back to @${username}'s Cleared Vault. Reason: ${rejectReason}`,
+        reason: rejectReason,
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `Returned $${refundUsd.toFixed(2)} USD back to @${username}'s Cleared Vault.`,
+      });
+    }
+
     // =========================================================================
     // 16. ADMIN SUBSCRIPTION OVERRIDE (CANCEL / CHANGE TIER)
     // =========================================================================

@@ -618,6 +618,56 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleDispatchSinglePayout = async (requestId: string, username: string, amountUsd: number) => {
+    if (!window.confirm(`Send PayPal payout of $${amountUsd.toFixed(2)} USD to @${username} right now?`)) return;
+    setIsFinanceActionLoading(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "DISPATCH_SINGLE_PAYOUT", requestId }),
+      });
+      const data = await res.json();
+      setFeedback({
+        type: data.success ? "success" : "error",
+        message: data.message || "Single payout dispatch completed.",
+      });
+      await fetchFinanceData();
+    } catch (err: any) {
+      setFeedback({ type: "error", message: err?.message || "Network error." });
+    } finally {
+      setIsFinanceActionLoading(false);
+      setTimeout(() => setFeedback(null), 4000);
+    }
+  };
+
+  const handleRejectPayoutRequest = async (requestId: string, username: string, amountUsd: number) => {
+    const reason = window.prompt(
+      `Reject $${amountUsd.toFixed(2)} USD payout for @${username} and return funds to their Cleared Vault? Enter reason:`,
+      "Pending compliance review — funds returned to Cleared Vault."
+    );
+    if (reason === null) return;
+    setIsFinanceActionLoading(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "REJECT_PAYOUT_REQUEST", requestId, reason }),
+      });
+      const data = await res.json();
+      setFeedback({
+        type: data.success ? "success" : "error",
+        message: data.message || "Payout request returned.",
+      });
+      await fetchFinanceData();
+    } catch (err: any) {
+      setFeedback({ type: "error", message: err?.message || "Network error." });
+    } finally {
+      setIsFinanceActionLoading(false);
+      setTimeout(() => setFeedback(null), 4000);
+    }
+  };
+
   const handleDispatchPayPalPayouts = async () => {
     if (!window.confirm("Execute PayPal Payouts Batch for all PENDING creator withdrawal requests?")) return;
     setIsFinanceActionLoading(true);
@@ -3507,24 +3557,46 @@ export default function AdminDashboardPage() {
                 ) : (
                   <div className="divide-y divide-white/5 text-xs">
                     {financeData.payoutRequests.map((p: any) => (
-                      <div key={p.id} className="py-2.5 flex items-center justify-between gap-2">
+                      <div key={p.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <strong className="text-white block">@{p.username} · ${p.amountUsd.toFixed(2)} USD</strong>
                           <span className="text-[11px] font-mono text-slate-400">
                             {p.paypalEmail} {p.paypalPayoutBatchId ? `· Batch ${p.paypalPayoutBatchId}` : ""}
                           </span>
                         </div>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-                            p.status === "COMPLETED"
-                              ? "bg-emerald-500/20 text-emerald-300"
-                              : p.status === "FAILED"
-                              ? "bg-red-500/20 text-red-300"
-                              : "bg-amber-500/20 text-amber-300"
-                          }`}
-                        >
-                          {p.status}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+                              p.status === "COMPLETED"
+                                ? "bg-emerald-500/20 text-emerald-300"
+                                : p.status === "FAILED"
+                                ? "bg-red-500/20 text-red-300"
+                                : "bg-amber-500/20 text-amber-300"
+                            }`}
+                          >
+                            {p.status}
+                          </span>
+                          {p.status === "PENDING" && currentUser?.role === "SUPER_ADMIN" && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isFinanceActionLoading}
+                                onClick={() => handleDispatchSinglePayout(p.id, p.username, p.amountUsd)}
+                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-[10px] font-black text-white cursor-pointer"
+                              >
+                                Dispatch
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isFinanceActionLoading}
+                                onClick={() => handleRejectPayoutRequest(p.id, p.username, p.amountUsd)}
+                                className="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-500/35 hover:bg-rose-500/35 disabled:opacity-50 text-[10px] font-black text-rose-300 cursor-pointer"
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
