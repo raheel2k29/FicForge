@@ -3444,21 +3444,13 @@ export default function AdminDashboardPage() {
                     <DollarSign className="h-5 w-5" />
                   </div>
                   <div>
-                    <h4 className="text-sm font-black text-white">PayPal Payouts &amp; Holding Buffer Controls</h4>
+                    <h4 className="text-sm font-black text-white">PayPal Batch Payout Controls</h4>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      Release 7–14 day verification buffers or dispatch PayPal Payout batches for pending creator withdrawals.
+                      Dispatch all queued withdrawal requests together, or use per-creator Approve &amp; Clear / Dispatch buttons below.
                     </p>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    disabled={isFinanceActionLoading}
-                    onClick={handleReleaseHoldingBuffers}
-                    className="px-4 py-2 rounded-xl border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-xs font-black text-amber-300 cursor-pointer disabled:opacity-50"
-                  >
-                    Release Holding Buffers (${(financeData?.totalPendingHoldingUsd ?? 0).toFixed(2)})
-                  </button>
                   <button
                     type="button"
                     disabled={isFinanceActionLoading}
