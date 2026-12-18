@@ -218,7 +218,7 @@ export default function BrowsePage() {
 
   const filteredStories = useMemo(() => {
     return storiesList.filter((story) => {
-      if (!story) return false;
+      if (!story || (story.status as string) === "DRAFT") return false;
 
       // Classification & Genre filter
       let matchesFilter = true;

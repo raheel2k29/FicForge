@@ -108,6 +108,13 @@ export async function GET(request: Request) {
           )
         );
 
+        if (s.status === "DRAFT" && !isAuthorOrStaff) {
+          return NextResponse.json(
+            { story: null, error: "This story is currently unpublished or under moderation review." },
+            { status: 404 }
+          );
+        }
+
         const storyData: StoryData = {
           id: s.id,
           title: s.title,
@@ -167,9 +174,22 @@ export async function GET(request: Request) {
       }
     }
 
+    const isViewerStaff = Boolean(session && isStaffRole(session.role));
     const whereClause: any = {};
     if (authorUsername) {
       whereClause.author = { username: authorUsername };
+      const isViewingOwn = Boolean(
+        session?.username?.toLowerCase() === authorUsername.toLowerCase()
+      );
+      if (!isViewerStaff && !isViewingOwn) {
+        whereClause.status = { not: "DRAFT" };
+      }
+    } else if (!isViewerStaff) {
+      if (session?.id) {
+        whereClause.OR = [{ status: { not: "DRAFT" } }, { authorId: session.id }];
+      } else {
+        whereClause.status = { not: "DRAFT" };
+      }
     }
 
     const dbStories = await prisma.story.findMany({
