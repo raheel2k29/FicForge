@@ -20,6 +20,7 @@ import {
   getNotificationHref,
   NotificationCategory,
 } from "@/lib/notificationCategories";
+import { RARITY_STYLES, BadgeRarity } from "@/lib/badges";
 import {
   User,
   ShieldCheck,
@@ -46,6 +47,7 @@ import {
   UserCheck,
   Settings,
   LayoutDashboard,
+  Award,
 } from "lucide-react";
 
 interface FollowedAuthor {
@@ -85,7 +87,12 @@ interface ModerationNotice {
 export default function AccountPage() {
   const [currentUser, setCurrentUser] = useState<UserSession | null>(null);
   const [hasCheckedAuth, setHasCheckedAuth] = useState(false);
-  const [activeSection, setActiveSection] = useState<"overview" | "following" | "notices" | "hub" | "settings">("overview");
+  const [activeSection, setActiveSection] = useState<"overview" | "following" | "achievements" | "notices" | "hub" | "settings">("overview");
+  const [badgesList, setBadgesList] = useState<any[]>([]);
+  const [earnedBadgeCount, setEarnedBadgeCount] = useState(0);
+  const [showcasedBadgeIds, setShowcasedBadgeIds] = useState<string[]>([]);
+  const [badgeFilter, setBadgeFilter] = useState<"ALL" | "EARNED" | "LOCKED" | "CREATOR" | "READER" | "SUPPORT" | "COMMUNITY">("ALL");
+  const [savingShowcase, setSavingShowcase] = useState(false);
   const [bookmarkCount, setBookmarkCount] = useState(0);
   const [userStoryCount, setUserStoryCount] = useState(0);
   const [walletSummary, setWalletSummary] = useState<{
@@ -250,6 +257,7 @@ export default function AccountPage() {
       }
       const hash = window.location.hash.toLowerCase();
       if (hash === "#following") setActiveSection("following");
+      else if (hash === "#achievements") setActiveSection("achievements");
       else if (hash === "#notices") setActiveSection("notices");
       else if (hash === "#hub") setActiveSection("hub");
       else if (hash === "#settings") setActiveSection("settings");
@@ -269,6 +277,16 @@ export default function AccountPage() {
         });
         fetchUserNotifications(user.id);
         fetchFollowingAuthors();
+        fetch("/api/badges", { cache: "no-store" })
+          .then((r) => r.json())
+          .then((bData) => {
+            if (bData.success && Array.isArray(bData.badges)) {
+              setBadgesList(bData.badges);
+              setEarnedBadgeCount(bData.earnedCount || 0);
+              setShowcasedBadgeIds(bData.showcasedBadgeIds || []);
+            }
+          })
+          .catch(() => {});
         fetch("/api/wallet", { cache: "no-store" })
           .then((r) => r.json())
           .then((wData) => {
@@ -438,7 +456,7 @@ export default function AccountPage() {
 
   // Authenticated Normal User Hub
   const navItems: Array<{
-    id: "overview" | "following" | "notices" | "hub" | "settings";
+    id: "overview" | "following" | "achievements" | "notices" | "hub" | "settings";
     label: string;
     icon: typeof LayoutDashboard;
     badge?: number;
@@ -451,6 +469,13 @@ export default function AccountPage() {
       icon: Users,
       badge: followingAuthors.length,
       badgeTone: "purple",
+    },
+    {
+      id: "achievements",
+      label: "Achievements",
+      icon: Award,
+      badge: earnedBadgeCount,
+      badgeTone: "orange",
     },
     {
       id: "notices",
@@ -880,6 +905,148 @@ export default function AccountPage() {
                       <p className="text-xs font-black text-white">VIP & Sparks</p>
                     </Link>
                   </div>
+                </div>
+              </div>
+            )}
+
+            {/* Achievements & Badges Section */}
+            {activeSection === "achievements" && (
+              <div id="achievements" className="rounded-3xl border border-amber-500/25 bg-slate-900/90 p-6 sm:p-8 space-y-6 shadow-2xl">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2.5 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                      <Award className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h2 className="text-xl font-black text-white">Achievement Badges</h2>
+                      <p className="text-xs text-slate-400">
+                        Earned <strong className="text-amber-300">{earnedBadgeCount}</strong> of{" "}
+                        <strong className="text-white">{badgesList.length || 30}</strong> milestones · Showcased:{" "}
+                        <strong className="text-indigo-300">{showcasedBadgeIds.length}/3</strong>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {(["ALL", "EARNED", "LOCKED", "CREATOR", "READER", "SUPPORT", "COMMUNITY"] as const).map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setBadgeFilter(f)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                          badgeFilter === f
+                            ? "bg-amber-500 text-slate-950"
+                            : "bg-slate-950 border border-white/10 text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                  {badgesList
+                    .filter((b) => {
+                      if (badgeFilter === "EARNED") return b.earned;
+                      if (badgeFilter === "LOCKED") return !b.earned;
+                      if (["CREATOR", "READER", "SUPPORT", "COMMUNITY"].includes(badgeFilter)) {
+                        return b.category === badgeFilter;
+                      }
+                      return true;
+                    })
+                    .map((b) => {
+                      const style = RARITY_STYLES[b.rarity as BadgeRarity] || RARITY_STYLES.COMMON;
+                      const isShowcased = showcasedBadgeIds.includes(b.id);
+                      const pct = b.threshold > 0 ? Math.min(100, Math.round((b.progress / b.threshold) * 100)) : 0;
+
+                      return (
+                        <div
+                          key={b.id}
+                          className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-all ${
+                            b.earned
+                              ? `${style.border} bg-slate-950/80 shadow-lg`
+                              : "border-white/10 bg-slate-950/40 opacity-65 grayscale"
+                          }`}
+                        >
+                          <div className="flex items-start gap-3">
+                            <div className={`h-16 w-16 rounded-2xl border ${style.border} ${style.bg} overflow-hidden shrink-0 flex items-center justify-center`}>
+                              {b.assetUrl ? (
+                                <img
+                                  src={b.assetUrl}
+                                  alt={b.name}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <div className="text-center">
+                                  <Award className={`h-6 w-6 mx-auto ${style.text}`} />
+                                  <span className="text-[9px] font-mono text-slate-400">#{b.number}</span>
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex items-center justify-between gap-1">
+                                <span className={`rounded-full border px-2 py-0.5 text-[9px] font-black uppercase ${style.border} ${style.bg} ${style.text}`}>
+                                  {style.label}
+                                </span>
+                                <span className="text-[10px] font-mono text-slate-500">#{b.number}</span>
+                              </div>
+                              <h3 className="text-sm font-black text-white truncate">{b.name}</h3>
+                              <p className="text-[11px] text-slate-400 leading-snug">{b.requirement}</p>
+                            </div>
+                          </div>
+
+                          <div className="space-y-2 pt-1">
+                            {b.earned ? (
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="text-emerald-400 font-bold">
+                                  ✓ Earned {b.earnedAt ? new Date(b.earnedAt).toLocaleDateString() : ""}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={savingShowcase}
+                                  onClick={async () => {
+                                    const next = isShowcased
+                                      ? showcasedBadgeIds.filter((id) => id !== b.id)
+                                      : [...showcasedBadgeIds, b.id].slice(-3);
+                                    setSavingShowcase(true);
+                                    const res = await fetch("/api/badges", {
+                                      method: "POST",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({ action: "SET_SHOWCASE", badgeIds: next }),
+                                    });
+                                    const d = await res.json();
+                                    if (d.success) setShowcasedBadgeIds(d.showcasedBadgeIds || []);
+                                    setSavingShowcase(false);
+                                  }}
+                                  className={`px-2.5 py-1 rounded-lg text-[10px] font-black cursor-pointer ${
+                                    isShowcased
+                                      ? "bg-indigo-600 text-white"
+                                      : "border border-white/15 bg-white/5 text-slate-300 hover:text-white"
+                                  }`}
+                                >
+                                  {isShowcased ? "★ Showcased" : "Pin to Profile"}
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="space-y-1">
+                                <div className="flex justify-between text-[10px] text-slate-400 font-mono">
+                                  <span>Progress</span>
+                                  <span>{b.progress.toLocaleString()} / {b.threshold.toLocaleString()} ({pct}%)</span>
+                                </div>
+                                <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                                  <div
+                                    className="h-full bg-amber-500/70 rounded-full"
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                 </div>
               </div>
             )}

@@ -62,6 +62,7 @@ model User {
   followingAuthors       AuthorFollow[]          @relation("UserFollowing")
   followers              AuthorFollow[]          @relation("AuthorFollowers")
   supportTickets         SupportTicket[]
+  badges                 UserBadge[]
 }
 
 model AuthorFollow {
@@ -90,6 +91,7 @@ model Profile {
   patreonUrl  String?
   kofiUrl     String?
   website     String?
+  showcasedBadgeIds String[] @default([])
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
@@ -866,6 +868,22 @@ model SupportTicketMessage {
   createdAt  DateTime      @default(now())
 
   @@index([ticketId, createdAt])
+}
+
+// ==========================================
+// Achievement Badges System
+// ==========================================
+
+model UserBadge {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badgeId   String
+  awardedBy String   @default("SYSTEM") // SYSTEM | SUPER_ADMIN
+  earnedAt  DateTime @default(now())
+
+  @@unique([userId, badgeId])
+  @@index([userId, earnedAt])
 }
 
 

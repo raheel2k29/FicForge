@@ -20,6 +20,7 @@ import {
   X,
   Zap,
   Globe,
+  Award,
 } from "lucide-react";
 
 interface AuthorDetail {
@@ -71,6 +72,8 @@ function AuthorProfileContent() {
 
   const [author, setAuthor] = useState<AuthorDetail | null>(null);
   const [stories, setStories] = useState<AuthorStoryItem[]>([]);
+  const [earnedBadges, setEarnedBadges] = useState<any[]>([]);
+  const [showcasedBadgeIds, setShowcasedBadgeIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFoundError, setNotFoundError] = useState(false);
 
@@ -105,6 +108,15 @@ function AuthorProfileContent() {
         if (data?.success && data.author) {
           setAuthor(data.author);
           setStories(Array.isArray(data.stories) ? data.stories : []);
+          fetch(`/api/badges?username=${encodeURIComponent(username)}`, { cache: "no-store" })
+            .then((r) => r.json())
+            .then((bData) => {
+              if (bData.success) {
+                setEarnedBadges(bData.earnedBadges || []);
+                setShowcasedBadgeIds(bData.showcasedBadgeIds || []);
+              }
+            })
+            .catch(() => {});
           const nextSaved: Record<string, boolean> = {};
           (data.stories || []).forEach((s: AuthorStoryItem) => {
             nextSaved[s.slug] = isStoryBookmarked(s.slug);
@@ -382,6 +394,33 @@ function AuthorProfileContent() {
                     <Globe className="h-3.5 w-3.5" />
                     <span>{author.website}</span>
                   </a>
+                )}
+
+                {earnedBadges.length > 0 && (
+                  <div className="pt-2 flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                    {(showcasedBadgeIds.length > 0
+                      ? earnedBadges.filter((b) => showcasedBadgeIds.includes(b.id))
+                      : earnedBadges.slice(0, 3)
+                    ).map((b) => (
+                      <div
+                        key={b.id}
+                        title={`${b.name} — ${b.requirement}`}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-[11px] font-bold text-amber-200"
+                      >
+                        {b.assetUrl ? (
+                          <img src={b.assetUrl} alt={b.name} className="h-4 w-4 rounded-full object-cover" />
+                        ) : (
+                          <Award className="h-3.5 w-3.5 text-amber-300" />
+                        )}
+                        <span>{b.name}</span>
+                      </div>
+                    ))}
+                    {earnedBadges.length > 3 && (
+                      <span className="text-[11px] text-slate-400 font-mono">
+                        +{earnedBadges.length} Badges Earned
+                      </span>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
