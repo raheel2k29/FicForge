@@ -31,12 +31,21 @@ export async function GET(req: NextRequest) {
     if (includeCreators) {
       const dbUsers = await prisma.user.findMany({
         where: {
-          role: { in: ["READER", "CREATOR", "MODERATOR"] },
+          role: { in: ["READER", "CREATOR"] },
+          stories: {
+            some: {
+              status: { not: "DRAFT" },
+            },
+          },
         },
         select: {
           username: true,
           profile: { select: { displayName: true, avatarUrl: true } },
-          _count: { select: { stories: true } },
+          _count: {
+            select: {
+              stories: { where: { status: { not: "DRAFT" } } },
+            },
+          },
         },
         orderBy: { createdAt: "desc" },
         take: 50,
