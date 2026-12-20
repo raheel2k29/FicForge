@@ -325,6 +325,7 @@ function ChapterReaderContent() {
               isFlagged: c.isFlagged,
               likesCount: typeof c.likesCount === "number" ? c.likesCount : 0,
               isLiked: Boolean(c.isLiked),
+              showcasedBadges: Array.isArray(c.user?.showcasedBadges) ? c.user.showcasedBadges : [],
               replies: Array.isArray(c.replies)
                 ? c.replies.map((r: any) => ({
                     id: r.id,
@@ -342,6 +343,7 @@ function ChapterReaderContent() {
                     isFlagged: r.isFlagged,
                     likesCount: typeof r.likesCount === "number" ? r.likesCount : 0,
                     isLiked: Boolean(r.isLiked),
+                    showcasedBadges: Array.isArray(r.user?.showcasedBadges) ? r.user.showcasedBadges : [],
                   }))
                 : [],
             }))
@@ -1783,9 +1785,27 @@ function ChapterReaderContent() {
                   ) : (
                     <div className={`rounded-xl border p-4 ${cardStyles[theme]}`}>
                       <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-2.5">
+                        <div className="flex items-center gap-2.5 flex-wrap">
                           <img src={c.avatar} alt={c.user} className="h-7 w-7 rounded-full object-cover" />
                           <span className="text-xs font-bold">{c.user}</span>
+                          {Array.isArray(c.showcasedBadges) && c.showcasedBadges.length > 0 && (
+                            <span className="inline-flex items-center gap-1" title="Showcased Achievement Badges">
+                              {c.showcasedBadges.slice(0, 3).map((b: any) => (
+                                <span
+                                  key={b.id}
+                                  title={`${b.name} (${b.rarity}) — ${b.requirement}`}
+                                  className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-bold text-amber-200"
+                                >
+                                  {b.assetUrl ? (
+                                    <img src={b.assetUrl} alt={b.name} className="h-3.5 w-3.5 rounded-full object-cover" />
+                                  ) : (
+                                    <span>🏅</span>
+                                  )}
+                                  <span className="hidden sm:inline max-w-[90px] truncate">{b.name}</span>
+                                </span>
+                              ))}
+                            </span>
+                          )}
                           {c.isSpoiler && (
                             <span className="rounded bg-red-500/20 text-red-400 border border-red-500/40 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider">
                               Spoiler
@@ -2054,9 +2074,27 @@ function ChapterReaderContent() {
                             ) : (
                               <div className={`rounded-xl border p-3.5 ${cardStyles[theme]} bg-black/25`}>
                                 <div className="flex items-center justify-between mb-1.5">
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex items-center gap-2 flex-wrap">
                                     <img src={reply.avatar} alt={reply.user} className="h-6 w-6 rounded-full object-cover" />
                                     <span className="text-xs font-bold text-slate-200">{reply.user}</span>
+                                    {Array.isArray(reply.showcasedBadges) && reply.showcasedBadges.length > 0 && (
+                                      <span className="inline-flex items-center gap-1" title="Showcased Achievement Badges">
+                                        {reply.showcasedBadges.slice(0, 3).map((b: any) => (
+                                          <span
+                                            key={b.id}
+                                            title={`${b.name} (${b.rarity}) — ${b.requirement}`}
+                                            className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-bold text-amber-200"
+                                          >
+                                            {b.assetUrl ? (
+                                              <img src={b.assetUrl} alt={b.name} className="h-3 w-3 rounded-full object-cover" />
+                                            ) : (
+                                              <span>🏅</span>
+                                            )}
+                                            <span className="hidden sm:inline max-w-[80px] truncate">{b.name}</span>
+                                          </span>
+                                        ))}
+                                      </span>
+                                    )}
                                     {reply.isSpoiler && (
                                       <span className="rounded bg-red-500/20 text-red-400 border border-red-500/40 px-1.5 py-0.2 text-[9px] font-black uppercase tracking-wider">
                                         Spoiler

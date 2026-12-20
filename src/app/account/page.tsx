@@ -514,6 +514,45 @@ export default function AccountPage() {
                 </div>
               </div>
 
+              {showcasedBadgeIds.length > 0 && (
+                <div className="mt-3 pt-3 border-t border-white/10">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                      Showcased Badges
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection("achievements")}
+                      className="text-[10px] font-bold text-slate-400 hover:text-amber-300 transition-colors"
+                    >
+                      Edit →
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {showcasedBadgeIds.slice(0, 3).map((badgeId) => {
+                      const badge = badgesList.find((b) => b.id === badgeId);
+                      if (!badge) return null;
+                      return (
+                        <button
+                          key={badge.id}
+                          type="button"
+                          onClick={() => setActiveSection("achievements")}
+                          title={`${badge.name} — ${badge.requirement}`}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-200 hover:border-amber-400/60 transition-colors"
+                        >
+                          {badge.assetUrl ? (
+                            <img src={badge.assetUrl} alt={badge.name} className="h-4 w-4 rounded-full object-cover" />
+                          ) : (
+                            <span>🏅</span>
+                          )}
+                          <span className="truncate max-w-[110px]">{badge.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="mt-4 pt-3.5 border-t border-white/10 flex items-center justify-between gap-2">
                 <Link
                   href="/wallet"

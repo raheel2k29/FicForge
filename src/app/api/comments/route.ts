@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/lib/session";
 import { recordAuditLog } from "@/lib/auditLogger";
+import { ACHIEVEMENT_BADGES } from "@/lib/badges";
 
 export async function GET(request: NextRequest) {
   try {
@@ -144,6 +145,7 @@ export async function GET(request: NextRequest) {
               select: {
                 displayName: true,
                 avatarUrl: true,
+                showcasedBadgeIds: true,
               },
             },
           },
@@ -165,6 +167,7 @@ export async function GET(request: NextRequest) {
                   select: {
                     displayName: true,
                     avatarUrl: true,
+                    showcasedBadgeIds: true,
                   },
                 },
               },
@@ -211,6 +214,21 @@ export async function GET(request: NextRequest) {
         };
       }
 
+      const showcasedIds: string[] = Array.isArray(c.user?.profile?.showcasedBadgeIds)
+        ? c.user.profile.showcasedBadgeIds.slice(0, 3)
+        : [];
+      const showcasedBadges = showcasedIds
+        .map((id) => ACHIEVEMENT_BADGES.find((b) => b.id === id))
+        .filter((b): b is NonNullable<typeof b> => Boolean(b))
+        .map((b) => ({
+          id: b.id,
+          number: b.number,
+          name: b.name,
+          rarity: b.rarity,
+          requirement: b.requirement,
+          assetUrl: b.assetUrl,
+        }));
+
       return {
         id: c.id,
         userId: c.userId,
@@ -220,6 +238,7 @@ export async function GET(request: NextRequest) {
           displayName: c.user?.profile?.displayName || `@${c.user?.username || "reader"}`,
           avatarUrl: c.user?.profile?.avatarUrl || null,
           role: c.user?.role || "READER",
+          showcasedBadges,
         },
         content: c.content,
         gifUrl: c.gifUrl || null,
@@ -462,6 +481,7 @@ export async function POST(request: NextRequest) {
               select: {
                 displayName: true,
                 avatarUrl: true,
+                showcasedBadgeIds: true,
               },
             },
           },
