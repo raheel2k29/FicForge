@@ -63,6 +63,8 @@ model User {
   followers              AuthorFollow[]          @relation("AuthorFollowers")
   supportTickets         SupportTicket[]
   badges                 UserBadge[]
+  emailPreference        EmailPreference?
+  passwordResetTokens    PasswordResetToken[]
 }
 
 model AuthorFollow {
@@ -885,5 +887,53 @@ model UserBadge {
   @@unique([userId, badgeId])
   @@index([userId, earnedAt])
 }
+
+// ==========================================
+// Phase 6: Transactional Email Engine
+// ==========================================
+
+model EmailPreference {
+  id                         String   @id @default(cuid())
+  userId                     String   @unique
+  user                       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notifyNewStoryFromFollowed Boolean  @default(true)
+  notifyChapterUnlock        Boolean  @default(true)
+  notifyCommentsAndReplies   Boolean  @default(true)
+  notifySparksAndTips        Boolean  @default(true)
+  notifyMarketingDigest      Boolean  @default(false)
+  unsubscribeToken           String   @unique @default(cuid())
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+}
+
+model EmailLog {
+  id             String   @id @default(cuid())
+  userId         String?
+  toEmail        String
+  fromEmail      String
+  category       String   // AUTH | SUPPORT | READER | CREATOR | MODERATION | ADMIN | FINANCE
+  templateKey    String
+  idempotencyKey String?  @unique
+  subject        String
+  status         String   // SENT | SKIPPED_UNCONFIGURED | SKIPPED_PREFERENCE | FAILED
+  errorMessage   String?  @db.Text
+  createdAt      DateTime @default(now())
+
+  @@index([toEmail, createdAt])
+  @@index([category, createdAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, expiresAt])
+}
+
 
 

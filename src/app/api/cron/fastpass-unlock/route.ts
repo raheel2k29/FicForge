@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { settleMaturedCreatorEarnings } from "@/lib/walletHelper";
+import { sendFicForgeEmail } from "@/lib/mailer";
+import { savedChapterUnlockedTemplate } from "@/lib/emailTemplates";
 
 /**
  * Phase 5.3 & 5.5: Fast Pass Auto-Unlock + Creator Vault 7-Day Holding Settlement Cron Job
@@ -16,8 +18,10 @@ async function runScheduledSettlementAndUnlocks() {
     },
     select: {
       id: true,
+      slug: true,
       title: true,
       chapterNumber: true,
+      storyId: true,
       story: { select: { title: true, slug: true } },
     },
   });
@@ -32,6 +36,44 @@ async function runScheduledSettlementAndUnlocks() {
         fastPassPriceSparks: 0,
       },
     });
+
+    // Notify readers who saved/bookmarked the story in their Library
+    for (const ch of expiredChapters) {
+      try {
+        const bookmarks = await prisma.bookmark.findMany({
+          where: { storyId: ch.storyId },
+          select: {
+            user: { select: { id: true, email: true } },
+          },
+          take: 200,
+        });
+        const tpl = savedChapterUnlockedTemplate({
+          storyTitle: ch.story.title,
+          storySlug: ch.story.slug,
+          chapterTitle: ch.title,
+          chapterSlug: ch.slug,
+          chapterNumber: ch.chapterNumber,
+        });
+        await Promise.allSettled(
+          bookmarks.map((bm) =>
+            sendFicForgeEmail({
+              to: bm.user.email,
+              subject: tpl.subject,
+              html: tpl.html,
+              text: tpl.text,
+              sender: "SUPPORT",
+              category: "READER",
+              templateKey: "SAVED_CHAPTER_UNLOCKED",
+              userId: bm.user.id,
+              preferenceKey: "notifyChapterUnlock",
+              idempotencyKey: `chap-unlock:${ch.id}:${bm.user.id}`,
+            })
+          )
+        );
+      } catch (notifyErr) {
+        console.warn("Saved chapter unlock email warning:", notifyErr);
+      }
+    }
   }
 
   // Settle matured 7-day holdings for all creators with pending holding balances

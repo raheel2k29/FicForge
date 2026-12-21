@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/lib/session";
 import { recordAuditLog } from "@/lib/auditLogger";
 import { ACHIEVEMENT_BADGES } from "@/lib/badges";
+import { sendFicForgeEmail } from "@/lib/mailer";
+import { commentActivityTemplate } from "@/lib/emailTemplates";
 
 export async function GET(request: NextRequest) {
   try {
@@ -472,6 +474,23 @@ export async function POST(request: NextRequest) {
         isSpoiler: !!isSpoiler,
       },
       include: {
+        chapter: {
+          select: {
+            slug: true,
+            story: {
+              select: {
+                title: true,
+                slug: true,
+                author: { select: { id: true, email: true } },
+              },
+            },
+          },
+        },
+        parent: {
+          select: {
+            user: { select: { id: true, email: true } },
+          },
+        },
         user: {
           select: {
             id: true,
@@ -488,6 +507,56 @@ export async function POST(request: NextRequest) {
         },
       },
     });
+
+    // Dispatch email notification for reply or story comment (non-blocking)
+    const actorName =
+      newComment.user?.profile?.displayName || `@${newComment.user?.username || "reader"}`;
+    const storyInfo = newComment.chapter?.story;
+    if (storyInfo) {
+      if (parentId && newComment.parent?.user && newComment.parent.user.id !== effectiveUserId) {
+        const tpl = commentActivityTemplate({
+          kind: "REPLY",
+          actorName,
+          storyTitle: storyInfo.title,
+          storySlug: storyInfo.slug,
+          chapterSlug: newComment.chapter.slug,
+          snippet: cleanContent || "[GIF Reply]",
+        });
+        sendFicForgeEmail({
+          to: newComment.parent.user.email,
+          subject: tpl.subject,
+          html: tpl.html,
+          text: tpl.text,
+          sender: "SUPPORT",
+          category: "READER",
+          templateKey: "COMMENT_REPLY",
+          userId: newComment.parent.user.id,
+          preferenceKey: "notifyCommentsAndReplies",
+          idempotencyKey: `comment-reply:${newComment.id}`,
+        }).catch(() => {});
+      } else if (!parentId && storyInfo.author && storyInfo.author.id !== effectiveUserId) {
+        const tpl = commentActivityTemplate({
+          kind: "STORY_COMMENT",
+          actorName,
+          storyTitle: storyInfo.title,
+          storySlug: storyInfo.slug,
+          chapterSlug: newComment.chapter.slug,
+          snippet: cleanContent || "[GIF Comment]",
+        });
+        sendFicForgeEmail({
+          to: storyInfo.author.email,
+          subject: tpl.subject,
+          html: tpl.html,
+          text: tpl.text,
+          sender: "SUPPORT",
+          category: "CREATOR",
+          templateKey: "STORY_NEW_COMMENT",
+          userId: storyInfo.author.id,
+          preferenceKey: "notifyCommentsAndReplies",
+          idempotencyKey: `story-comment:${newComment.id}`,
+        }).catch(() => {});
+      }
+    }
 
     return NextResponse.json({
       success: true,

@@ -115,6 +115,14 @@ export default function AccountPage() {
   const [appealText, setAppealText] = useState("");
   const [appealSubmitting, setAppealSubmitting] = useState(false);
   const [appealFeedback, setAppealFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
+  const [emailPrefs, setEmailPrefs] = useState({
+    notifyNewStoryFromFollowed: true,
+    notifyChapterUnlock: true,
+    notifyCommentsAndReplies: true,
+    notifySparksAndTips: true,
+    notifyMarketingDigest: false,
+  });
+  const [savingEmailPrefKey, setSavingEmailPrefKey] = useState<string | null>(null);
 
   const fetchFollowingAuthors = async () => {
     try {
@@ -277,6 +285,20 @@ export default function AccountPage() {
         });
         fetchUserNotifications(user.id);
         fetchFollowingAuthors();
+        fetch("/api/email-preferences", { cache: "no-store" })
+          .then((r) => r.json())
+          .then((d) => {
+            if (d?.success && d.preferences) {
+              setEmailPrefs({
+                notifyNewStoryFromFollowed: Boolean(d.preferences.notifyNewStoryFromFollowed),
+                notifyChapterUnlock: Boolean(d.preferences.notifyChapterUnlock),
+                notifyCommentsAndReplies: Boolean(d.preferences.notifyCommentsAndReplies),
+                notifySparksAndTips: Boolean(d.preferences.notifySparksAndTips),
+                notifyMarketingDigest: Boolean(d.preferences.notifyMarketingDigest),
+              });
+            }
+          })
+          .catch(() => {});
         fetch("/api/badges", { cache: "no-store" })
           .then((r) => r.json())
           .then((bData) => {
@@ -1794,18 +1816,89 @@ export default function AccountPage() {
                     </p>
                   </Link>
 
-                  <div className="rounded-2xl border border-dashed border-white/15 bg-slate-950/40 p-5">
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <h3 className="text-sm font-black text-slate-200">
-                        Preferences &amp; Privacy
-                      </h3>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-800 text-slate-400 border border-white/10">
-                        Coming Soon
-                      </span>
+                  <div className="rounded-2xl border border-white/10 bg-slate-950/70 p-5 md:col-span-2 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-black text-white">
+                          Email Notification Preferences
+                        </h3>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          Control which emails FicForge sends to <span className="text-slate-200 font-mono">{currentUser.email}</span>. Security, password reset, and support ticket replies are always sent.
+                        </p>
+                      </div>
                     </div>
-                    <p className="text-xs text-slate-400 leading-relaxed">
-                      Additional reading, notification, and privacy settings will appear right here.
-                    </p>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {[
+                        {
+                          key: "notifyNewStoryFromFollowed" as const,
+                          label: "New Story from Followed Authors",
+                          desc: "Email when an author you follow publishes a new story.",
+                        },
+                        {
+                          key: "notifyChapterUnlock" as const,
+                          label: "Saved Story Chapter Unlocks",
+                          desc: "Email when a Fast Pass chapter in your Library unlocks for free.",
+                        },
+                        {
+                          key: "notifyCommentsAndReplies" as const,
+                          label: "Comments & Replies",
+                          desc: "Email when someone replies to your comment or comments on your story.",
+                        },
+                        {
+                          key: "notifySparksAndTips" as const,
+                          label: "Sparks & Creator Earnings",
+                          desc: "Email alerts for tips received and creator earnings.",
+                        },
+                        {
+                          key: "notifyMarketingDigest" as const,
+                          label: "Platform Digest & Updates",
+                          desc: "Occasional curated reading picks and FicForge feature updates.",
+                        },
+                      ].map((item) => {
+                        const enabled = emailPrefs[item.key];
+                        return (
+                          <button
+                            key={item.key}
+                            type="button"
+                            disabled={savingEmailPrefKey === item.key}
+                            onClick={async () => {
+                              const nextVal = !enabled;
+                              setSavingEmailPrefKey(item.key);
+                              setEmailPrefs((prev) => ({ ...prev, [item.key]: nextVal }));
+                              try {
+                                await fetch("/api/email-preferences", {
+                                  method: "PATCH",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ [item.key]: nextVal }),
+                                });
+                              } finally {
+                                setSavingEmailPrefKey(null);
+                              }
+                            }}
+                            className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition-all cursor-pointer ${
+                              enabled
+                                ? "border-emerald-500/35 bg-emerald-500/10"
+                                : "border-white/10 bg-slate-900/70 opacity-75"
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-white">{item.label}</p>
+                              <p className="text-[11px] text-slate-400 mt-0.5">{item.desc}</p>
+                            </div>
+                            <span
+                              className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider ${
+                                enabled
+                                  ? "bg-emerald-500 text-slate-950"
+                                  : "bg-slate-800 text-slate-400"
+                              }`}
+                            >
+                              {enabled ? "ON" : "OFF"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>

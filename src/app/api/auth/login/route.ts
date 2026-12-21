@@ -41,6 +41,7 @@ export async function POST(req: NextRequest) {
       const identifierLower = identifier.toLowerCase();
       const matchesDefaultAdminId =
         identifierLower === configuredAdminEmail ||
+        identifierLower === "direct@ficforge.org" ||
         identifierLower === "admin@ficforge.org" ||
         identifierLower === "admin_forge";
 

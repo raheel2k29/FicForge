@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/lib/session";
+import { getStaffRecipientEmails, sendFicForgeEmail } from "@/lib/mailer";
+import { moderationOrAdminAlertTemplate, paymentReceiptTemplate } from "@/lib/emailTemplates";
 import {
   resolveDbUser,
   ensureCreatorVault,
@@ -252,6 +254,46 @@ export async function POST(req: NextRequest) {
 
         return reqRow;
       });
+
+      const creatorReceipt = paymentReceiptTemplate({
+        title: "Creator Withdrawal Request Queued",
+        summary: `Your withdrawal request to PayPal (${targetEmail}) has been queued for the next payout batch.`,
+        amountText: `$${withdrawAmount.toFixed(2)} USD • Request #${payout.id.slice(-8)}`,
+      });
+      const adminAlert = moderationOrAdminAlertTemplate({
+        badge: "PAYOUT REQUEST",
+        title: `Creator Payout Requested: $${withdrawAmount.toFixed(2)} USD`,
+        details: `Creator: @${dbUser.username} (${dbUser.email})\nPayPal Destination: ${targetEmail}\nRequest ID: ${payout.id}`,
+        ctaLabel: "Review in Finance Desk",
+        ctaPath: "/admin",
+      });
+      getStaffRecipientEmails("ADMIN")
+        .then((adminEmails) =>
+          Promise.allSettled([
+            sendFicForgeEmail({
+              to: dbUser.email,
+              subject: creatorReceipt.subject,
+              html: creatorReceipt.html,
+              text: creatorReceipt.text,
+              sender: "SUPPORT",
+              category: "FINANCE",
+              templateKey: "PAYOUT_REQUEST_CREATOR",
+              userId: dbUser.id,
+              idempotencyKey: `payout-req-creator:${payout.id}`,
+            }),
+            sendFicForgeEmail({
+              to: adminEmails,
+              subject: adminAlert.subject,
+              html: adminAlert.html,
+              text: adminAlert.text,
+              sender: "ADMIN",
+              category: "ADMIN",
+              templateKey: "PAYOUT_REQUEST_ADMIN",
+              idempotencyKey: `payout-req-admin:${payout.id}`,
+            }),
+          ])
+        )
+        .catch(() => {});
 
       return NextResponse.json({
         success: true,

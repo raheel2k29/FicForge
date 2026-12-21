@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getStaffRecipientEmails, sendFicForgeEmail } from "@/lib/mailer";
+import { moderationOrAdminAlertTemplate } from "@/lib/emailTemplates";
 
 export async function POST(request: NextRequest) {
   try {
@@ -55,6 +57,26 @@ export async function POST(request: NextRequest) {
         })}.`,
       },
     });
+
+    const staffEmails = await getStaffRecipientEmails("MODERATION");
+    const tpl = moderationOrAdminAlertTemplate({
+      badge: reason || "DMCA / REPORT",
+      title: `New Content/DMCA Report #${ticket.id.slice(-6).toUpperCase()}`,
+      details: `Claimant: ${claimantName.trim()} (${claimantEmail.trim()})\nTarget: ${targetUrl}\n\n${description}`,
+      ctaLabel: "Review in Moderation Queue",
+      ctaPath: "/admin",
+    });
+    await sendFicForgeEmail({
+      to: staffEmails,
+      subject: tpl.subject,
+      html: tpl.html,
+      text: tpl.text,
+      sender: "MODERATION",
+      replyTo: claimantEmail.trim(),
+      category: "MODERATION",
+      templateKey: "REPORT_SUBMITTED",
+      idempotencyKey: `report:${ticket.id}`,
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,

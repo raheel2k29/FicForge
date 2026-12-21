@@ -1,16 +1,29 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { KeyRound, Mail, ArrowRight, ArrowLeft, CheckCircle2, ShieldCheck } from "lucide-react";
 
 export default function ResetPasswordPage() {
   const [identifier, setIdentifier] = useState("");
+  const [resetToken, setResetToken] = useState<string | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [isResetComplete, setIsResetComplete] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const token = new URLSearchParams(window.location.search).get("token");
+      if (token && token.trim()) {
+        setResetToken(token.trim());
+      }
+    }
+  }, []);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!identifier.trim()) {
       setError("Please enter your account email address or username.");
@@ -19,12 +32,56 @@ export default function ResetPasswordPage() {
 
     setError(null);
     setIsLoading(true);
-
-    // Simulate password recovery dispatch
-    setTimeout(() => {
+    try {
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "REQUEST", identifier: identifier.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setError(data.message || "Failed to send reset link.");
+      } else {
+        setIsSubmitted(true);
+      }
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
       setIsLoading(false);
-      setIsSubmitted(true);
-    }, 800);
+    }
+  };
+
+  const handleConfirmReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetToken) return;
+    if (newPassword.length < 8) {
+      setError("Password must be at least 8 characters long.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    setError(null);
+    setIsLoading(true);
+    try {
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "CONFIRM", token: resetToken, newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setError(data.message || "Reset link is invalid or expired.");
+      } else {
+        setIsResetComplete(true);
+      }
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -91,7 +148,80 @@ export default function ResetPasswordPage() {
         <div className="lg:col-span-6">
           <div className="rounded-3xl border border-white/10 bg-gradient-to-b from-slate-900/90 to-slate-950/90 p-8 sm:p-10 shadow-2xl backdrop-blur-xl">
             
-            {isSubmitted ? (
+            {isResetComplete ? (
+              <div className="text-center py-6 space-y-4">
+                <div className="h-16 w-16 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center mx-auto text-emerald-400 shadow-xl shadow-emerald-950/30">
+                  <ShieldCheck className="h-8 w-8" />
+                </div>
+                <h2 className="text-2xl font-black text-white tracking-tight">Password Updated</h2>
+                <p className="text-sm text-slate-300 leading-relaxed max-w-sm mx-auto">
+                  Your password has been securely updated. You can now sign in with your new password.
+                </p>
+                <div className="pt-2">
+                  <Link
+                    href="/login"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] py-3.5 px-6 text-sm font-extrabold text-white shadow-lg shadow-indigo-600/30 hover:opacity-95 transition-all text-center"
+                  >
+                    <span>Sign In Now</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              </div>
+            ) : resetToken ? (
+              <div>
+                <div className="flex items-center gap-3 mb-6">
+                  <div className="h-12 w-12 rounded-2xl bg-gradient-to-tr from-[#6D5DFB]/20 to-[#F97316]/20 border border-white/10 flex items-center justify-center text-[#F97316]">
+                    <KeyRound className="h-6 w-6" />
+                  </div>
+                  <div>
+                    <h2 className="text-2xl font-black text-white tracking-tight">Set New Password</h2>
+                    <p className="text-xs text-slate-400">Choose a strong password (min 8 characters).</p>
+                  </div>
+                </div>
+                {error && (
+                  <div className="mb-4 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-xs font-bold text-red-300">
+                    {error}
+                  </div>
+                )}
+                <form onSubmit={handleConfirmReset} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
+                      New Password
+                    </label>
+                    <input
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      required
+                      minLength={8}
+                      placeholder="Minimum 8 characters"
+                      className="w-full rounded-xl border border-white/10 bg-slate-800/80 px-4 py-3 text-sm text-white placeholder-slate-500 focus:border-[#6D5DFB] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
+                      Confirm New Password
+                    </label>
+                    <input
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      required
+                      minLength={8}
+                      placeholder="Repeat new password"
+                      className="w-full rounded-xl border border-white/10 bg-slate-800/80 px-4 py-3 text-sm text-white placeholder-slate-500 focus:border-[#6D5DFB] focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] py-3.5 px-6 text-sm font-extrabold text-white shadow-lg shadow-indigo-600/30 hover:opacity-95 transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    {isLoading ? "Updating..." : "Update Password"}
+                  </button>
+                </form>
+              </div>
+            ) : isSubmitted ? (
               <div className="text-center py-6 space-y-4">
                 <div className="h-16 w-16 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center mx-auto text-emerald-400 shadow-xl shadow-emerald-950/30">
                   <CheckCircle2 className="h-8 w-8" />

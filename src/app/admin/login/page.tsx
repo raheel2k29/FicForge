@@ -115,7 +115,7 @@ export default function AdminLoginPage() {
                   required
                   value={adminKey}
                   onChange={(e) => setAdminKey(e.target.value)}
-                  placeholder="admin@ficforge.org"
+                  placeholder="direct@ficforge.org or admin@ficforge.org"
                   className="w-full h-11 rounded-xl border border-white/10 bg-[#020617] pl-10 pr-4 text-sm text-white placeholder-slate-600 outline-none focus:border-red-500 font-mono transition-colors"
                 />
               </div>

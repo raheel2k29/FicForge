@@ -53,10 +53,10 @@ export default function DmcaPolicyPage() {
             <div className="rounded-xl border border-white/10 bg-slate-950/60 p-4">
               <span className="text-[11px] font-bold uppercase text-slate-400 block">Email</span>
               <a
-                href="mailto:dmca@ficforge.org?subject=DMCA%20Copyright%20Notice%20-%20FicForge"
+                href="mailto:moderation@ficforge.org?subject=DMCA%20Copyright%20Notice%20-%20FicForge"
                 className="text-orange-400 font-bold hover:underline"
               >
-                dmca@ficforge.org
+                moderation@ficforge.org
               </a>
             </div>
             <div className="rounded-xl border border-white/10 bg-slate-950/60 p-4">

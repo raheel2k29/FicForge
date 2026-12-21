@@ -68,7 +68,9 @@ export async function GET(req: NextRequest) {
         (["SUPER_ADMIN", "MODERATOR", "SUPPORT"].includes(dbUser.role) ||
           ((dbUser.username.toLowerCase() === "admin" ||
             dbUser.username.toLowerCase() === "admin_forge" ||
-            dbUser.email.toLowerCase() === "admin@ficforge.org") &&
+            ["admin@ficforge.org", "direct@ficforge.org", "support@ficforge.org", "moderation@ficforge.org"].includes(
+              dbUser.email.toLowerCase()
+            )) &&
             dbUser.stories.length === 0));
 
       if (dbUser && !isHiddenStaff) {
@@ -201,6 +203,9 @@ export async function GET(req: NextRequest) {
           { username: { equals: "admin", mode: "insensitive" } },
           { username: { equals: "admin_forge", mode: "insensitive" } },
           { email: { equals: "admin@ficforge.org", mode: "insensitive" } },
+          { email: { equals: "direct@ficforge.org", mode: "insensitive" } },
+          { email: { equals: "support@ficforge.org", mode: "insensitive" } },
+          { email: { equals: "moderation@ficforge.org", mode: "insensitive" } },
         ],
       },
       include: {

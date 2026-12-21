@@ -5,6 +5,8 @@ import { ensureSparksWallet, resolveDbUser } from "@/lib/walletHelper";
 import { getSparksPackageById } from "@/lib/commerce";
 import { calculateCheckoutTax, calculateSparksPackReserveUsd } from "@/lib/taxHelper";
 import { capturePayPalOrder, getPayPalOrder } from "@/lib/paypal";
+import { sendFicForgeEmail } from "@/lib/mailer";
+import { paymentReceiptTemplate } from "@/lib/emailTemplates";
 
 export async function POST(req: NextRequest) {
   try {
@@ -172,6 +174,25 @@ export async function POST(req: NextRequest) {
         sparksBalance: updatedWallet.balanceSparks,
       };
     });
+
+    if (!result.alreadyProcessed && dbUser.email) {
+      const receiptTpl = paymentReceiptTemplate({
+        title: `Sparks Purchase Confirmed — ${pkg.name}`,
+        summary: `Thank you for your purchase! ${pkg.baseSparks.toLocaleString()} purchased Sparks${pkg.bonusSparks > 0 ? ` + ${pkg.bonusSparks.toLocaleString()} bonus Sparks` : ""} have been added to your FicForge wallet.`,
+        amountText: `$${grossAmountUsd.toFixed(2)} USD • PayPal #${captureId}`,
+      });
+      sendFicForgeEmail({
+        to: dbUser.email,
+        subject: receiptTpl.subject,
+        html: receiptTpl.html,
+        text: receiptTpl.text,
+        sender: "SUPPORT",
+        category: "FINANCE",
+        templateKey: "SPARKS_PURCHASE_RECEIPT",
+        userId: targetUserId,
+        idempotencyKey: `sparks-receipt:${captureId}`,
+      }).catch(() => {});
+    }
 
     return NextResponse.json({
       success: true,

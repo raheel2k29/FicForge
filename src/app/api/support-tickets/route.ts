@@ -3,6 +3,12 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession, isStaffRole } from "@/lib/session";
 import { resolveDbUser } from "@/lib/walletHelper";
 import { recordAuditLog } from "@/lib/auditLogger";
+import { FICFORGE_EMAILS, sendFicForgeEmail } from "@/lib/mailer";
+import {
+  supportTicketCreatedUserTemplate,
+  supportTicketReplyTemplate,
+  supportTicketStaffAlertTemplate,
+} from "@/lib/emailTemplates";
 
 const VALID_STATUSES = ["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"] as const;
 const VALID_CATEGORIES = [
@@ -232,6 +238,49 @@ export async function POST(req: NextRequest) {
         )
       );
 
+      // Email confirmation to user & alert to support@ / moderation@
+      const userTpl = supportTicketCreatedUserTemplate({
+        requesterName,
+        ticketNumber,
+        subject,
+        category,
+      });
+      const staffTpl = supportTicketStaffAlertTemplate({
+        ticketNumber,
+        requesterName,
+        requesterEmail,
+        category,
+        priority,
+        subject,
+        message,
+      });
+      const staffIntakeEmail =
+        category === "CONTENT_SAFETY" ? FICFORGE_EMAILS.MODERATION : FICFORGE_EMAILS.SUPPORT;
+      await Promise.allSettled([
+        sendFicForgeEmail({
+          to: requesterEmail,
+          subject: userTpl.subject,
+          html: userTpl.html,
+          text: userTpl.text,
+          sender: "SUPPORT",
+          category: "SUPPORT",
+          templateKey: "SUPPORT_TICKET_CREATED_USER",
+          userId: dbUser?.id || null,
+          idempotencyKey: `ticket-created-user:${created.id}`,
+        }),
+        sendFicForgeEmail({
+          to: staffIntakeEmail,
+          subject: staffTpl.subject,
+          html: staffTpl.html,
+          text: staffTpl.text,
+          sender: category === "CONTENT_SAFETY" ? "MODERATION" : "SUPPORT",
+          replyTo: requesterEmail,
+          category: "SUPPORT",
+          templateKey: "SUPPORT_TICKET_CREATED_STAFF",
+          idempotencyKey: `ticket-created-staff:${created.id}`,
+        }),
+      ]);
+
       return NextResponse.json({
         success: true,
         ticket: {
@@ -307,19 +356,39 @@ export async function POST(req: NextRequest) {
         }),
       ]);
 
-      if (staffCheck && ticket.userId) {
-        await prisma.notification
-          .create({
-            data: {
-              userId: ticket.userId,
-              type: "SYSTEM",
-              title: `💬 Support Reply on #${ticket.ticketNumber}`,
-              message: `@${dbUser.username} replied to "${ticket.subject}": ${replyText.slice(0, 100)}`,
-              actionTaken: `Status: ${nextStatus}`,
-              isAppealable: false,
-            },
-          })
-          .catch(() => {});
+      if (staffCheck) {
+        if (ticket.userId) {
+          await prisma.notification
+            .create({
+              data: {
+                userId: ticket.userId,
+                type: "SYSTEM",
+                title: `💬 Support Reply on #${ticket.ticketNumber}`,
+                message: `@${dbUser.username} replied to "${ticket.subject}": ${replyText.slice(0, 100)}`,
+                actionTaken: `Status: ${nextStatus}`,
+                isAppealable: false,
+              },
+            })
+            .catch(() => {});
+        }
+        const replyTpl = supportTicketReplyTemplate({
+          ticketNumber: ticket.ticketNumber,
+          subject: ticket.subject,
+          status: nextStatus,
+          replyBody: replyText,
+          staffName: `@${dbUser.username}`,
+        });
+        await sendFicForgeEmail({
+          to: ticket.requesterEmail,
+          subject: replyTpl.subject,
+          html: replyTpl.html,
+          text: replyTpl.text,
+          sender: "SUPPORT",
+          category: "SUPPORT",
+          templateKey: "SUPPORT_TICKET_REPLY",
+          userId: ticket.userId,
+          idempotencyKey: `ticket-reply:${newMsg.id}`,
+        }).catch(() => {});
       }
 
       return NextResponse.json({
