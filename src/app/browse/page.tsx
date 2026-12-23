@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
-import { getAllStories, syncStoriesWithServer } from "@/lib/storyStore";
+import { getAllStories, hasStoriesSynced, syncStoriesWithServer } from "@/lib/storyStore";
 import { isStorySpotlighted } from "@/lib/promotionStore";
 import { isStoryBookmarked, toggleStoryBookmark, getBookmarkedSlugs } from "@/lib/bookmarkStore";
 import { getCurrentUser } from "@/lib/authStore";
@@ -70,7 +70,10 @@ export default function BrowsePage() {
     "Romance",
   ];
 
-  const [storiesList, setStoriesList] = useState<StoryData[]>([]);
+  const [storiesList, setStoriesList] = useState<StoryData[]>(() =>
+    hasStoriesSynced() ? Object.values(getAllStories()) : []
+  );
+  const [storiesLoading, setStoriesLoading] = useState(() => !hasStoriesSynced());
 
   const fetchAuthorsDirectory = () => {
     setAuthorsLoading(true);
@@ -98,8 +101,9 @@ export default function BrowsePage() {
     } catch {}
 
     const load = () => {
-      const all = Object.values(getAllStories());
-      setStoriesList(all);
+      if (hasStoriesSynced()) {
+        setStoriesList(Object.values(getAllStories()));
+      }
       const bookmarked = getBookmarkedSlugs();
       const map: Record<string, boolean> = {};
       bookmarked.forEach((slug) => {
@@ -111,13 +115,15 @@ export default function BrowsePage() {
     load();
     fetchAuthorsDirectory();
 
-    syncStoriesWithServer().then((serverStories) => {
-      if (serverStories) {
-        setStoriesList(Object.values(serverStories));
-      } else {
-        load();
-      }
-    });
+    syncStoriesWithServer()
+      .then((serverStories) => {
+        if (serverStories) {
+          setStoriesList(Object.values(serverStories));
+        }
+      })
+      .finally(() => {
+        setStoriesLoading(false);
+      });
 
     window.addEventListener("ficforge_stories_updated", load);
     window.addEventListener("ficforge_bookmarks_updated", load);
@@ -598,7 +604,11 @@ export default function BrowsePage() {
         </div>
 
         {/* Story Grid */}
-        {filteredStories.length === 0 ? (
+        {storiesLoading && filteredStories.length === 0 ? (
+          <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-12 text-center">
+            <p className="text-slate-400">Loading stories from FicForge...</p>
+          </div>
+        ) : filteredStories.length === 0 ? (
           <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-12 text-center">
             <p className="text-slate-400">No stories match your search criteria.</p>
             <button

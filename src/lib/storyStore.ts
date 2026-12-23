@@ -4,6 +4,11 @@ import { mockStories, StoryData, ChapterData } from "@/data/mockStories";
 
 // In-memory runtime cache synchronized directly with Neon PostgreSQL
 let activeStoriesCache: Record<string, StoryData> = { ...mockStories };
+let hasSyncedStoriesFromServer = false;
+
+export function hasStoriesSynced(): boolean {
+  return hasSyncedStoriesFromServer;
+}
 
 /**
  * Wipe all legacy browser storage keys on startup (Universal Purge)
@@ -104,8 +109,9 @@ export async function syncStoriesWithServer(): Promise<Record<string, StoryData>
     const res = await fetch("/api/stories", { cache: "no-store", credentials: "include" });
     if (res.ok) {
       const data = await res.json();
-      if (data.stories && typeof data.stories === "object" && Object.keys(data.stories).length > 0) {
+      if (data.stories && typeof data.stories === "object") {
         activeStoriesCache = data.stories;
+        hasSyncedStoriesFromServer = true;
         window.dispatchEvent(new Event("ficforge_stories_updated"));
         return activeStoriesCache;
       }

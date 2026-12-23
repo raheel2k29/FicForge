@@ -51,12 +51,40 @@ export default function Navbar() {
   const hoverCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const fetchNotificationsForUser = (userId: string) => {
-    fetch(`/api/notifications?userId=${encodeURIComponent(userId)}`, { cache: "no-store" })
+    fetch(`/api/notifications?userId=${encodeURIComponent(userId)}`, {
+      cache: "no-store",
+      credentials: "include",
+    })
       .then((res) => res.json())
       .then((data) => {
         if (data.success) {
-          setNotifications(data.notifications || []);
-          setUnreadNoticeCount(data.unreadCount || 0);
+          const list: AppNotification[] = Array.isArray(data.notifications) ? data.notifications : [];
+          setNotifications(list);
+          const actualUnread = list.filter((n) => !n.isRead).length;
+          setUnreadNoticeCount(
+            list.length === 0 ? 0 : typeof data.unreadCount === "number" ? data.unreadCount : actualUnread
+          );
+          if (list.length > 0) {
+            const byTab: Record<NotificationCategory, AppNotification[]> = {
+              SPARKS: [],
+              COMMUNITY: [],
+              POLICY: [],
+            };
+            list.forEach((n) => {
+              byTab[categorizeNotification(n)].push(n);
+            });
+            setActiveNotifTab((curr) => {
+              if (byTab[curr].some((n) => !n.isRead) || byTab[curr].length > 0) return curr;
+              const unreadTab = (["SPARKS", "COMMUNITY", "POLICY"] as NotificationCategory[]).find((t) =>
+                byTab[t].some((n) => !n.isRead)
+              );
+              if (unreadTab) return unreadTab;
+              const nonEmptyTab = (["SPARKS", "COMMUNITY", "POLICY"] as NotificationCategory[]).find(
+                (t) => byTab[t].length > 0
+              );
+              return nonEmptyTab || curr;
+            });
+          }
         }
       })
       .catch(() => {});

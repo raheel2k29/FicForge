@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import WriterAuthGate from "@/components/WriterAuthGate";
 import CreatorStudioHeader from "@/components/CreatorStudioHeader";
-import { getAllStories, syncStoriesWithServer, deleteStory, filterStoriesForAuthor } from "@/lib/storyStore";
+import { getAllStories, syncStoriesWithServer, deleteStory, filterStoriesForAuthor, hasStoriesSynced } from "@/lib/storyStore";
 import { getActiveSpotlights, getPromoCredits, syncSpotlightsWithServer } from "@/lib/promotionStore";
 import { getCurrentUser, UserSession } from "@/lib/authStore";
 import { useStudioI18n } from "@/lib/studioI18n";
@@ -29,6 +29,7 @@ import {
 
 export default function WriterPortalPage() {
   const [stories, setStories] = useState<StoryData[]>([]);
+  const [storiesLoading, setStoriesLoading] = useState(() => !hasStoriesSynced());
   const [user, setUser] = useState<UserSession | null>(null);
   const [activeSpotlights, setActiveSpotlights] = useState<any[]>([]);
   const [credits, setCredits] = useState(2);
@@ -65,7 +66,13 @@ export default function WriterPortalPage() {
       setCredits(getPromoCredits());
     };
 
-    load();
+    if (hasStoriesSynced()) {
+      load();
+      setStoriesLoading(false);
+    } else {
+      setUser(getCurrentUser());
+      setCredits(getPromoCredits());
+    }
 
     fetch("/api/creator-vault", { cache: "no-store", credentials: "include" })
       .then((r) => (r.ok ? r.json() : null))
@@ -82,15 +89,20 @@ export default function WriterPortalPage() {
       .catch(() => {});
 
     // Reconcile with live PostgreSQL database immediately
-    syncStoriesWithServer().then((serverStories) => {
-      const u = getCurrentUser();
-      if (serverStories) {
-        const myStories = filterStoriesForAuthor(serverStories, u);
-        setStories(myStories);
-      } else {
-        load();
-      }
-    });
+    syncStoriesWithServer()
+      .then((serverStories) => {
+        const u = getCurrentUser();
+        setUser(u);
+        if (serverStories) {
+          const myStories = filterStoriesForAuthor(serverStories, u);
+          setStories(myStories);
+        } else {
+          load();
+        }
+      })
+      .finally(() => {
+        setStoriesLoading(false);
+      });
 
     syncSpotlightsWithServer().then((serverCampaigns) => {
       if (serverCampaigns && serverCampaigns.length > 0) {
