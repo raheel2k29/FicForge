@@ -32,6 +32,12 @@ export default function WriterPortalPage() {
   const [user, setUser] = useState<UserSession | null>(null);
   const [activeSpotlights, setActiveSpotlights] = useState<any[]>([]);
   const [credits, setCredits] = useState(2);
+  const [vaultSummary, setVaultSummary] = useState({
+    earnedSparks: 0,
+    clearedUsd: 0,
+    pendingUsd: 0,
+    thresholdUsd: 50,
+  });
   const { dir, t } = useStudioI18n();
 
   useEffect(() => {
@@ -60,6 +66,20 @@ export default function WriterPortalPage() {
     };
 
     load();
+
+    fetch("/api/creator-vault", { cache: "no-store", credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success) {
+          setVaultSummary({
+            earnedSparks: d.wallet?.earnedSparks || 0,
+            clearedUsd: Number(d.vault?.clearedBalanceUsd || 0),
+            pendingUsd: Number(d.vault?.pendingHoldingUsd || 0),
+            thresholdUsd: Number(d.vault?.thresholdUsd || 50),
+          });
+        }
+      })
+      .catch(() => {});
 
     // Reconcile with live PostgreSQL database immediately
     syncStoriesWithServer().then((serverStories) => {
@@ -490,8 +510,12 @@ export default function WriterPortalPage() {
 
                 <div className="flex items-baseline justify-between">
                   <div>
-                    <span className="text-2xl font-black text-white">450 Sparks</span>
-                    <span className="text-xs text-slate-400 ml-2">($4.50 earned)</span>
+                    <span className="text-2xl font-black text-white">
+                      {vaultSummary.earnedSparks.toLocaleString()} Sparks
+                    </span>
+                    <span className="text-xs text-slate-400 ml-2">
+                      (${(vaultSummary.clearedUsd + vaultSummary.pendingUsd).toFixed(2)} earned)
+                    </span>
                   </div>
                   <span className="text-[10px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded-full">
                     82/18 Vault
@@ -500,14 +524,24 @@ export default function WriterPortalPage() {
 
                 <div>
                   <div className="flex justify-between text-[11px] text-slate-400 mb-1.5">
-                    <span>Payout Threshold</span>
-                    <span className="font-mono text-slate-300">450 / 5,000 Sparks ($50 min)</span>
+                    <span>Payout Threshold (Cleared)</span>
+                    <span className="font-mono text-slate-300">
+                      ${vaultSummary.clearedUsd.toFixed(2)} / ${vaultSummary.thresholdUsd.toFixed(2)} USD
+                    </span>
                   </div>
                   <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
-                    <div className="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 rounded-full" style={{ width: "9%" }} />
+                    <div
+                      className="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 rounded-full transition-all"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round((vaultSummary.clearedUsd / Math.max(1, vaultSummary.thresholdUsd)) * 100)
+                        )}%`,
+                      }}
+                    />
                   </div>
                   <span className="text-[10px] text-slate-500 mt-1 block">
-                    PayPal, Stripe Connect & Direct Payouts supported at $50 threshold.
+                    PayPal Payouts supported at ${vaultSummary.thresholdUsd.toFixed(0)} cleared threshold (7-day buffer: ${vaultSummary.pendingUsd.toFixed(2)}).
                   </span>
                 </div>
 
