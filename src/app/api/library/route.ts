@@ -158,26 +158,34 @@ export async function POST(request: Request) {
       });
     }
 
-    // Upsert bookmark in PostgreSQL
-    await prisma.bookmark.upsert({
+    // Idempotent bookmark create in PostgreSQL (never double-increments count)
+    const existingBookmark = await prisma.bookmark.findUnique({
       where: {
         userId_storyId: {
           userId: dbUser.id,
           storyId: story.id,
         },
       },
-      create: {
-        userId: dbUser.id,
-        storyId: story.id,
-      },
-      update: {},
+      select: { id: true },
     });
 
-    // Increment story bookmark count
+    if (!existingBookmark) {
+      await prisma.bookmark.create({
+        data: {
+          userId: dbUser.id,
+          storyId: story.id,
+        },
+      });
+    }
+
+    const exactCount = await prisma.bookmark.count({
+      where: { storyId: story.id },
+    });
+
     const updatedStory = await prisma.story.update({
       where: { id: story.id },
       data: {
-        bookmarkCount: { increment: 1 },
+        bookmarkCount: exactCount,
       },
       select: { bookmarkCount: true },
     });
@@ -233,15 +241,16 @@ export async function DELETE(request: Request) {
       },
     });
 
-    // Decrement story bookmark count (min 0)
-    if (story.bookmarkCount > 0) {
-      await prisma.story.update({
-        where: { id: story.id },
-        data: {
-          bookmarkCount: { decrement: 1 },
-        },
-      });
-    }
+    const exactCount = await prisma.bookmark.count({
+      where: { storyId: story.id },
+    });
+
+    await prisma.story.update({
+      where: { id: story.id },
+      data: {
+        bookmarkCount: exactCount,
+      },
+    });
 
     return NextResponse.json({
       success: true,

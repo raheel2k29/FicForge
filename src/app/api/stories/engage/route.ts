@@ -28,17 +28,26 @@ export async function GET(req: NextRequest) {
     const session = await getServerSession();
     const dbUser = await resolveDbUser(session);
     let liked = false;
+    let bookmarked = false;
     if (dbUser) {
-      const existing = await prisma.storyLike.findUnique({
-        where: { userId_storyId: { userId: dbUser.id, storyId: story.id } },
-        select: { id: true },
-      });
-      liked = Boolean(existing);
+      const [existingLike, existingBookmark] = await Promise.all([
+        prisma.storyLike.findUnique({
+          where: { userId_storyId: { userId: dbUser.id, storyId: story.id } },
+          select: { id: true },
+        }),
+        prisma.bookmark.findUnique({
+          where: { userId_storyId: { userId: dbUser.id, storyId: story.id } },
+          select: { id: true },
+        }),
+      ]);
+      liked = Boolean(existingLike);
+      bookmarked = Boolean(existingBookmark);
     }
 
     return NextResponse.json({
       success: true,
       liked,
+      bookmarked,
       likeCount: story.likeCount,
       viewCount: story.viewCount,
       bookmarkCount: story.bookmarkCount,

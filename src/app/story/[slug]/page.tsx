@@ -187,6 +187,7 @@ function StoryDetailsContent() {
         .then((eng) => {
           if (eng?.success) {
             setHasLiked(Boolean(eng.liked));
+            if (typeof eng.bookmarked === "boolean") setIsBookmarked(eng.bookmarked);
             if (typeof eng.likeCount === "number") setLikesCount(eng.likeCount);
             setStory((prev) =>
               prev
