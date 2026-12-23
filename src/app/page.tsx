@@ -306,16 +306,15 @@ export default function HomePage() {
     <div className="ff-home-tier">
       <span className="tier-tag">Reader & Creator Starter</span>
       <h3>Reader</h3>
-      <div className="ff-home-price">$4.99 <span>/ month</span></div>
+      <div className="ff-home-price">$6.99 <span>/ month</span></div>
       <div className="ff-home-sparks">400 monthly Sparks</div>
-      <div className="ff-home-bonus">+200 bonus · 600 total</div>
-      <p>For dedicated readers and hobby creators seeking an elevated experience.</p>
+      <div className="ff-home-bonus">+100 bonus · 500 total</div>
+      <p>Ad-free reading, enhanced Library organization, and 500 monthly Sparks.</p>
       <ul>
-        <li>100% Ad-free reading experience</li>
-        <li>Reader Supporter badge & profile flair</li>
-        <li>Unlimited custom reading lists</li>
-        <li>Basic Creator Studio (up to 3 story drafts)</li>
-        <li>Member-only community roadmap polls</li>
+        <li>100% Ad-free browsing and reading</li>
+        <li>Reader tier membership badge</li>
+        <li>Standard username styling</li>
+        <li>Enhanced Personal Library (folders, reading statuses &amp; filters)</li>
       </ul>
       <a href="/premium">View Reader</a>
     </div>
@@ -323,17 +322,15 @@ export default function HomePage() {
     <div className="ff-home-tier">
       <span className="tier-tag">Supporter & Emerging Writer</span>
       <h3>Supporter</h3>
-      <div className="ff-home-price">$9.99 <span>/ month</span></div>
-      <div className="ff-home-sparks">800 monthly Sparks</div>
-      <div className="ff-home-bonus">+200 bonus · 1,000 total</div>
-      <p>For active readers and developing authors who publish regularly.</p>
+      <div className="ff-home-price">$10.99 <span>/ month</span></div>
+      <div className="ff-home-sparks">600 monthly Sparks</div>
+      <div className="ff-home-bonus">+150 bonus · 750 total · 2 Chapter Passes</div>
+      <p>750 monthly Sparks plus 2 Chapter Passes (up to 50 Sparks each) for early access.</p>
       <ul>
-        <li>100% Ad-free reading experience</li>
-        <li>Supporter badge upgrade & custom profile accent</li>
-        <li>Unlimited story drafts & scheduled releases</li>
-        <li>Custom scene break dividers & chapter decor</li>
-        <li>Priority reader & author support</li>
-        <li>Creator discovery & spotlight voting</li>
+        <li>100% Ad-free browsing and reading</li>
+        <li><strong>2 Monthly Chapter Passes (up to 50 ⚡ each)</strong></li>
+        <li>Supporter tier membership badge &amp; standard styling</li>
+        <li>Enhanced Personal Library (folders, reading statuses &amp; filters)</li>
       </ul>
       <a href="/premium">View Supporter</a>
     </div>
@@ -341,18 +338,17 @@ export default function HomePage() {
     <div className="ff-home-tier featured">
       <span className="tier-tag">Pro Creator & Reader (Best Balance)</span>
       <h3>Forge Plus</h3>
-      <div className="ff-home-price">$14.99 <span>/ month</span></div>
-      <div className="ff-home-sparks">1,300 monthly Sparks</div>
-      <div className="ff-home-bonus">+200 bonus · 1,500 total</div>
-      <p>Unlocks advanced creator tools, bulk publishing, and analytics not available to free accounts.</p>
+      <div className="ff-home-price">$16.99 <span>/ month</span></div>
+      <div className="ff-home-sparks">1,100 monthly Sparks</div>
+      <div className="ff-home-bonus">+200 bonus · 1,300 total · 5 Chapter Passes</div>
+      <p>1,300 monthly Sparks, 5 Chapter Passes, and advanced Creator Studio publishing tools.</p>
       <ul>
-        <li>100% Ad-free reading experience</li>
-        <li>Forge Plus badge & animated profile banner</li>
-        <li><strong>Smart Bulk Chapter Importer (.docx / .txt)</strong></li>
-        <li><strong>Readership Analytics Plugin (retention & drop-offs)</strong></li>
-        <li><strong>Custom Story Styling Plugin (fonts & chapter drop-caps)</strong></li>
-        <li>Boosted discovery in trending & recommended algorithms</li>
-        <li>Beta access to all new creator plugins</li>
+        <li>100% Ad-free browsing and reading</li>
+        <li><strong>5 Monthly Chapter Passes (up to 50 ⚡ each)</strong></li>
+        <li><strong>Smart Bulk Chapter Importer &amp; Release Scheduling</strong></li>
+        <li><strong>Advanced Story Performance Analytics &amp; Revision History</strong></li>
+        <li>Downloadable story performance reports (CSV/PDF)</li>
+        <li>Enhanced Personal Library (folders, reading statuses &amp; filters)</li>
       </ul>
       <a href="/premium">View Forge Plus</a>
     </div>
@@ -360,18 +356,16 @@ export default function HomePage() {
     <div className="ff-home-tier">
       <span className="tier-tag">VIP Creator & Elite Supporter</span>
       <h3>Forge Elite</h3>
-      <div className="ff-home-price">$20.99 <span>/ month</span></div>
-      <div className="ff-home-sparks">1,900 monthly Sparks</div>
-      <div className="ff-home-bonus">+400 bonus · 2,300 total</div>
-      <p>For top-tier serialized creators and elite supporters commanding the platform.</p>
+      <div className="ff-home-price">$24.99 <span>/ month</span></div>
+      <div className="ff-home-sparks">1,700 monthly Sparks</div>
+      <div className="ff-home-bonus">+300 bonus · 2,000 total · 8 Chapter Passes</div>
+      <p>2,000 monthly Sparks, 8 Chapter Passes, and the full Forge Elite creator suite.</p>
       <ul>
-        <li>100% Ad-free VIP experience</li>
-        <li>Prestigious Forge Elite Gold badge & frame</li>
-        <li><strong>Full Creator Plugin Ecosystem Access</strong></li>
-        <li><strong>Advanced Bulk Auto-Splitter & Batch Publishing Pro</strong></li>
-        <li><strong>Fast Pass Monetization Analytics & Revenue Forecasts</strong></li>
-        <li>Priority eligibility for Homepage Carousel & Editor's Picks</li>
-        <li>VIP 1-on-1 fast-track creator support line</li>
+        <li>100% Ad-free VIP reading &amp; browsing</li>
+        <li><strong>8 Monthly Chapter Passes (up to 50 ⚡ each)</strong></li>
+        <li><strong>Multi-Story Dashboard &amp; Mass Chapter Editing</strong></li>
+        <li><strong>Audience Retention Analytics &amp; Catalog Backup/Recovery</strong></li>
+        <li>All Forge Plus publishing, revision history &amp; report tools</li>
       </ul>
       <a href="/premium">View Forge Elite</a>
     </div>
