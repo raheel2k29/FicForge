@@ -4,7 +4,12 @@ import Link from "next/link";
 import { useParams, useRouter, notFound } from "next/navigation";
 import { useState, useEffect, Suspense } from "react";
 import { getStoryBySlug, deleteStory, deleteChapter, syncStoriesWithServer, saveStory } from "@/lib/storyStore";
-import { isStoryBookmarked, toggleStoryBookmark } from "@/lib/bookmarkStore";
+import {
+  isStoryBookmarked,
+  toggleStoryBookmarkAuth,
+  setStoryBookmarkCacheState,
+  syncUserBookmarksWithServer,
+} from "@/lib/bookmarkStore";
 import { getCurrentUser, syncServerSession, UserSession, canManageStory, isUserAdmin } from "@/lib/authStore";
 import { isStoryPaidEligible } from "@/lib/storyPaidHelper";
 import AuthRequiredModal from "@/components/AuthRequiredModal";
@@ -179,6 +184,8 @@ function StoryDetailsContent() {
         })
         .catch(console.warn);
 
+      syncUserBookmarksWithServer().catch(() => {});
+
       fetch(`/api/stories/engage?slug=${encodeURIComponent(slug)}`, {
         cache: "no-store",
         credentials: "include",
@@ -187,7 +194,10 @@ function StoryDetailsContent() {
         .then((eng) => {
           if (eng?.success) {
             setHasLiked(Boolean(eng.liked));
-            if (typeof eng.bookmarked === "boolean") setIsBookmarked(eng.bookmarked);
+            if (typeof eng.bookmarked === "boolean") {
+              setIsBookmarked(eng.bookmarked);
+              setStoryBookmarkCacheState(slug, eng.bookmarked);
+            }
             if (typeof eng.likeCount === "number") setLikesCount(eng.likeCount);
             setStory((prev) =>
               prev
@@ -226,16 +236,46 @@ function StoryDetailsContent() {
     };
   }, [slug]);
 
-  const handleBookmarkToggle = () => {
+  const handleBookmarkToggle = async () => {
     if (!story) return;
     if (!currentUser) {
       setAuthModalType("bookmark");
       setAuthModalOpen(true);
       return;
     }
-    const next = toggleStoryBookmark(story.slug);
-    setIsBookmarked(next);
-    setBookmarkToast(next ? `Saved "${story.title}" to your Library 📚` : `Removed "${story.title}" from Library`);
+    const prevBookmarked = isBookmarked;
+    const optimisticNext = !prevBookmarked;
+    setIsBookmarked(optimisticNext);
+    setStory((prev) =>
+      prev
+        ? {
+            ...prev,
+            stats: {
+              ...prev.stats,
+              bookmarks: Math.max(0, (prev.stats.bookmarks || 0) + (optimisticNext ? 1 : -1)),
+            },
+          }
+        : prev
+    );
+
+    const res = await toggleStoryBookmarkAuth(story.slug);
+    setIsBookmarked(res.isBookmarked);
+    if (typeof res.bookmarkCount === "number") {
+      setStory((prev) =>
+        prev
+          ? {
+              ...prev,
+              stats: {
+                ...prev.stats,
+                bookmarks: res.bookmarkCount!,
+              },
+            }
+          : prev
+      );
+    }
+    setBookmarkToast(
+      res.isBookmarked ? `Saved "${story.title}" to your Library 📚` : `Removed "${story.title}" from Library`
+    );
     setTimeout(() => setBookmarkToast(null), 3500);
   };
 

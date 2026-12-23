@@ -7,6 +7,7 @@ import {
   removeStoryBookmark,
   syncUserBookmarksWithServer,
 } from "@/lib/bookmarkStore";
+import { syncStoriesWithServer } from "@/lib/storyStore";
 import {
   getCurrentUser,
   UserSession,
@@ -174,7 +175,7 @@ export default function SavedLibraryPage() {
     if (user) {
       loadBookmarks();
       setIsLoading(true);
-      Promise.all([syncUserBookmarksWithServer(), fetchEnhancedLibrary()])
+      Promise.all([syncStoriesWithServer(), syncUserBookmarksWithServer(), fetchEnhancedLibrary()])
         .then(() => {
           loadBookmarks();
         })
@@ -1156,6 +1157,11 @@ export default function SavedLibraryPage() {
                           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                             <select
                               disabled={!canEditEnhanced}
+                              title={
+                                !canEditEnhanced
+                                  ? "Paid Tier feature (Supporter / Forge Plus / Forge Elite) — upgrade in /premium to customize reading status"
+                                  : "Update reading status"
+                              }
                               value={entry.readingStatus}
                               onChange={(e) =>
                                 callEnhancedApi(

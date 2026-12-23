@@ -14,7 +14,7 @@ import {
   UserSession,
   isUserAdmin,
 } from "@/lib/authStore";
-import { getBookmarkCount } from "@/lib/bookmarkStore";
+import { getBookmarkCount, syncUserBookmarksWithServer } from "@/lib/bookmarkStore";
 import {
   categorizeNotification,
   getNotificationHref,
@@ -77,6 +77,7 @@ export default function Navbar() {
 
       if (localUser) {
         fetchNotificationsForUser(localUser.id);
+        syncUserBookmarksWithServer().catch(() => {});
       } else {
         setNotifications([]);
         setUnreadNoticeCount(0);

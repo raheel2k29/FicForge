@@ -256,6 +256,7 @@ export async function DELETE(request: Request) {
       success: true,
       isBookmarked: false,
       storySlug,
+      bookmarkCount: exactCount,
     });
   } catch (error: any) {
     console.error("Prisma error in /api/library DELETE:", error);

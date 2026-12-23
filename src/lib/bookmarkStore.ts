@@ -81,9 +81,22 @@ export async function syncUserBookmarksWithServer(): Promise<string[]> {
  * Toggles bookmark status for a story directly in Neon PostgreSQL.
  * Requires an authenticated user session.
  */
+export function setStoryBookmarkCacheState(slug: string, bookmarked: boolean): void {
+  if (typeof window === "undefined" || !slug) return;
+  const user = getCurrentUser();
+  if (!user || !user.id) return;
+  const current = userBookmarksCache[user.id] || [];
+  const exists = current.includes(slug);
+  if (bookmarked && !exists) {
+    userBookmarksCache[user.id] = [slug, ...current];
+  } else if (!bookmarked && exists) {
+    userBookmarksCache[user.id] = current.filter((s) => s !== slug);
+  }
+}
+
 export async function toggleStoryBookmarkAuth(
   slug: string
-): Promise<{ success: boolean; isBookmarked: boolean; requiresAuth?: boolean }> {
+): Promise<{ success: boolean; isBookmarked: boolean; bookmarkCount?: number; requiresAuth?: boolean }> {
   if (typeof window === "undefined" || !slug) {
     return { success: false, isBookmarked: false };
   }
@@ -105,9 +118,11 @@ export async function toggleStoryBookmarkAuth(
   window.dispatchEvent(new Event("ficforge_bookmarks_updated"));
 
   // Server PostgreSQL Persistence
+  let serverCount: number | undefined;
+  let serverState = nextState;
   try {
     if (nextState) {
-      await fetch("/api/library", {
+      const res = await fetch("/api/library", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -117,17 +132,23 @@ export async function toggleStoryBookmarkAuth(
           storySlug: slug,
         }),
       });
+      const data = await res.json().catch(() => null);
+      if (data && typeof data.bookmarkCount === "number") serverCount = data.bookmarkCount;
+      if (data && typeof data.isBookmarked === "boolean") serverState = data.isBookmarked;
     } else {
-      await fetch(
+      const res = await fetch(
         `/api/library?userId=${encodeURIComponent(user.id)}&storySlug=${encodeURIComponent(slug)}`,
         { method: "DELETE" }
       );
+      const data = await res.json().catch(() => null);
+      if (data && typeof data.bookmarkCount === "number") serverCount = data.bookmarkCount;
+      if (data && typeof data.isBookmarked === "boolean") serverState = data.isBookmarked;
     }
   } catch (err) {
     console.error("Failed to sync bookmark mutation with PostgreSQL:", err);
   }
 
-  return { success: true, isBookmarked: nextState };
+  return { success: true, isBookmarked: serverState, bookmarkCount: serverCount };
 }
 
 /**
