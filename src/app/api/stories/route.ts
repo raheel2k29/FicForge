@@ -150,7 +150,7 @@ export async function GET(request: Request) {
             warnings: (s.isExplicit18Plus || s.rating === "EXPLICIT") ? ["Explicit Content"] : [],
             pairings: [],
             characters: [],
-            general: ["Serialized", "Popular"],
+            general: [],
           },
           updatedAt: s.updatedAt ? new Date(s.updatedAt).toLocaleDateString() : "Recently",
           chapters: s.chapters.map((ch) =>
@@ -260,7 +260,7 @@ export async function GET(request: Request) {
               warnings: (s.isExplicit18Plus || s.rating === "EXPLICIT") ? ["Explicit Content"] : [],
               pairings: [],
               characters: [],
-              general: ["Serialized", "Popular"],
+              general: [],
             },
             updatedAt: s.updatedAt ? new Date(s.updatedAt).toLocaleDateString() : "Recently",
             chapters: s.chapters.map((ch) =>
@@ -471,6 +471,97 @@ export async function POST(request: Request) {
         bookmarkCount: 0,
       },
     });
+
+    // Persist Story Tags (warnings, pairings, characters, general) to PostgreSQL
+    if (story.tags && typeof story.tags === "object") {
+      const tagEntries: { name: string; type: "GENERAL" | "WARNING" | "CHARACTER" | "RELATIONSHIP" }[] = [];
+      const addList = (arr: unknown, type: "GENERAL" | "WARNING" | "CHARACTER" | "RELATIONSHIP") => {
+        if (!Array.isArray(arr)) return;
+        for (const item of arr) {
+          const clean = String(item || "").trim();
+          if (clean) tagEntries.push({ name: clean, type });
+        }
+      };
+      addList(story.tags.general, "GENERAL");
+      addList(story.tags.warnings, "WARNING");
+      addList(story.tags.characters, "CHARACTER");
+      addList(story.tags.pairings, "RELATIONSHIP");
+
+      await prisma.storyTag.deleteMany({ where: { storyId: dbStory.id } });
+      const seenSlugs = new Set<string>();
+      for (const entry of tagEntries) {
+        const tagSlug = entry.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        if (!tagSlug || seenSlugs.has(tagSlug)) continue;
+        seenSlugs.add(tagSlug);
+        try {
+          const tagRecord = await prisma.tag.upsert({
+            where: { slug: tagSlug },
+            create: { name: entry.name, slug: tagSlug, type: entry.type },
+            update: {},
+          });
+          await prisma.storyTag.upsert({
+            where: { storyId_tagId: { storyId: dbStory.id, tagId: tagRecord.id } },
+            create: { storyId: dbStory.id, tagId: tagRecord.id },
+            update: {},
+          });
+        } catch {
+          // Handle unique name collision gracefully
+          const existingByName = await prisma.tag.findFirst({
+            where: { name: { equals: entry.name, mode: "insensitive" } },
+          });
+          if (existingByName) {
+            await prisma.storyTag.upsert({
+              where: { storyId_tagId: { storyId: dbStory.id, tagId: existingByName.id } },
+              create: { storyId: dbStory.id, tagId: existingByName.id },
+              update: {},
+            }).catch(() => {});
+          }
+        }
+      }
+    }
+
+    // Persist Story Genres to PostgreSQL
+    if (Array.isArray(story.genres)) {
+      await prisma.storyGenre.deleteMany({ where: { storyId: dbStory.id } });
+      for (const g of story.genres) {
+        const cleanGenre = String(g || "").trim();
+        const genreSlug = cleanGenre.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        if (!cleanGenre || !genreSlug) continue;
+        try {
+          const genreRecord = await prisma.genre.upsert({
+            where: { slug: genreSlug },
+            create: { name: cleanGenre, slug: genreSlug },
+            update: {},
+          });
+          await prisma.storyGenre.upsert({
+            where: { storyId_genreId: { storyId: dbStory.id, genreId: genreRecord.id } },
+            create: { storyId: dbStory.id, genreId: genreRecord.id },
+            update: {},
+          });
+        } catch {}
+      }
+    }
+
+    // Persist Story Fandom to PostgreSQL
+    if (typeof story.fandom === "string" && story.fandom.trim()) {
+      const cleanFandom = story.fandom.trim();
+      const fandomSlug = cleanFandom.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      if (fandomSlug) {
+        await prisma.storyFandom.deleteMany({ where: { storyId: dbStory.id } });
+        try {
+          const fandomRecord = await prisma.fandom.upsert({
+            where: { slug: fandomSlug },
+            create: { name: cleanFandom, slug: fandomSlug },
+            update: {},
+          });
+          await prisma.storyFandom.upsert({
+            where: { storyId_fandomId: { storyId: dbStory.id, fandomId: fandomRecord.id } },
+            create: { storyId: dbStory.id, fandomId: fandomRecord.id },
+            update: {},
+          });
+        } catch {}
+      }
+    }
 
     // Save/sync chapters directly to PostgreSQL
     // Paid / Fast Pass is strictly eligible ONLY for Original + Explicit (18+), and Chapter 1 is ALWAYS Free & Unlocked.
