@@ -178,6 +178,32 @@ function StoryDetailsContent() {
           }
         })
         .catch(console.warn);
+
+      fetch(`/api/stories/engage?slug=${encodeURIComponent(slug)}`, {
+        cache: "no-store",
+        credentials: "include",
+      })
+        .then((r) => r.json())
+        .then((eng) => {
+          if (eng?.success) {
+            setHasLiked(Boolean(eng.liked));
+            if (typeof eng.likeCount === "number") setLikesCount(eng.likeCount);
+            setStory((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    stats: {
+                      ...prev.stats,
+                      views: typeof eng.viewCount === "number" ? eng.viewCount : prev.stats.views,
+                      likes: typeof eng.likeCount === "number" ? eng.likeCount : prev.stats.likes,
+                      bookmarks: typeof eng.bookmarkCount === "number" ? eng.bookmarkCount : prev.stats.bookmarks,
+                    },
+                  }
+                : prev
+            );
+          }
+        })
+        .catch(() => {});
     }
 
     const handleBookmarksChange = () => {
@@ -270,18 +296,38 @@ function StoryDetailsContent() {
     );
   }
 
-  const handleLikeToggle = () => {
+  const handleLikeToggle = async () => {
     if (!currentUser) {
       setAuthModalType("like");
       setAuthModalOpen(true);
       return;
     }
-    if (hasLiked) {
-      setLikesCount((prev) => prev - 1);
-      setHasLiked(false);
-    } else {
-      setLikesCount((prev) => prev + 1);
-      setHasLiked(true);
+    if (!story) return;
+
+    const prevLiked = hasLiked;
+    const prevCount = likesCount;
+    setHasLiked(!prevLiked);
+    setLikesCount(prevLiked ? Math.max(0, prevCount - 1) : prevCount + 1);
+
+    try {
+      const res = await fetch("/api/stories/engage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "TOGGLE_LIKE", slug: story.slug }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setHasLiked(Boolean(data.liked));
+        if (typeof data.likeCount === "number") {
+          setLikesCount(data.likeCount);
+        }
+      } else {
+        setHasLiked(prevLiked);
+        setLikesCount(prevCount);
+      }
+    } catch {
+      setHasLiked(prevLiked);
+      setLikesCount(prevCount);
     }
   };
 

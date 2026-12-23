@@ -65,6 +65,7 @@ model User {
   badges                 UserBadge[]
   emailPreference        EmailPreference?
   passwordResetTokens    PasswordResetToken[]
+  storyLikes             StoryLike[]
 }
 
 model AuthorFollow {
@@ -162,6 +163,7 @@ model Story {
   analytics             StoryAnalytics?
   spotlights            SpotlightPromotion[]
   collaborators         StoryCollaborator[]
+  likes                 StoryLike[]
 
   createdAt             DateTime            @default(now())
   updatedAt             DateTime            @updatedAt
@@ -437,6 +439,18 @@ model ReadingHistory {
   lastReadAt        DateTime @default(now())
 
   @@unique([userId, storyId])
+}
+
+model StoryLike {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storyId   String
+  story     Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, storyId])
+  @@index([storyId])
 }
 
 model Comment {

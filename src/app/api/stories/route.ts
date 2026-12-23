@@ -452,9 +452,6 @@ export async function POST(request: Request) {
         monetizationMode: resolvedMode,
         chapterPriceSparks: Math.max(MIN_FAST_PASS_SPARKS, Math.floor(resolvedStoryPrice)),
         status: story.status === "COMPLETED" ? "COMPLETED" : "ONGOING",
-        viewCount: story.stats?.views || 100,
-        likeCount: story.stats?.likes || 10,
-        bookmarkCount: story.stats?.bookmarks || 5,
       },
       create: {
         id: story.id || `story-${story.slug}`,
@@ -469,9 +466,9 @@ export async function POST(request: Request) {
         monetizationMode: resolvedMode,
         chapterPriceSparks: Math.max(MIN_FAST_PASS_SPARKS, Math.floor(resolvedStoryPrice)),
         status: story.status === "COMPLETED" ? "COMPLETED" : "ONGOING",
-        viewCount: story.stats?.views || 100,
-        likeCount: story.stats?.likes || 10,
-        bookmarkCount: story.stats?.bookmarks || 5,
+        viewCount: 0,
+        likeCount: 0,
+        bookmarkCount: 0,
       },
     });
 

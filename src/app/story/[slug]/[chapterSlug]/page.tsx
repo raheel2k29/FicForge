@@ -294,6 +294,16 @@ function ChapterReaderContent() {
     if (!slug || !chapterSlug) return;
 
     if (typeof window !== "undefined") {
+      const readKey = `ficforge_read_recorded_${slug}`;
+      if (!sessionStorage.getItem(readKey)) {
+        sessionStorage.setItem(readKey, "1");
+        fetch("/api/stories/engage", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "RECORD_READ", slug }),
+        }).catch(() => {});
+      }
+
       const savedDraft = sessionStorage.getItem(`ficforge_comment_draft_${slug}_${chapterSlug}`);
       if (savedDraft) {
         setCommentText(savedDraft);
