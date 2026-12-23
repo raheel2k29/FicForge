@@ -49,11 +49,14 @@ export async function GET(req: NextRequest) {
       update: {},
     });
 
-    return NextResponse.json({
-      success: true,
-      preferences,
-      smtpConfigured: isSmtpConfigured(),
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        preferences,
+        smtpConfigured: isSmtpConfigured(),
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (error: any) {
     return NextResponse.json(
       { success: false, message: error?.message || "Failed to load email preferences." },

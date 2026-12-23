@@ -123,6 +123,7 @@ export default function AccountPage() {
     notifyMarketingDigest: false,
   });
   const [savingEmailPrefKey, setSavingEmailPrefKey] = useState<string | null>(null);
+  const [emailPrefFeedback, setEmailPrefFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const fetchFollowingAuthors = async () => {
     try {
@@ -285,7 +286,7 @@ export default function AccountPage() {
         });
         fetchUserNotifications(user.id);
         fetchFollowingAuthors();
-        fetch("/api/email-preferences", { cache: "no-store" })
+        fetch("/api/email-preferences", { cache: "no-store", credentials: "include" })
           .then((r) => r.json())
           .then((d) => {
             if (d?.success && d.preferences) {
@@ -1826,6 +1827,17 @@ export default function AccountPage() {
                           Control which emails FicForge sends to <span className="text-slate-200 font-mono">{currentUser.email}</span>. Security, password reset, and support ticket replies are always sent.
                         </p>
                       </div>
+                      {emailPrefFeedback && (
+                        <span
+                          className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                            emailPrefFeedback.type === "success"
+                              ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                              : "bg-red-500/20 text-red-300 border border-red-500/30"
+                          }`}
+                        >
+                          {emailPrefFeedback.text}
+                        </span>
+                      )}
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1865,12 +1877,40 @@ export default function AccountPage() {
                             onClick={async () => {
                               const nextVal = !enabled;
                               setSavingEmailPrefKey(item.key);
+                              setEmailPrefFeedback(null);
                               setEmailPrefs((prev) => ({ ...prev, [item.key]: nextVal }));
                               try {
-                                await fetch("/api/email-preferences", {
+                                const res = await fetch("/api/email-preferences", {
                                   method: "PATCH",
                                   headers: { "Content-Type": "application/json" },
+                                  credentials: "include",
                                   body: JSON.stringify({ [item.key]: nextVal }),
+                                });
+                                const data = await res.json().catch(() => null);
+                                if (!res.ok || !data?.success) {
+                                  setEmailPrefs((prev) => ({ ...prev, [item.key]: enabled }));
+                                  setEmailPrefFeedback({
+                                    type: "error",
+                                    text: data?.message || "Failed to save preference.",
+                                  });
+                                } else {
+                                  if (data.preferences) {
+                                    setEmailPrefs({
+                                      notifyNewStoryFromFollowed: Boolean(data.preferences.notifyNewStoryFromFollowed),
+                                      notifyChapterUnlock: Boolean(data.preferences.notifyChapterUnlock),
+                                      notifyCommentsAndReplies: Boolean(data.preferences.notifyCommentsAndReplies),
+                                      notifySparksAndTips: Boolean(data.preferences.notifySparksAndTips),
+                                      notifyMarketingDigest: Boolean(data.preferences.notifyMarketingDigest),
+                                    });
+                                  }
+                                  setEmailPrefFeedback({ type: "success", text: "Saved" });
+                                  setTimeout(() => setEmailPrefFeedback(null), 2500);
+                                }
+                              } catch {
+                                setEmailPrefs((prev) => ({ ...prev, [item.key]: enabled }));
+                                setEmailPrefFeedback({
+                                  type: "error",
+                                  text: "Network error saving preference.",
                                 });
                               } finally {
                                 setSavingEmailPrefKey(null);
