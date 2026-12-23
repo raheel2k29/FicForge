@@ -120,11 +120,11 @@ function ChapterReaderContent() {
   // Engagement States
   const [isBookmarked, setIsBookmarked] = useState(false);
   const [reactions, setReactions] = useState<{ [key: string]: number }>({
-    "🔥": 42,
-    "❤️": 28,
-    "😭": 12,
-    "🤯": 19,
-    "👏": 35,
+    "🔥": 0,
+    "❤️": 0,
+    "😭": 0,
+    "🤯": 0,
+    "👏": 0,
   });
   const [userReaction, setUserReaction] = useState<string | null>(null);
 
@@ -260,34 +260,7 @@ function ChapterReaderContent() {
     target: "comment",
   });
 
-  const [commentsList, setCommentsList] = useState<any[]>([
-    {
-      id: "c1",
-      user: "LyraReader",
-      avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=120&q=80",
-      content: "The imagery of the Ember Spire was chilling! Vael's introduction gave me goosebumps.",
-      createdAt: "2 hours ago",
-      isSpoiler: false,
-      isRemoved: false,
-      isFlagged: false,
-      likesCount: 5,
-      isLiked: false,
-      replies: [],
-    },
-    {
-      id: "c2",
-      user: "ShadowScribe",
-      avatar: "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=120&q=80",
-      content: "Wait, so the Grand Archive was already destroyed? That means the seventh vault is their only hope!",
-      createdAt: "5 hours ago",
-      isSpoiler: true,
-      isRemoved: false,
-      isFlagged: false,
-      likesCount: 2,
-      isLiked: false,
-      replies: [],
-    },
-  ]);
+  const [commentsList, setCommentsList] = useState<any[]>([]);
 
   // Fetch comments from database & restore unsaved draft
   useEffect(() => {
