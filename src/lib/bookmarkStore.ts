@@ -4,6 +4,7 @@ import { StoryData } from "@/data/mockStories";
 
 // In-memory runtime cache for authenticated user bookmarks, synchronized with PostgreSQL
 const userBookmarksCache: Record<string, string[]> = {};
+const userBookmarkedStoriesCache: Record<string, StoryData[]> = {};
 
 /**
  * Wipe all legacy browser storage keys (Universal Purge)
@@ -49,23 +50,27 @@ export function isStoryBookmarked(slug: string): boolean {
 /**
  * Synchronizes user bookmarks with the Neon PostgreSQL database.
  */
-export async function syncUserBookmarksWithServer(): Promise<string[]> {
+export async function syncUserBookmarksWithServer(explicitUserId?: string): Promise<string[]> {
   cleanupLegacyBookmarks();
 
   if (typeof window === "undefined") return [];
 
   const user = getCurrentUser();
-  if (!user || !user.id) return [];
+  const targetUserId = explicitUserId || user?.id;
+  if (!targetUserId) return [];
 
   try {
-    const res = await fetch(`/api/library?userId=${encodeURIComponent(user.id)}`, {
+    const res = await fetch(`/api/library?userId=${encodeURIComponent(targetUserId)}`, {
       cache: "no-store",
     });
 
     if (res.ok) {
       const data = await res.json();
+      if (Array.isArray(data.stories)) {
+        userBookmarkedStoriesCache[targetUserId] = data.stories;
+      }
       if (Array.isArray(data.slugs)) {
-        userBookmarksCache[user.id] = data.slugs;
+        userBookmarksCache[targetUserId] = data.slugs;
         window.dispatchEvent(new Event("ficforge_bookmarks_updated"));
         return data.slugs;
       }
@@ -74,7 +79,7 @@ export async function syncUserBookmarksWithServer(): Promise<string[]> {
     console.warn("Could not sync bookmarks with PostgreSQL:", err);
   }
 
-  return userBookmarksCache[user.id] || [];
+  return userBookmarksCache[targetUserId] || [];
 }
 
 /**
@@ -214,8 +219,16 @@ export function getBookmarkedStories(): StoryData[] {
   const user = getCurrentUser();
   if (!user || !user.id) return [];
 
+  const cachedStories = userBookmarkedStoriesCache[user.id];
   const slugs = getBookmarkedSlugs();
   const allStories = getAllStories();
+
+  if (Array.isArray(cachedStories) && cachedStories.length > 0) {
+    const cachedBySlug = new Map(cachedStories.map((s) => [s.slug, s]));
+    return slugs
+      .map((slug) => cachedBySlug.get(slug) || allStories[slug])
+      .filter(Boolean) as StoryData[];
+  }
 
   return slugs
     .map((slug) => allStories[slug])

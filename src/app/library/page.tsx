@@ -189,7 +189,11 @@ export default function SavedLibraryPage() {
       setCurrentUser(updatedUser);
       if (updatedUser) {
         loadBookmarks();
-        fetchEnhancedLibrary();
+        Promise.all([
+          syncStoriesWithServer(),
+          syncUserBookmarksWithServer(updatedUser.id),
+          fetchEnhancedLibrary(),
+        ]).then(loadBookmarks);
       } else {
         setSavedStories([]);
         setEnhancedEntries([]);
@@ -786,7 +790,11 @@ export default function SavedLibraryPage() {
                     type="button"
                     onClick={() => {
                       setIsLoading(true);
-                      Promise.all([syncUserBookmarksWithServer(), fetchEnhancedLibrary()])
+                      Promise.all([
+                        syncStoriesWithServer(),
+                        syncUserBookmarksWithServer(),
+                        fetchEnhancedLibrary(),
+                      ])
                         .then(loadBookmarks)
                         .finally(() => {
                           setIsLoading(false);

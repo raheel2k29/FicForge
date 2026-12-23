@@ -100,6 +100,9 @@ export default function Navbar() {
               saveLocalAuthState(data.user);
               setCurrentUser(data.user);
               fetchNotificationsForUser(data.user.id);
+              syncUserBookmarksWithServer(data.user.id).catch(() => {});
+            } else if (getBookmarkCount() === 0) {
+              syncUserBookmarksWithServer(data.user.id).catch(() => {});
             }
           } else {
             if (localUser) {
