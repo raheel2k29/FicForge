@@ -214,15 +214,24 @@ export function loginUser(email: string, usernameOrName?: string): UserSession {
   return session;
 }
 
-export async function loginUserAsync(email: string, name?: string): Promise<UserSession> {
-  const fallbackUsername = email.split("@")[0].replace(/[^a-zA-Z0-9_]/g, "_");
-  const username = name?.trim().replace(/\s+/g, "_") || fallbackUsername;
+export async function loginUserAsync(
+  identifier: string,
+  options?: { username?: string; password?: string; isRegister?: boolean }
+): Promise<UserSession> {
+  const cleanId = identifier.trim();
+  const isEmail = cleanId.includes("@");
+  const payload = {
+    email: isEmail ? cleanId : "",
+    username: options?.username?.trim() || (!isEmail ? cleanId.replace(/^@/, "") : ""),
+    password: options?.password || "",
+    isRegister: Boolean(options?.isRegister),
+  };
 
   const res = await fetch("/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
-    body: JSON.stringify({ email, username }),
+    body: JSON.stringify(payload),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data?.user) {

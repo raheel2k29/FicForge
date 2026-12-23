@@ -36,12 +36,15 @@ function LoginContent() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) return;
+    if (!email.trim() || !password) {
+      setLoginError({ message: "Please enter both your email/username and password." });
+      return;
+    }
 
     setLoginError(null);
     setIsLoading(true);
     try {
-      await loginUserAsync(email.trim());
+      await loginUserAsync(email.trim(), { password });
       window.location.href = redirectUrl;
     } catch (err: any) {
       setLoginError({

@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { setServerSessionCookie, SessionPayload, isStaffRole } from "@/lib/session";
 import { mapDbTierToSessionTier } from "@/lib/commerce";
-import { verifyPassword, verifyMasterKey } from "@/lib/password";
+import { hashPassword, verifyPassword, verifyMasterKey } from "@/lib/password";
+import { sendFicForgeEmail } from "@/lib/mailer";
+import { welcomeAccountTemplate } from "@/lib/emailTemplates";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const { email, username, adminKey, password, isDemo, isAdmin } = body;
+    const { email, username, adminKey, password, isDemo, isAdmin, isRegister } = body;
 
     let targetEmail = email?.trim() || "";
     let targetUsername = username?.trim() || "";
@@ -145,22 +147,12 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Handle 1-Click Standard Demo Profile (Non-privileged Creator/Reader only)
-    if (isDemo || (!targetEmail && !targetUsername)) {
+    // Standard, Demo, or Registration Flow
+    let dbUser = null;
+
+    if (isDemo) {
       targetEmail = "valerius@ficforge.org";
       targetUsername = "valerius_f";
-    } else {
-      if (!targetUsername && targetEmail) {
-        targetUsername = targetEmail.split("@")[0].replace(/[^a-zA-Z0-9_]/g, "_");
-      }
-      if (!targetEmail && targetUsername) {
-        targetEmail = `${targetUsername}@ficforge.org`;
-      }
-    }
-
-    // Upsert or fetch user in PostgreSQL database via Prisma
-    let dbUser = null;
-    try {
       dbUser = await prisma.user.findFirst({
         where: {
           OR: [
@@ -171,18 +163,6 @@ export async function POST(req: NextRequest) {
         include: { profile: true, wallet: true, membership: true },
       });
 
-      // Block signing into a privileged Staff/Admin account via the standard non-admin login endpoint
-      if (dbUser && isStaffRole(dbUser.role)) {
-        return NextResponse.json(
-          {
-            success: false,
-            message:
-              "Staff and Administrator accounts cannot sign in here. Please authenticate at /admin/login with your Security Key.",
-          },
-          { status: 403 }
-        );
-      }
-
       if (!dbUser) {
         dbUser = await prisma.user.create({
           data: {
@@ -192,7 +172,7 @@ export async function POST(req: NextRequest) {
             isVerified: true,
             profile: {
               create: {
-                displayName: targetUsername === "valerius_f" ? "Valerius Frost" : targetUsername,
+                displayName: "Valerius Frost",
                 bio: "Story author and avid fanfiction reader on FicForge.",
                 avatarUrl:
                   "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
@@ -210,8 +190,137 @@ export async function POST(req: NextRequest) {
           include: { profile: true, wallet: true, membership: true },
         });
       }
-    } catch (dbErr) {
-      console.warn("PostgreSQL user upsert notice:", dbErr);
+    } else if (isRegister) {
+      const cleanEmail = targetEmail.toLowerCase();
+      const cleanUsername = targetUsername.replace(/[^a-zA-Z0-9_]/g, "");
+      const rawPassword = typeof password === "string" ? password : "";
+
+      if (!cleanEmail || !cleanEmail.includes("@") || !cleanUsername || cleanUsername.length < 3) {
+        return NextResponse.json(
+          { success: false, message: "Valid email and username (min 3 characters, letters/numbers/underscore) are required." },
+          { status: 400 }
+        );
+      }
+      if (rawPassword.length < 8) {
+        return NextResponse.json(
+          { success: false, message: "Password must be at least 8 characters long." },
+          { status: 400 }
+        );
+      }
+
+      const existing = await prisma.user.findFirst({
+        where: {
+          OR: [
+            { email: { equals: cleanEmail, mode: "insensitive" } },
+            { username: { equals: cleanUsername, mode: "insensitive" } },
+          ],
+        },
+        select: { id: true },
+      });
+      if (existing) {
+        return NextResponse.json(
+          { success: false, message: "An account with this email or username already exists. Please sign in." },
+          { status: 409 }
+        );
+      }
+
+      const passwordHash = hashPassword(rawPassword);
+      dbUser = await prisma.user.create({
+        data: {
+          email: cleanEmail,
+          username: cleanUsername,
+          passwordHash,
+          role: "CREATOR",
+          isVerified: true,
+          profile: {
+            create: {
+              displayName: cleanUsername,
+              bio: "Story author and reader on FicForge.",
+              avatarUrl:
+                "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+            },
+          },
+          wallet: {
+            create: {
+              balanceSparks: 0,
+              purchasedSparks: 0,
+              bonusSparks: 0,
+              earnedSparks: 0,
+            },
+          },
+        },
+        include: { profile: true, wallet: true, membership: true },
+      });
+
+      const welcomeTpl = welcomeAccountTemplate({ username: dbUser.username });
+      sendFicForgeEmail({
+        to: dbUser.email,
+        subject: welcomeTpl.subject,
+        html: welcomeTpl.html,
+        text: welcomeTpl.text,
+        sender: "SUPPORT",
+        category: "AUTH",
+        templateKey: "WELCOME_ACCOUNT",
+        userId: dbUser.id,
+        idempotencyKey: `welcome:${dbUser.id}`,
+      }).catch(() => {});
+    } else {
+      // Standard Sign In — strict identifier + password verification
+      const identifier = (targetEmail || targetUsername || "").trim().replace(/^@/, "");
+      const rawPassword = typeof password === "string" ? password : "";
+
+      if (!identifier || !rawPassword) {
+        return NextResponse.json(
+          { success: false, message: "Email/username and password are required." },
+          { status: 400 }
+        );
+      }
+
+      dbUser = await prisma.user.findFirst({
+        where: {
+          OR: [
+            { email: { equals: identifier, mode: "insensitive" } },
+            { username: { equals: identifier, mode: "insensitive" } },
+          ],
+        },
+        include: { profile: true, wallet: true, membership: true },
+      });
+
+      if (!dbUser) {
+        return NextResponse.json(
+          { success: false, message: "Invalid email/username or password." },
+          { status: 401 }
+        );
+      }
+
+      if (isStaffRole(dbUser.role)) {
+        return NextResponse.json(
+          {
+            success: false,
+            message:
+              "Staff and Administrator accounts cannot sign in here. Please authenticate at /admin/login with your Security Key.",
+          },
+          { status: 403 }
+        );
+      }
+
+      if (!dbUser.passwordHash) {
+        return NextResponse.json(
+          {
+            success: false,
+            message:
+              "This account does not have a password set yet. Please use Forgot Password on /reset-password to set one.",
+          },
+          { status: 401 }
+        );
+      }
+
+      if (!verifyPassword(rawPassword, dbUser.passwordHash)) {
+        return NextResponse.json(
+          { success: false, message: "Invalid email/username or password." },
+          { status: 401 }
+        );
+      }
     }
 
     // Tiered Account Suspension Check (Full Login Lock)

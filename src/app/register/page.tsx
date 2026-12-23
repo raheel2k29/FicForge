@@ -22,18 +22,29 @@ function RegisterContent() {
   const [password, setPassword] = useState("");
   const [agreeTerms, setAgreeTerms] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
+  const [registerError, setRegisterError] = useState<string | null>(null);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !username.trim()) return;
+    if (password.length < 8) {
+      setRegisterError("Password must be at least 8 characters long.");
+      return;
+    }
 
+    setRegisterError(null);
     setIsLoading(true);
     try {
-      await loginUserAsync(email.trim(), username.trim());
-    } catch (err) {
-      console.warn("Register sync notice:", err);
+      await loginUserAsync(email.trim(), {
+        username: username.trim(),
+        password,
+        isRegister: true,
+      });
+      window.location.href = redirectUrl;
+    } catch (err: any) {
+      setRegisterError(err?.message || "Failed to create account.");
+      setIsLoading(false);
     }
-    window.location.href = redirectUrl;
   };
 
   return (
@@ -87,6 +98,12 @@ function RegisterContent() {
               Choose your writer username and email to get started.
             </p>
           </div>
+
+          {registerError && (
+            <div className="mb-4 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-xs font-bold text-red-300">
+              {registerError}
+            </div>
+          )}
 
           <form onSubmit={handleRegister} className="space-y-4">
             <div>
