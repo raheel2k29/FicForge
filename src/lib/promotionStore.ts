@@ -77,7 +77,7 @@ export const DEFAULT_SPOTLIGHTS: SpotlightCampaign[] = [
 
 // In-memory runtime state authoritatively synchronized with Neon PostgreSQL
 let cachedCampaigns: SpotlightCampaign[] = [...DEFAULT_SPOTLIGHTS];
-let cachedPromoCredits: number = 11;
+let cachedPromoCredits: number = 0;
 
 /**
  * Wipe all legacy browser storage keys on startup (Universal Purge)

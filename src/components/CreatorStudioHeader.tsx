@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
-import { getPromoCredits } from "@/lib/promotionStore";
+import { getPromoCredits, syncSpotlightsWithServer } from "@/lib/promotionStore";
 import { getCurrentUser, UserSession } from "@/lib/authStore";
 import { STUDIO_LANGUAGES, StudioLangCode, useStudioI18n } from "@/lib/studioI18n";
 import {
@@ -24,13 +24,14 @@ interface CreatorStudioHeaderProps {
 
 export default function CreatorStudioHeader({ currentTab }: CreatorStudioHeaderProps) {
   const pathname = usePathname();
-  const [credits, setCredits] = useState(2);
+  const [credits, setCredits] = useState(0);
   const [user, setUser] = useState<UserSession | null>(null);
   const { lang, dir, setLang, t } = useStudioI18n();
 
   useEffect(() => {
     setUser(getCurrentUser());
     setCredits(getPromoCredits());
+    syncSpotlightsWithServer().catch(() => {});
 
     const handleUpdate = () => {
       setCredits(getPromoCredits());

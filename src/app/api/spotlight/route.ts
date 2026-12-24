@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getServerSession, isStaffRole } from "@/lib/session";
+import { resolveDbUser } from "@/lib/walletHelper";
 import { INITIAL_CANONICAL_SPOTLIGHTS } from "@/lib/serverStore";
 import { mockStories } from "@/data/mockStories";
 
 export async function GET() {
   try {
+    const session = await getServerSession();
+    const dbUser = await resolveDbUser(session);
     const dbPromotions = await prisma.spotlightPromotion.findMany({
       include: {
         story: {
@@ -57,11 +61,15 @@ export async function GET() {
 
       const active = campaigns.filter((c) => c.status === "ACTIVE");
 
-      // Fetch live promo credits from PostgreSQL
-      const membership = await prisma.platformMembership.findFirst({
-        where: { user: { username: "valerius_f" } },
-      });
-      const promoCredits = membership?.promoCreditsBalance ?? 11;
+      // Fetch live promo credits for the authenticated user (0 if logged out or no membership)
+      let promoCredits = 0;
+      if (dbUser) {
+        const membership = await prisma.platformMembership.findUnique({
+          where: { userId: dbUser.id },
+          select: { promoCreditsBalance: true },
+        });
+        promoCredits = membership?.promoCreditsBalance ?? 0;
+      }
 
       return NextResponse.json(
         {
@@ -101,39 +109,29 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const session = await getServerSession();
+    const dbUser = await resolveDbUser(session);
+    if (!dbUser) {
+      return NextResponse.json(
+        { success: false, message: "Authentication required." },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
     const { action, storySlug, days = 1, creditsSpent, campaignId } = body;
     const finalCredits = creditsSpent ? Number(creditsSpent) : Math.max(2, Number(days) * 2);
+    const creator = dbUser;
 
-    // Ensure default creator exists in database
-    let creator = await prisma.user.findFirst({
-      where: {
-        OR: [{ username: "valerius_f" }, { email: "creator@ficforge.org" }],
-      },
-    });
-
-    if (!creator) {
-      creator = await prisma.user.create({
-        data: {
-          id: "user-creator-demo",
-          email: "creator@ficforge.org",
-          username: "valerius_f",
-          role: "CREATOR",
-          isVerified: true,
-          profile: {
-            create: {
-              displayName: "Valerius Frost",
-              bio: "Author of high fantasy, space opera & serialized epics. Writing across multiple worlds.",
-              avatarUrl: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
-            },
-          },
-        },
-      });
-    }
-
-    // 0. SET CREDITS
+    // 0. SET CREDITS (Staff only)
     if (action === "set_credits") {
-      const amount = Number(body.credits) || 0;
+      if (!isStaffRole(dbUser.role)) {
+        return NextResponse.json(
+          { success: false, message: "Forbidden: Staff privileges required." },
+          { status: 403 }
+        );
+      }
+      const amount = Math.max(0, Number(body.credits) || 0);
       let membership = await prisma.platformMembership.findFirst({
         where: { userId: creator.id },
       });
@@ -226,18 +224,25 @@ export async function POST(request: Request) {
       }
 
       // Deduct promo credits in PostgreSQL
-      let updatedCredits = 11;
-      const membership = await prisma.platformMembership.findFirst({
+      let updatedCredits = 0;
+      const membership = await prisma.platformMembership.findUnique({
         where: { userId: creator.id },
       });
-      if (membership) {
-        const nextCredits = Math.max(0, membership.promoCreditsBalance - finalCredits);
-        await prisma.platformMembership.update({
-          where: { id: membership.id },
-          data: { promoCreditsBalance: nextCredits },
-        });
-        updatedCredits = nextCredits;
+      if (!membership || membership.promoCreditsBalance < finalCredits) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Insufficient Spotlight Credits (${membership?.promoCreditsBalance ?? 0} available, ${finalCredits} required).`,
+          },
+          { status: 400 }
+        );
       }
+      const nextCredits = Math.max(0, membership.promoCreditsBalance - finalCredits);
+      await prisma.platformMembership.update({
+        where: { id: membership.id },
+        data: { promoCreditsBalance: nextCredits },
+      });
+      updatedCredits = nextCredits;
 
       const returnMsg = isExplicit
         ? `This story is rated Explicit (18+). Per platform safety guidelines, it has been placed in the Admin Review Queue and will go live once verified by a moderator.`
@@ -254,6 +259,12 @@ export async function POST(request: Request) {
 
     // 2. APPROVE SPOTLIGHT (ADMIN)
     if (action === "approve") {
+      if (!isStaffRole(dbUser.role)) {
+        return NextResponse.json(
+          { success: false, message: "Forbidden: Staff privileges required." },
+          { status: 403 }
+        );
+      }
       let target = await prisma.spotlightPromotion.findFirst({
         where: {
           OR: [
@@ -287,6 +298,12 @@ export async function POST(request: Request) {
 
     // 3. REJECT SPOTLIGHT (ADMIN)
     if (action === "reject") {
+      if (!isStaffRole(dbUser.role)) {
+        return NextResponse.json(
+          { success: false, message: "Forbidden: Staff privileges required." },
+          { status: 403 }
+        );
+      }
       let target = await prisma.spotlightPromotion.findFirst({
         where: {
           OR: [
