@@ -1,6 +1,7 @@
 import { Metadata } from "next";
 import Link from "next/link";
 import { Copyright, Mail, ArrowRight, FileText } from "lucide-react";
+import DmcaSubmissionForm from "@/components/DmcaSubmissionForm";
 
 export const metadata: Metadata = {
   title: "DMCA and Copyright Policy — FicForge",
@@ -98,7 +99,7 @@ export default function DmcaPolicyPage() {
               <h2 className="text-lg font-black text-white">Copyright Takedown Notice</h2>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Send this signed notice to the designated agent (<strong className="text-white">dmca@ficforge.org</strong>). Provide a usable address for each item you want removed.
+              Submit the form below or send this signed notice to the designated agent (<strong className="text-white">moderation@ficforge.org</strong>). Provide a usable address for each item you want removed.
             </p>
             <ul className="list-disc pl-5 space-y-1.5 text-xs text-slate-300">
               <li>Your full legal name and organization, if applicable</li>
@@ -123,7 +124,7 @@ export default function DmcaPolicyPage() {
               <h2 className="text-lg font-black text-white">Copyright Counter Notice</h2>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Send this signed notice to the designated agent (<strong className="text-white">dmca@ficforge.org</strong>). FicForge sends a copy, including your contact details, to the original complainant if the counter notice meets the requirements.
+              Submit the Counter Notice form below or send this signed notice to the designated agent (<strong className="text-white">moderation@ficforge.org</strong>). FicForge sends a copy, including your contact details, to the original complainant if the counter notice meets the requirements.
             </p>
             <ul className="list-disc pl-5 space-y-1.5 text-xs text-slate-300">
               <li>Your full legal name and FicForge username</li>
@@ -142,12 +143,14 @@ export default function DmcaPolicyPage() {
           </section>
         </div>
 
+        <DmcaSubmissionForm />
+
         <footer className="flex flex-wrap gap-3">
           <a
-            href="mailto:dmca@ficforge.org?subject=DMCA%20Copyright%20Notice%20-%20FicForge"
+            href="mailto:moderation@ficforge.org?subject=DMCA%20Copyright%20Notice%20-%20FicForge"
             className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] px-4 py-2.5 text-xs font-black text-white shadow-lg hover:opacity-95 transition-all"
           >
-            <Mail className="h-3.5 w-3.5" /> Email dmca@ficforge.org
+            <Mail className="h-3.5 w-3.5" /> Email moderation@ficforge.org
           </a>
           <Link
             href="/support"

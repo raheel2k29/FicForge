@@ -10,6 +10,7 @@ export async function POST(request: NextRequest) {
       storySlug,
       storyTitle,
       chapterSlug,
+      allegedInfringingUrls,
       claimantName,
       claimantEmail,
       reason,
@@ -27,14 +28,18 @@ export async function POST(request: NextRequest) {
     }
 
     // Build the story / chapter reference URL
-    const targetUrl = chapterSlug
-      ? `https://ficforge.org/story/${storySlug}/${chapterSlug}`
-      : `https://ficforge.org/story/${storySlug}`;
+    const targetUrl =
+      (typeof allegedInfringingUrls === "string" && allegedInfringingUrls.trim()) ||
+      (chapterSlug
+        ? `https://ficforge.org/story/${storySlug}/${chapterSlug}`
+        : storySlug
+        ? `https://ficforge.org/story/${storySlug}`
+        : "https://ficforge.org");
 
     // Format the complaint description
     const fullDescription = [
       `[Category: ${reason || "GENERAL_REPORT"}]`,
-      `Target Story: "${storyTitle || storySlug}"`,
+      storyTitle || storySlug ? `Target Story: "${storyTitle || storySlug}"` : null,
       originalWorkUrl ? `Original Work Reference: ${originalWorkUrl}` : null,
       `Claimant Statement: ${description}`,
     ]
