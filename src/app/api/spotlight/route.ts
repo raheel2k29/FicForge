@@ -61,14 +61,44 @@ export async function GET() {
 
       const active = campaigns.filter((c) => c.status === "ACTIVE");
 
-      // Fetch live promo credits for the authenticated user (0 if logged out or no membership)
+      // Fetch live promo credits & credit activity for the authenticated user (0 if logged out or no membership)
       let promoCredits = 0;
+      let membershipTier = "FREE";
+      let creditHistory: {
+        id: string;
+        storyTitle: string;
+        creditsDelta: number;
+        actionLabel: string;
+        status: string;
+        createdAt: string;
+      }[] = [];
+
       if (dbUser) {
-        const membership = await prisma.platformMembership.findUnique({
-          where: { userId: dbUser.id },
-          select: { promoCreditsBalance: true },
-        });
+        const [membership, userPromos] = await Promise.all([
+          prisma.platformMembership.findUnique({
+            where: { userId: dbUser.id },
+            select: { promoCreditsBalance: true, tier: true },
+          }),
+          prisma.spotlightPromotion.findMany({
+            where: { userId: dbUser.id },
+            include: { story: { select: { title: true } } },
+            orderBy: { createdAt: "desc" },
+            take: 20,
+          }),
+        ]);
         promoCredits = membership?.promoCreditsBalance ?? 0;
+        membershipTier = membership?.tier || "FREE";
+        creditHistory = userPromos.map((up) => ({
+          id: up.id,
+          storyTitle: up.story?.title || "Story Spotlight",
+          creditsDelta: up.status === "REJECTED" ? up.creditsSpent : -up.creditsSpent,
+          actionLabel:
+            up.status === "REJECTED"
+              ? `Refunded (Campaign Rejected)`
+              : `Spotlight Launched`,
+          status: up.status,
+          createdAt: up.createdAt.toISOString(),
+        }));
       }
 
       return NextResponse.json(
@@ -76,6 +106,8 @@ export async function GET() {
           campaigns,
           active,
           promoCredits,
+          membershipTier,
+          creditHistory,
           source: "postgresql-neon-database",
           timestamp: Date.now(),
         },

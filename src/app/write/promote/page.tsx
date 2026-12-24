@@ -47,7 +47,17 @@ function PromotionDashboardContent() {
 
   const [currentUser, setCurrentUser] = useState<UserSession | null>(null);
   const [stories, setStories] = useState<StoryData[]>([]);
-  const [credits, setCredits] = useState<number>(10);
+  const [credits, setCredits] = useState<number>(0);
+  const [creditHistory, setCreditHistory] = useState<
+    {
+      id: string;
+      storyTitle: string;
+      creditsDelta: number;
+      actionLabel: string;
+      status: string;
+      createdAt: string;
+    }[]
+  >([]);
   const [selectedDays, setSelectedDays] = useState<number>(1);
   const [campaigns, setCampaigns] = useState<SpotlightCampaign[]>([]);
   const [selectedStorySlug, setSelectedStorySlug] = useState<string>("");
@@ -77,6 +87,16 @@ function PromotionDashboardContent() {
     };
 
     load();
+
+    fetch("/api/spotlight", { cache: "no-store", credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) {
+          if (typeof d.promoCredits === "number") setCredits(d.promoCredits);
+          if (Array.isArray(d.creditHistory)) setCreditHistory(d.creditHistory);
+        }
+      })
+      .catch(() => {});
 
     // Reconcile with PostgreSQL database
     syncSpotlightsWithServer().then((serverCampaigns) => {
@@ -191,7 +211,7 @@ function PromotionDashboardContent() {
             </Link>
 
             <span className="rounded-full bg-amber-500/10 border border-amber-500/30 px-3 py-1 text-xs font-bold text-amber-300 flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5" /> Forge Plus Member
+              <Sparkles className="h-3.5 w-3.5" /> {currentUser?.membershipTier || "FREE"} Tier
             </span>
           </div>
         </div>
@@ -239,34 +259,36 @@ function PromotionDashboardContent() {
               <span className="text-xs font-bold text-amber-400 uppercase tracking-wider">
                 Spotlight Credits
               </span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => addTestCredits(2)}
-                  className="text-[10px] font-bold text-amber-400/90 hover:text-amber-300 underline"
-                  title="Add 2 credits (1 day) for test"
-                >
-                  +2 (1 Day)
-                </button>
-                <span className="text-slate-600">|</span>
-                <button
-                  type="button"
-                  onClick={() => addTestCredits(10)}
-                  className="text-[10px] font-bold text-amber-400/90 hover:text-amber-300 underline"
-                  title="Add 10 credits for test"
-                >
-                  +10
-                </button>
-                <span className="text-slate-600">|</span>
-                <button
-                  type="button"
-                  onClick={handleResetCooldowns}
-                  className="text-[10px] font-bold text-slate-400 hover:text-white underline flex items-center gap-0.5"
-                  title="Reset 7-day cooldowns for instant testing"
-                >
-                  <RotateCcw className="h-2.5 w-2.5" /> Clear Cooldowns
-                </button>
-              </div>
+              {currentUser?.role === "SUPER_ADMIN" && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => addTestCredits(2)}
+                    className="text-[10px] font-bold text-amber-400/90 hover:text-amber-300 underline"
+                    title="Add 2 credits (1 day) for test"
+                  >
+                    +2 (1 Day)
+                  </button>
+                  <span className="text-slate-600">|</span>
+                  <button
+                    type="button"
+                    onClick={() => addTestCredits(10)}
+                    className="text-[10px] font-bold text-amber-400/90 hover:text-amber-300 underline"
+                    title="Add 10 credits for test"
+                  >
+                    +10
+                  </button>
+                  <span className="text-slate-600">|</span>
+                  <button
+                    type="button"
+                    onClick={handleResetCooldowns}
+                    className="text-[10px] font-bold text-slate-400 hover:text-white underline flex items-center gap-0.5"
+                    title="Reset 7-day cooldowns for instant testing"
+                  >
+                    <RotateCcw className="h-2.5 w-2.5" /> Clear Cooldowns
+                  </button>
+                </div>
+              )}
             </div>
             <p className="text-3xl font-black text-white mt-1">
               {credits} {credits === 1 ? "Credit" : "Credits"}
@@ -298,6 +320,52 @@ function PromotionDashboardContent() {
             <span className="text-[11px] text-indigo-400 mt-1 inline-block">
               Reader impressions across all campaigns
             </span>
+          </div>
+        </div>
+
+        {/* How Credits Work & Activity Ledger */}
+        <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="space-y-2">
+            <h2 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-amber-400" /> How Spotlight Credits Work
+            </h2>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Free accounts start with <strong className="text-white">0 Spotlight Credits</strong>. Spotlight Credits are granted through eligible paid memberships, creator promotions, or staff awards, and never expire unless revoked. Launching a Spotlight costs <strong className="text-amber-300">2 Credits per day</strong>; rejected 18+ review requests automatically refund spent credits.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <h2 className="text-sm font-black text-white uppercase tracking-wider">
+              Spotlight Credit Ledger
+            </h2>
+            {creditHistory.length === 0 ? (
+              <p className="text-xs text-slate-400 rounded-xl border border-white/10 bg-slate-950/60 p-3">
+                No Spotlight credit activity yet — current balance is <strong className="text-white">{credits} Credits</strong>.
+              </p>
+            ) : (
+              <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                {creditHistory.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-white truncate">{item.storyTitle}</p>
+                      <p className="text-[10px] text-slate-400">
+                        {item.actionLabel} &bull; {new Date(item.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 font-mono font-bold ${
+                        item.creditsDelta >= 0 ? "text-emerald-400" : "text-amber-300"
+                      }`}
+                    >
+                      {item.creditsDelta >= 0 ? `+${item.creditsDelta}` : item.creditsDelta} Credits
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
