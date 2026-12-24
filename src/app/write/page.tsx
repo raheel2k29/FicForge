@@ -500,7 +500,7 @@ export default function WriterPortalPage() {
                       href="/write/promote"
                       className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-400 hover:underline"
                     >
-                      Redeem 1 Credit to Feature a Story →
+                      Redeem 2 Credits/Day to Feature a Story →
                     </Link>
                   </div>
                 )}
