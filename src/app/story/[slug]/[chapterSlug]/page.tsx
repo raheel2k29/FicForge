@@ -81,24 +81,35 @@ function ChapterReaderContent() {
     }
   };
 
+  const [loadingChapter, setLoadingChapter] = useState(true);
+
   useEffect(() => {
-    const applyFound = (foundStory: StoryData | undefined) => {
-      if (!foundStory) return;
+    const applyFound = (foundStory: StoryData | undefined): boolean => {
+      if (!foundStory) return false;
       setStory(foundStory);
       setIsBookmarked(isStoryBookmarked(slug));
       if (chapterSlug) {
         const foundCh = foundStory.chapters.find((ch) => ch.slug === chapterSlug);
         setChapter(foundCh);
+        return Boolean(foundCh);
       }
+      return false;
     };
 
     if (slug) {
-      applyFound(getStoryBySlug(slug));
-      syncStoriesWithServer().then((serverStories) => {
-        if (serverStories && serverStories[slug]) {
-          applyFound(serverStories[slug]);
-        }
-      });
+      const foundImmediately = applyFound(getStoryBySlug(slug));
+      if (foundImmediately) setLoadingChapter(false);
+      syncStoriesWithServer()
+        .then((serverStories) => {
+          if (serverStories && serverStories[slug]) {
+            applyFound(serverStories[slug]);
+          }
+        })
+        .finally(() => {
+          setLoadingChapter(false);
+        });
+    } else {
+      setLoadingChapter(false);
     }
 
     const handleBookmarksChange = () => {
@@ -355,6 +366,15 @@ function ChapterReaderContent() {
       })
       .catch((err) => console.error("Error fetching comments:", err));
   }, [slug, chapterSlug]);
+
+  if (loadingChapter && (!story || !chapter)) {
+    return (
+      <div className="min-h-screen bg-[#050B16] text-white flex flex-col items-center justify-center p-6 text-center">
+        <Loader2 className="h-8 w-8 animate-spin text-indigo-400 mb-3" />
+        <p className="text-sm font-bold text-slate-400">Loading chapter...</p>
+      </div>
+    );
+  }
 
   if (!story || !chapter) {
     return (
