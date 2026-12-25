@@ -143,7 +143,8 @@ export async function POST(req: NextRequest) {
             status: "ACTIVE",
             paypalSubscriptionId: subscriptionId,
             monthlySparksStipend: planMeta.totalMonthlySparks,
-            promoCreditsBalance: planMeta.promoCredits,
+            promoCreditsBalance:
+              planMeta.promoCredits > 0 ? { increment: planMeta.promoCredits } : undefined,
             currentPeriodStart: new Date(),
             currentPeriodEnd: periodEnd,
           },

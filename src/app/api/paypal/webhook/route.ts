@@ -88,7 +88,8 @@ export async function POST(req: NextRequest) {
               where: { id: membership.id },
               data: {
                 status: "ACTIVE",
-                promoCreditsBalance: planMeta.promoCredits,
+                promoCreditsBalance:
+                  planMeta.promoCredits > 0 ? { increment: planMeta.promoCredits } : undefined,
                 currentPeriodStart: new Date(),
                 currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
               },

@@ -2170,9 +2170,11 @@ export async function POST(request: NextRequest) {
       const planMeta = !isCancel ? getMembershipPlanByTier(nextTier) : undefined;
       let creditedSparks = 0;
       let creditedPasses = 0;
+      let creditedPromoCredits = 0;
       let updatedSparksBalance: number | undefined;
 
       const updatedMembership = await prisma.$transaction(async (tx) => {
+        const promoIncrement = !isCancel && planMeta ? planMeta.promoCredits : 0;
         const membership = await tx.platformMembership.upsert({
           where: { userId: targetUser.id },
           create: {
@@ -2180,13 +2182,18 @@ export async function POST(request: NextRequest) {
             tier: nextTier,
             status: nextStatus,
             currentPeriodEnd: nextPeriodEnd,
+            monthlySparksStipend: !isCancel && planMeta ? planMeta.totalMonthlySparks : 0,
+            promoCreditsBalance: promoIncrement,
           },
           update: {
             tier: nextTier,
             status: nextStatus,
             currentPeriodEnd: nextPeriodEnd,
+            ...( !isCancel && planMeta ? { monthlySparksStipend: planMeta.totalMonthlySparks } : {} ),
+            ...( promoIncrement > 0 ? { promoCreditsBalance: { increment: promoIncrement } } : {} ),
           },
         });
+        creditedPromoCredits = promoIncrement;
 
         if (!isCancel && planMeta) {
           const wallet = await ensureSparksWallet(targetUser.id, tx);
@@ -2245,7 +2252,7 @@ export async function POST(request: NextRequest) {
               : `Membership Updated to ${nextTier.replace("_", " ")}`,
             message: isCancel
               ? "An administrator has cancelled your active membership. Your previously credited Sparks remain preserved."
-              : `An administrator has updated your membership tier to ${nextTier.replace("_", " ")} (Active for 30 days). Credited ${creditedSparks.toLocaleString()} Sparks${creditedPasses > 0 ? ` and ${creditedPasses} Chapter Passes` : ""}.`,
+              : `An administrator has updated your membership tier to ${nextTier.replace("_", " ")} (Active for 30 days). Credited ${creditedSparks.toLocaleString()} Sparks${creditedPasses > 0 ? `, ${creditedPasses} Chapter Passes` : ""}${creditedPromoCredits > 0 ? `, and ${creditedPromoCredits} Spotlight Credits` : ""}.`,
             actionTaken: isCancel ? "Subscription Cancelled" : `Tier Set: ${nextTier}`,
             isAppealable: false,
           },
@@ -2262,7 +2269,7 @@ export async function POST(request: NextRequest) {
         targetTitle: `@${targetUser.username}`,
         details: isCancel
           ? `Admin cancelled subscription for @${targetUser.username} (moved to FREE / CANCELED; Sparks preserved).`
-          : `Admin updated @${targetUser.username} subscription to ${nextTier} (ACTIVE; +${creditedSparks} Sparks, +${creditedPasses} Chapter Passes).`,
+          : `Admin updated @${targetUser.username} subscription to ${nextTier} (ACTIVE; +${creditedSparks} Sparks, +${creditedPasses} Chapter Passes, +${creditedPromoCredits} Spotlight Credits).`,
         reason: "Administrative subscription management",
       });
 
@@ -2274,9 +2281,11 @@ export async function POST(request: NextRequest) {
         sparksBalance: updatedSparksBalance,
         creditedSparks,
         creditedPasses,
+        creditedPromoCredits,
+        promoCreditsBalance: updatedMembership.promoCreditsBalance,
         message: isCancel
           ? `Cancelled subscription for @${targetUser.username} (moved to FREE).`
-          : `Updated @${targetUser.username} subscription to ${nextTier} (+${creditedSparks} Sparks, +${creditedPasses} Chapter Passes).`,
+          : `Updated @${targetUser.username} subscription to ${nextTier} (+${creditedSparks} Sparks, +${creditedPasses} Passes, +${creditedPromoCredits} Spotlight Credits).`,
       });
     }
 
