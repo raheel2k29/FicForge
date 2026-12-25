@@ -350,13 +350,12 @@ export default function Navbar() {
           {currentUser && (
             <div
               ref={bellWrapperRef}
-              onMouseEnter={handleBellMouseEnter}
-              onMouseLeave={handleBellMouseLeave}
               className="relative"
             >
               <button
                 type="button"
                 onClick={() => setNotifOpen((prev) => !prev)}
+                aria-expanded={notifOpen}
                 className={`relative flex items-center justify-center p-2 rounded-xl border transition-all cursor-pointer ${
                   notifOpen
                     ? "border-[#F97316]/60 bg-slate-800 text-white"
