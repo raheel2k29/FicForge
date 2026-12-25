@@ -35,6 +35,10 @@ import {
   BookOpen,
   Copy,
   Check,
+  Lock,
+  Crown,
+  ArrowRight,
+  Loader2,
 } from "lucide-react";
 
 interface ImportedChapterItem {
@@ -66,6 +70,22 @@ function BulkImportContent() {
   const [fastPassPrice, setFastPassPrice] = useState<string>("50");
   const [batchError, setBatchError] = useState<string | null>(null);
   const [showFormatGuide, setShowFormatGuide] = useState(true);
+  const [tierLoading, setTierLoading] = useState(true);
+  const [tier, setTier] = useState("FREE");
+  const [isPlusOrElite, setIsPlusOrElite] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/creator-tools?mode=overview", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success) {
+          setTier(d.tier || "FREE");
+          setIsPlusOrElite(Boolean(d.isPlusOrElite));
+        }
+      })
+      .catch(() => {})
+      .finally(() => setTierLoading(false));
+  }, []);
 
   useEffect(() => {
     if (storySlugParam) {
@@ -551,8 +571,8 @@ function BulkImportContent() {
             <ArrowLeft className="h-4 w-4" /> Back to Workshop
           </Link>
 
-          <span className="rounded-full bg-emerald-500/10 border border-emerald-500/30 px-3 py-1 text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-            <CheckCircle2 className="h-3.5 w-3.5" /> Free Creator Capability
+          <span className="rounded-full bg-amber-500/10 border border-amber-500/30 px-3 py-1 text-xs font-bold text-amber-300 flex items-center gap-1.5">
+            <Crown className="h-3.5 w-3.5" /> Forge Plus &amp; Elite Feature
           </span>
         </div>
 
@@ -568,6 +588,29 @@ function BulkImportContent() {
             {t("bulkImportSubtitle")}
           </p>
         </div>
+
+        {tierLoading ? (
+          <div className="rounded-3xl border border-white/10 bg-slate-900/60 p-16 flex items-center justify-center text-slate-400">
+            <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
+          </div>
+        ) : !isPlusOrElite ? (
+          <div className="rounded-3xl border border-amber-500/30 bg-slate-900/80 p-10 text-center space-y-4">
+            <div className="mx-auto h-14 w-14 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+              <Lock className="h-7 w-7" />
+            </div>
+            <h2 className="text-2xl font-black text-white">Forge Plus or Forge Elite Required</h2>
+            <p className="text-sm text-slate-400 max-w-lg mx-auto">
+              Your current plan is <strong className="text-white">{tier}</strong>. Upgrade to Forge Plus ($16.99/mo) or Forge Elite ($24.99/mo) to unlock Advanced Manuscript Bulk Importing and Automated Release Scheduling.
+            </p>
+            <Link
+              href="/premium"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] px-6 py-3 text-sm font-black text-white"
+            >
+              <Crown className="h-4 w-4 text-amber-300" /> Upgrade Plan <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        ) : (
+        <>
 
         {/* Target Story Selection */}
         <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl">
@@ -1226,6 +1269,9 @@ function BulkImportContent() {
             </div>
 
           </div>
+        )}
+
+        </>
         )}
 
       </div>
