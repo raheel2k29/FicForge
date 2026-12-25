@@ -3231,29 +3231,34 @@ export default function AdminDashboardPage() {
                   </thead>
                   <tbody className="divide-y divide-white/5 text-xs">
                     {tickets.map((t) => (
-                      <tr key={t.id} className="hover:bg-white/5 transition-colors">
-                        <td className="py-3.5 px-4 font-mono font-bold text-slate-300">{t.id}</td>
-                        <td className="py-3.5 px-4">
-                          <strong className="text-white block">{t.claimantName}</strong>
-                          <span className="text-[11px] text-slate-400 font-mono">{t.claimantEmail}</span>
+                      <tr key={t.id} className="hover:bg-white/5 transition-colors align-top">
+                        <td
+                          className="py-3.5 px-4 font-mono font-bold text-slate-300 whitespace-nowrap"
+                          title={t.id}
+                        >
+                          #{t.id.slice(-6).toUpperCase()}
                         </td>
-                        <td className="py-3.5 px-4 max-w-sm">
+                        <td className="py-3.5 px-4 min-w-[160px]">
+                          <strong className="text-white block">{t.claimantName}</strong>
+                          <span className="text-[11px] text-slate-400 font-mono break-all">{t.claimantEmail}</span>
+                        </td>
+                        <td className="py-3.5 px-4 min-w-[220px] max-w-[280px]">
                           <a
                             href={t.allegedInfringingUrls}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-[11px] font-mono text-indigo-300 hover:text-indigo-200 hover:underline inline-flex items-center gap-1 truncate max-w-xs"
+                            className="text-[11px] font-mono text-indigo-300 hover:text-indigo-200 hover:underline inline-flex items-center gap-1 max-w-full"
                             title={t.allegedInfringingUrls}
                           >
                             <span className="truncate">{t.allegedInfringingUrls}</span>
                             <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" />
                           </a>
-                          <span className="text-[10px] text-slate-400 block mt-1 whitespace-pre-line line-clamp-3">
+                          <span className="text-[10px] text-slate-400 block mt-1 whitespace-pre-line line-clamp-3 break-words">
                             {t.copyrightedWorkDescription}
                           </span>
                         </td>
-                        <td className="py-3.5 px-4">
-                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span className={`inline-block whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
                             t.status === "OPEN"
                               ? "bg-red-500/10 border-red-500/40 text-red-400"
                               : t.status === "UNDER_REVIEW"
@@ -3262,12 +3267,12 @@ export default function AdminDashboardPage() {
                               ? "bg-purple-500/10 border-purple-500/40 text-purple-300"
                               : "bg-emerald-500/10 border-emerald-500/40 text-emerald-400"
                           }`}>
-                            {t.status}
+                            {t.status.replace(/_/g, " ")}
                           </span>
                         </td>
-                        <td className="py-3.5 px-4 text-[11px] text-slate-300">
+                        <td className="py-3.5 px-4 text-[11px] text-slate-300 min-w-[180px] max-w-[240px]">
                           <div className="flex items-start justify-between gap-1.5">
-                            <span className="italic">{t.moderatorNotes || "No notes logged yet."}</span>
+                            <span className="italic break-words">{t.moderatorNotes || "No notes logged yet."}</span>
                             <button
                               type="button"
                               onClick={() => {
@@ -3283,8 +3288,8 @@ export default function AdminDashboardPage() {
                             </button>
                           </div>
                         </td>
-                        <td className="py-3.5 px-4 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
                             {t.status === "OPEN" && (
                               <button
                                 type="button"
