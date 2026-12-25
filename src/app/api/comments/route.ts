@@ -512,6 +512,17 @@ export async function POST(request: NextRequest) {
     const actorName =
       newComment.user?.profile?.displayName || `@${newComment.user?.username || "reader"}`;
     const storyInfo = newComment.chapter?.story;
+
+    recordAuditLog({
+      moderatorId: effectiveUserId,
+      moderatorName: newComment.user?.username || "reader",
+      moderatorEmail: session?.email || "reader@ficforge.org",
+      actionType: "COMMENT_POSTED" as any,
+      targetType: "COMMENT",
+      targetId: newComment.id,
+      targetTitle: storyInfo?.title || "Chapter Comment",
+      details: `${actorName} posted a ${parentId ? "reply" : "comment"}: "${(cleanContent || "[GIF]").slice(0, 120)}"`,
+    }).catch(() => {});
     if (storyInfo) {
       if (parentId && newComment.parent?.user && newComment.parent.user.id !== effectiveUserId) {
         prisma.notification

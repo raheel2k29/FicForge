@@ -707,6 +707,19 @@ export async function POST(request: Request) {
 
     // Dispatch in-app + email notifications to followers & bookmarked readers (non-blocking)
     if (dbStory.status !== "DRAFT" && (isBrandNewStory || newlyPublishedChapters.length > 0)) {
+      recordAuditLog({
+        moderatorId: dbStory.authorId,
+        moderatorName: session?.username || story.author?.username || "creator",
+        moderatorEmail: session?.email || "creator@ficforge.org",
+        actionType: (isBrandNewStory ? "STORY_PUBLISHED" : "CHAPTER_PUBLISHED") as any,
+        targetType: isBrandNewStory ? "STORY" : "CHAPTER",
+        targetId: dbStory.id,
+        targetTitle: dbStory.title,
+        details: isBrandNewStory
+          ? `New story published: "${dbStory.title}" (${dbStory.classification} • ${dbStory.rating})`
+          : `Published ${newlyPublishedChapters.length} chapter(s) in "${dbStory.title}" (up to Ch. ${newlyPublishedChapters[newlyPublishedChapters.length - 1].chapterNumber})`,
+      }).catch(() => {});
+
       (async () => {
         try {
           const [authorRow, followers, bookmarks] = await Promise.all([

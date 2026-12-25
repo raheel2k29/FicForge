@@ -5,6 +5,7 @@ import { mapDbTierToSessionTier } from "@/lib/commerce";
 import { hashPassword, verifyPassword, verifyMasterKey } from "@/lib/password";
 import { sendFicForgeEmail } from "@/lib/mailer";
 import { welcomeAccountTemplate } from "@/lib/emailTemplates";
+import { recordAuditLog } from "@/lib/auditLogger";
 
 export async function POST(req: NextRequest) {
   try {
@@ -263,6 +264,17 @@ export async function POST(req: NextRequest) {
         templateKey: "WELCOME_ACCOUNT",
         userId: dbUser.id,
         idempotencyKey: `welcome:${dbUser.id}`,
+      }).catch(() => {});
+
+      recordAuditLog({
+        moderatorId: dbUser.id,
+        moderatorName: dbUser.username,
+        moderatorEmail: dbUser.email,
+        actionType: "USER_REGISTERED" as any,
+        targetType: "USER",
+        targetId: dbUser.id,
+        targetTitle: `@${dbUser.username}`,
+        details: `New account registered: @${dbUser.username} (${dbUser.email})`,
       }).catch(() => {});
     } else {
       // Standard Sign In — strict identifier + password verification

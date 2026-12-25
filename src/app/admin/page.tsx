@@ -3967,6 +3967,10 @@ export default function AdminDashboardPage() {
                     <option value="APPEAL_SUBMITTED" className="bg-[#0A1020] text-orange-300">Appeal Submitted</option>
                     <option value="SPOTLIGHT_PIN" className="bg-[#0A1020] text-amber-300">Spotlight Manual Pin</option>
                     <option value="STORY_DELETED" className="bg-[#0A1020] text-red-400">Story Permanent Purge</option>
+                    <option value="USER_REGISTERED" className="bg-[#0A1020] text-emerald-300">User Registered</option>
+                    <option value="STORY_PUBLISHED" className="bg-[#0A1020] text-indigo-300">Story Published</option>
+                    <option value="CHAPTER_PUBLISHED" className="bg-[#0A1020] text-cyan-300">Chapter Published</option>
+                    <option value="COMMENT_POSTED" className="bg-[#0A1020] text-slate-300">Comment Posted</option>
                   </select>
                 </div>
 
