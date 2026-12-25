@@ -1472,35 +1472,6 @@ function ChapterReaderContent() {
           </div>
         )}
 
-        {/* Chapter Reactions Bar */}
-        {!isLocked && (
-          <div className="my-12 text-center">
-            <span className="text-xs font-bold uppercase tracking-wider opacity-60 block mb-3">
-              React to this Chapter
-            </span>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {Object.entries(reactions).map(([emoji, count]) => {
-                const isSelected = userReaction === emoji;
-                return (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => handleReactionClick(emoji)}
-                    className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-sm font-bold transition-all ${
-                      isSelected
-                        ? "border-[#F97316] bg-orange-500/20 text-[#F97316] scale-105"
-                        : "border-current/15 bg-current/5 hover:border-current/30"
-                    }`}
-                  >
-                    <span>{emoji}</span>
-                    <span className="text-xs">{count}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
         {/* Chapter Bottom Navigation */}
         <div className={`flex items-center justify-between gap-4 py-8 border-t border-b my-12 ${
           theme === "dark" ? "border-white/10" : theme === "sepia" ? "border-[#E2CE9F]" : "border-slate-200"
