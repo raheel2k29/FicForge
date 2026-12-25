@@ -494,6 +494,7 @@ function BulkImportContent() {
             month: "short",
             day: "numeric",
             year: "numeric",
+            timeZone: "UTC",
           })}`;
 
           if (activeMode === "SCHEDULED") {

@@ -306,6 +306,7 @@ function ChapterEditorContent() {
               month: "short",
               day: "numeric",
               year: "numeric",
+              timeZone: "UTC",
             })}`
           : new Date().toLocaleDateString("en-US", {
               month: "short",

@@ -33,6 +33,7 @@ function mapDbChapter(
       month: "short",
       day: "numeric",
       year: "numeric",
+      timeZone: "UTC",
     })}`;
   } else if (ch.publishedAt) {
     pubDateFormatted = new Date(ch.publishedAt).toLocaleDateString("en-US", {
