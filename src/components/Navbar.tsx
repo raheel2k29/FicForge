@@ -650,7 +650,13 @@ export default function Navbar() {
                 title={currentUser.role === "SUPER_ADMIN" ? "Admin Console (/admin)" : "My Account (/account)"}
               >
                 <img
-                  src={currentUser.avatarUrl}
+                  src={
+                    currentUser.avatarUrl &&
+                    !currentUser.avatarUrl.includes("photo-1534528741775-53994a69daeb") &&
+                    !currentUser.avatarUrl.includes("photo-1507003211169-0a1dd7228f2d")
+                      ? currentUser.avatarUrl
+                      : "/images/default-avatar.svg"
+                  }
                   alt={currentUser.name}
                   className="h-6 w-6 rounded-full object-cover"
                 />

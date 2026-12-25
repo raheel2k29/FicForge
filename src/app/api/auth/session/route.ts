@@ -64,6 +64,14 @@ export async function GET() {
           ? mapDbTierToSessionTier(dbUser.membership.tier)
           : "FREE";
 
+      const rawAvatar = dbUser.profile?.avatarUrl;
+      const liveAvatar =
+        rawAvatar &&
+        !rawAvatar.includes("photo-1534528741775-53994a69daeb") &&
+        !rawAvatar.includes("photo-1507003211169-0a1dd7228f2d")
+          ? rawAvatar
+          : "/images/default-avatar.svg";
+
       liveSession = {
         ...session,
         id: dbUser.id,
@@ -71,7 +79,7 @@ export async function GET() {
         username: dbUser.username,
         email: dbUser.email,
         name: dbUser.profile?.displayName || session.name || dbUser.username,
-        avatarUrl: dbUser.profile?.avatarUrl || session.avatarUrl,
+        avatarUrl: liveAvatar,
         sparksBalance: liveSparks,
         membershipTier: liveTier,
         membershipPlan: liveMembershipPlan,
@@ -80,11 +88,12 @@ export async function GET() {
         commentMutedIndefinite: Boolean(dbUser.commentMutedIndefinite),
       };
 
-      // If database role, sparks, or membership changed, re-issue encrypted session cookie
+      // If database role, sparks, membership, or avatar changed, re-issue encrypted session cookie
       if (
         liveRole !== session.role ||
         liveSparks !== session.sparksBalance ||
-        liveTier !== session.membershipTier
+        liveTier !== session.membershipTier ||
+        liveAvatar !== session.avatarUrl
       ) {
         await setServerSessionCookie(liveSession);
       }
