@@ -74,21 +74,36 @@ export async function GET() {
       }[] = [];
 
       if (dbUser) {
-        const [membership, userPromos] = await Promise.all([
+        const [membership, userPromos, grantNotices] = await Promise.all([
           prisma.platformMembership.findUnique({
             where: { userId: dbUser.id },
-            select: { promoCreditsBalance: true, tier: true },
+            select: { promoCreditsBalance: true, tier: true, status: true, updatedAt: true },
           }),
           prisma.spotlightPromotion.findMany({
-            where: { userId: dbUser.id },
+            where: {
+              OR: [
+                { userId: dbUser.id },
+                { story: { authorId: dbUser.id } },
+              ],
+            },
             include: { story: { select: { title: true } } },
+            orderBy: { createdAt: "desc" },
+            take: 20,
+          }),
+          prisma.notification.findMany({
+            where: {
+              userId: dbUser.id,
+              type: "SYSTEM",
+              message: { contains: "Spotlight Credits" },
+            },
             orderBy: { createdAt: "desc" },
             take: 20,
           }),
         ]);
         promoCredits = membership?.promoCreditsBalance ?? 0;
         membershipTier = membership?.tier || "FREE";
-        creditHistory = userPromos.map((up) => ({
+
+        const promoEntries = userPromos.map((up) => ({
           id: up.id,
           storyTitle: up.story?.title || "Story Spotlight",
           creditsDelta: up.status === "REJECTED" ? up.creditsSpent : -up.creditsSpent,
@@ -99,6 +114,26 @@ export async function GET() {
           status: up.status,
           createdAt: up.createdAt.toISOString(),
         }));
+
+        const grantEntries = grantNotices
+          .map((n) => {
+            const match = n.message.match(/(\d+)\s+Spotlight Credits/i);
+            const amount = match ? Number(match[1]) : 0;
+            if (!amount) return null;
+            return {
+              id: `grant-${n.id}`,
+              storyTitle: n.title || "Membership Spotlight Grant",
+              creditsDelta: amount,
+              actionLabel: n.actionTaken || "Membership Allowance",
+              status: "CREDITED",
+              createdAt: n.createdAt.toISOString(),
+            };
+          })
+          .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+        creditHistory = [...promoEntries, ...grantEntries].sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
       }
 
       return NextResponse.json(
@@ -264,6 +299,7 @@ export async function POST(request: Request) {
           promotion = await tx.spotlightPromotion.update({
             where: { id: existing.id },
             data: {
+              userId: creator.id,
               status: promoStatus,
               creditsSpent: finalCredits,
               startDate: isExplicit ? null : now,

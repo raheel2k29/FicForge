@@ -86,17 +86,20 @@ function PromotionDashboardContent() {
       }
     };
 
-    load();
+    const refreshCreditLedger = () => {
+      fetch("/api/spotlight", { cache: "no-store", credentials: "include" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d) {
+            if (typeof d.promoCredits === "number") setCredits(d.promoCredits);
+            if (Array.isArray(d.creditHistory)) setCreditHistory(d.creditHistory);
+          }
+        })
+        .catch(() => {});
+    };
 
-    fetch("/api/spotlight", { cache: "no-store", credentials: "include" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d) {
-          if (typeof d.promoCredits === "number") setCredits(d.promoCredits);
-          if (Array.isArray(d.creditHistory)) setCreditHistory(d.creditHistory);
-        }
-      })
-      .catch(() => {});
+    load();
+    refreshCreditLedger();
 
     // Reconcile with PostgreSQL database
     syncSpotlightsWithServer().then((serverCampaigns) => {
@@ -118,11 +121,16 @@ function PromotionDashboardContent() {
       }
     });
 
-    window.addEventListener("ficforge_spotlight_updated", load);
-    window.addEventListener("storage", load);
+    const handleSpotlightUpdate = () => {
+      load();
+      refreshCreditLedger();
+    };
+
+    window.addEventListener("ficforge_spotlight_updated", handleSpotlightUpdate);
+    window.addEventListener("storage", handleSpotlightUpdate);
     return () => {
-      window.removeEventListener("ficforge_spotlight_updated", load);
-      window.removeEventListener("storage", load);
+      window.removeEventListener("ficforge_spotlight_updated", handleSpotlightUpdate);
+      window.removeEventListener("storage", handleSpotlightUpdate);
     };
   }, [storySlugParam]);
 
