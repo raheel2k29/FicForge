@@ -222,59 +222,89 @@ export async function POST(request: Request) {
       const now = new Date();
       const end = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
 
-      // Check if existing campaign exists for this story
-      const existing = await prisma.spotlightPromotion.findFirst({
-        where: { storyId: story.id },
-      });
+      // Atomically check & deduct promo credits BEFORE creating/updating the campaign
+      const txResult = await prisma.$transaction(async (tx) => {
+        const membership = await tx.platformMembership.findUnique({
+          where: { userId: creator.id },
+        });
+        if (!membership || membership.promoCreditsBalance < finalCredits) {
+          return {
+            ok: false as const,
+            available: membership?.promoCreditsBalance ?? 0,
+          };
+        }
 
-      let promotion;
-      if (existing) {
-        promotion = await prisma.spotlightPromotion.update({
-          where: { id: existing.id },
+        const deducted = await tx.platformMembership.updateMany({
+          where: {
+            id: membership.id,
+            promoCreditsBalance: { gte: finalCredits },
+          },
           data: {
-            status: promoStatus,
-            creditsSpent: finalCredits,
-            startDate: isExplicit ? null : now,
-            endDate: isExplicit ? null : end,
-            impressions: existing.impressions + 1,
+            promoCreditsBalance: { decrement: finalCredits },
           },
         });
-      } else {
-        promotion = await prisma.spotlightPromotion.create({
-          data: {
-            id: `spotlight-${story.slug}`,
-            storyId: story.id,
-            userId: creator.id,
-            creditsSpent: finalCredits,
-            status: promoStatus,
-            startDate: isExplicit ? null : now,
-            endDate: isExplicit ? null : end,
-            impressions: 1,
-            clicks: 0,
-          },
-        });
-      }
+        if (deducted.count === 0) {
+          return {
+            ok: false as const,
+            available: membership.promoCreditsBalance,
+          };
+        }
 
-      // Deduct promo credits in PostgreSQL
-      let updatedCredits = 0;
-      const membership = await prisma.platformMembership.findUnique({
-        where: { userId: creator.id },
+        const updatedMembership = await tx.platformMembership.findUnique({
+          where: { id: membership.id },
+          select: { promoCreditsBalance: true },
+        });
+
+        const existing = await tx.spotlightPromotion.findFirst({
+          where: { storyId: story.id },
+        });
+
+        let promotion;
+        if (existing) {
+          promotion = await tx.spotlightPromotion.update({
+            where: { id: existing.id },
+            data: {
+              status: promoStatus,
+              creditsSpent: finalCredits,
+              startDate: isExplicit ? null : now,
+              endDate: isExplicit ? null : end,
+              impressions: existing.impressions + 1,
+            },
+          });
+        } else {
+          promotion = await tx.spotlightPromotion.create({
+            data: {
+              id: `spotlight-${story.slug}`,
+              storyId: story.id,
+              userId: creator.id,
+              creditsSpent: finalCredits,
+              status: promoStatus,
+              startDate: isExplicit ? null : now,
+              endDate: isExplicit ? null : end,
+              impressions: 1,
+              clicks: 0,
+            },
+          });
+        }
+
+        return {
+          ok: true as const,
+          promotion,
+          updatedCredits: updatedMembership?.promoCreditsBalance ?? 0,
+        };
       });
-      if (!membership || membership.promoCreditsBalance < finalCredits) {
+
+      if (!txResult.ok) {
         return NextResponse.json(
           {
             success: false,
-            message: `Insufficient Spotlight Credits (${membership?.promoCreditsBalance ?? 0} available, ${finalCredits} required).`,
+            message: `Insufficient Spotlight Credits (${txResult.available} available, ${finalCredits} required).`,
           },
           { status: 400 }
         );
       }
-      const nextCredits = Math.max(0, membership.promoCreditsBalance - finalCredits);
-      await prisma.platformMembership.update({
-        where: { id: membership.id },
-        data: { promoCreditsBalance: nextCredits },
-      });
-      updatedCredits = nextCredits;
+
+      const { promotion, updatedCredits } = txResult;
 
       const returnMsg = isExplicit
         ? `This story is rated Explicit (18+). Per platform safety guidelines, it has been placed in the Admin Review Queue and will go live once verified by a moderator.`

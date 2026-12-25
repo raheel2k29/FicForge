@@ -158,18 +158,24 @@ function PromotionDashboardContent() {
     return myCampaigns.reduce((acc, c) => acc + (c.impressions || 0), 0);
   }, [myCampaigns]);
 
+  const [isLaunching, setIsLaunching] = useState(false);
+
   const handleLaunchPromotion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedStorySlug) return;
+    if (!selectedStorySlug || isLaunching) return;
 
-    const result = await activateSpotlight(selectedStorySlug, selectedDays);
-    if (result.success) {
-      setFeedback({ type: "success", message: result.message });
-    } else {
-      setFeedback({ type: "error", message: result.message });
+    setIsLaunching(true);
+    try {
+      const result = await activateSpotlight(selectedStorySlug, selectedDays);
+      if (result.success) {
+        setFeedback({ type: "success", message: result.message });
+      } else {
+        setFeedback({ type: "error", message: result.message });
+      }
+      setTimeout(() => setFeedback(null), 5000);
+    } finally {
+      setIsLaunching(false);
     }
-
-    setTimeout(() => setFeedback(null), 5000);
   };
 
   const handleEndCampaign = async (campaignId: string) => {
@@ -670,16 +676,19 @@ function PromotionDashboardContent() {
               ) : credits >= creditsCost ? (
                 <button
                   type="submit"
-                  className={`w-full h-12 rounded-xl text-sm font-black text-slate-950 shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                  disabled={isLaunching}
+                  className={`w-full h-12 rounded-xl text-sm font-black text-slate-950 shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                     selectedStory?.rating === "EXPLICIT"
                       ? "bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 shadow-orange-500/20 hover:opacity-95"
                       : "bg-gradient-to-r from-amber-500 via-orange-500 to-[#F97316] shadow-orange-500/20 hover:opacity-95"
                   }`}
                 >
                   <Sparkles className="h-4 w-4" />
-                  {selectedStory?.rating === "EXPLICIT"
-                    ? `Submit for Admin Approval (${creditsCost} Credits · ${selectedDays}d)`
-                    : `Redeem ${creditsCost} Credits & Activate Spotlight (${selectedDays} ${selectedDays === 1 ? "Day" : "Days"})`}
+                  {isLaunching
+                    ? "Activating Spotlight..."
+                    : selectedStory?.rating === "EXPLICIT"
+                      ? `Submit for Admin Approval (${creditsCost} Credits · ${selectedDays}d)`
+                      : `Redeem ${creditsCost} Credits & Activate Spotlight (${selectedDays} ${selectedDays === 1 ? "Day" : "Days"})`}
                 </button>
               ) : (
                 <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 text-center space-y-2">
