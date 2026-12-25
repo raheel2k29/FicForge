@@ -13,7 +13,7 @@ import {
   UserSession,
   isUserAdmin,
 } from "@/lib/authStore";
-import { getBookmarkCount } from "@/lib/bookmarkStore";
+import { getBookmarkCount, syncUserBookmarksWithServer } from "@/lib/bookmarkStore";
 import { getAllStories, syncStoriesWithServer, filterStoriesForAuthor } from "@/lib/storyStore";
 import {
   categorizeNotification,
@@ -277,6 +277,11 @@ export default function AccountPage() {
       setHasCheckedAuth(true);
       if (user) {
         setBookmarkCount(getBookmarkCount());
+        syncUserBookmarksWithServer(user.id)
+          .then(() => {
+            setBookmarkCount(getBookmarkCount());
+          })
+          .catch(() => {});
         const allStories = Object.values(getAllStories());
         setUserStoryCount(filterStoriesForAuthor(allStories, user).length);
         syncStoriesWithServer().then((serverStories) => {
@@ -369,12 +374,16 @@ export default function AccountPage() {
       } catch {}
     }
 
+    const handleBookmarksSync = () => setBookmarkCount(getBookmarkCount());
+
     window.addEventListener("ficforge_auth_changed", handleAuthSync);
+    window.addEventListener("ficforge_bookmarks_updated", handleBookmarksSync);
     window.addEventListener("storage", handleStorage);
     window.addEventListener("focus", handleFocus);
     document.addEventListener("visibilitychange", handleFocus);
     return () => {
       window.removeEventListener("ficforge_auth_changed", handleAuthSync);
+      window.removeEventListener("ficforge_bookmarks_updated", handleBookmarksSync);
       window.removeEventListener("storage", handleStorage);
       window.removeEventListener("focus", handleFocus);
       document.removeEventListener("visibilitychange", handleFocus);
