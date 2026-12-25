@@ -15,7 +15,7 @@ import {
   ADMIN_STORAGE_KEY,
   UserSession,
 } from "@/lib/authStore";
-import { getAllStories, syncStoriesWithServer, deleteStory } from "@/lib/storyStore";
+import { syncStoriesWithServer, deleteStory } from "@/lib/storyStore";
 import { getAllSpotlightCampaigns, syncSpotlightsWithServer, endSpotlightCampaign, resetTestCooldowns } from "@/lib/promotionStore";
 import { StoryData } from "@/data/mockStories";
 import {
@@ -167,6 +167,7 @@ export default function AdminDashboardPage() {
   const [financeData, setFinanceData] = useState<any>(null);
   const [isFinanceActionLoading, setIsFinanceActionLoading] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasLoadedAdminData, setHasLoadedAdminData] = useState(false);
 
   // Audit Log State
   const [auditLogs, setAuditLogs] = useState<StaffAuditLog[]>([]);
@@ -527,8 +528,6 @@ export default function AdminDashboardPage() {
 
       if (serverStories) {
         setStories(Object.values(serverStories));
-      } else {
-        setStories(Object.values(getAllStories()));
       }
 
       if (serverCampaigns) {
@@ -557,6 +556,7 @@ export default function AdminDashboardPage() {
       console.error("Admin data sync error:", err);
     } finally {
       setIsLoading(false);
+      setHasLoadedAdminData(true);
     }
   };
 
@@ -2379,6 +2379,16 @@ export default function AdminDashboardPage() {
         {/* ========================================================= */}
         {/* TAB 1: 4.1 SYSTEM OVERVIEW & TELEMETRY                    */}
         {/* ========================================================= */}
+        {!hasLoadedAdminData ? (
+          <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-12 text-center space-y-3">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-red-500 border-t-transparent mx-auto" />
+            <p className="text-sm font-bold text-white">Syncing Live Platform Telemetry...</p>
+            <p className="text-xs text-slate-400">
+              Loading authoritative stories, users, moderation queues, and financial ledger from Neon PostgreSQL.
+            </p>
+          </div>
+        ) : (
+        <>
         {activeTab === "overview" && (
           <div className="space-y-6">
             {pendingApprovalsCount > 0 && (
@@ -5032,6 +5042,8 @@ export default function AdminDashboardPage() {
             </div>
           );
         })()}
+        </>
+        )}
 
         </main>
       </div>

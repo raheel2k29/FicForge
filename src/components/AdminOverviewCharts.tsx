@@ -50,7 +50,7 @@ export default function AdminOverviewCharts({
   const [hoveredRating, setHoveredRating] = useState<string | null>(null);
 
   // 1. Calculate Ratings Breakdown
-  const totalStories = stories.length || 1;
+  const totalStories = stories.length;
   const ratingCounts = {
     GENERAL: stories.filter((s) => s.rating === "GENERAL").length,
     TEEN: stories.filter((s) => s.rating === "TEEN").length,
@@ -91,10 +91,10 @@ export default function AdminOverviewCharts({
   const hiatusCount = stories.filter((s) => s.status === "HIATUS" || s.status === "DRAFT").length;
 
   // 4. Word Volume & Reads
-  const totalWords = stories.reduce((acc, s) => acc + (s.stats?.words || 0), 0) || 15275;
-  const totalReads = stories.reduce((acc, s) => acc + (s.stats?.views || 0), 0) || 8420;
-  const totalSparks = users.reduce((acc, u) => acc + (u.sparksBalance || 0), 0) || 12450;
-  const totalStaff = users.filter((u) => u.role === "MODERATOR" || u.role === "SUPER_ADMIN").length || 2;
+  const totalWords = stories.reduce((acc, s) => acc + (s.stats?.words || 0), 0);
+  const totalReads = stories.reduce((acc, s) => acc + (s.stats?.views || 0), 0);
+  const totalSparks = users.reduce((acc, u) => acc + (u.sparksBalance || 0), 0);
+  const totalStaff = users.filter((u) => u.role === "MODERATOR" || u.role === "SUPER_ADMIN").length;
 
   // 5. Dynamic Time Series Data (7 Days / 30 Days)
   const series7d = [
