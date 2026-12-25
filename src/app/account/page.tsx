@@ -310,7 +310,7 @@ export default function AccountPage() {
             }
           })
           .catch(() => {});
-        fetch("/api/wallet", { cache: "no-store" })
+        fetch("/api/wallet", { cache: "no-store", credentials: "include" })
           .then((r) => r.json())
           .then((wData) => {
             if (wData.success && wData.wallet) {
@@ -768,9 +768,15 @@ export default function AccountPage() {
                           Membership &amp; Chapter Passes
                         </span>
                         <span className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[10px] font-black uppercase text-white">
-                          {walletSummary?.membershipStatus === "ACTIVE"
-                            ? walletSummary.membershipTier.replace("_", " ")
-                            : "FREE"}
+                          {walletSummary
+                            ? walletSummary.membershipStatus === "ACTIVE"
+                              ? walletSummary.membershipTier.replace("_", " ")
+                              : "FREE"
+                            : currentUser.membershipPlan && currentUser.membershipPlan !== "FREE"
+                              ? currentUser.membershipPlan.replace("_", " ")
+                              : currentUser.membershipTier && currentUser.membershipTier !== "FREE"
+                                ? currentUser.membershipTier.replace("_", " ")
+                                : "FREE"}
                         </span>
                       </div>
                       <p className="text-xs text-slate-400">
