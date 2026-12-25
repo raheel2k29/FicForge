@@ -729,14 +729,22 @@ export default function BrowsePage() {
                       {story.synopsis}
                     </p>
 
-                    {/* Genre Tags */}
+                    {/* Genre & Story Tags */}
                     <div className="mt-3 flex flex-wrap gap-1.5">
                       {(story.genres || []).slice(0, 3).map((g) => (
                         <span
                           key={g}
-                          className="rounded-md border border-white/5 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-slate-300"
+                          className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-slate-200"
                         >
                           {g}
+                        </span>
+                      ))}
+                      {(story.tags?.general || []).slice(0, 3).map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-md border border-indigo-500/25 bg-indigo-500/10 px-2 py-0.5 text-[10px] font-semibold text-indigo-300"
+                        >
+                          #{tag}
                         </span>
                       ))}
                     </div>
