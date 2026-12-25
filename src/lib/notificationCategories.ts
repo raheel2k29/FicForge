@@ -31,12 +31,7 @@ const COMMUNITY_TYPES = new Set([
   "ACCOUNT_UNSUSPENDED",
 ]);
 
-const SPARKS_TYPES = new Set(["SYSTEM"]);
-
 export function categorizeNotification(n: Pick<AppNotification, "type" | "title" | "actionTaken">): NotificationCategory {
-  if (SPARKS_TYPES.has(n.type)) {
-    return "SPARKS";
-  }
   if (COMMUNITY_TYPES.has(n.type)) {
     return "COMMUNITY";
   }
@@ -46,9 +41,28 @@ export function categorizeNotification(n: Pick<AppNotification, "type" | "title"
     combined.includes("paypal") ||
     combined.includes("payout") ||
     combined.includes("withdrawal") ||
-    combined.includes("membership")
+    combined.includes("membership") ||
+    combined.includes("vault")
   ) {
     return "SPARKS";
+  }
+  if (
+    combined.includes("badge") ||
+    combined.includes("achievement") ||
+    combined.includes("comment") ||
+    combined.includes("reply") ||
+    combined.includes("replied") ||
+    combined.includes("follower") ||
+    combined.includes("liked") ||
+    combined.includes("bookmarked") ||
+    combined.includes("library") ||
+    combined.includes("chapter") ||
+    combined.includes("published")
+  ) {
+    return "COMMUNITY";
+  }
+  if (n.type === "SYSTEM") {
+    return "COMMUNITY";
   }
   return "POLICY";
 }

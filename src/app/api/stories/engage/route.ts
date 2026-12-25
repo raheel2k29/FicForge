@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
 
     const story = await prisma.story.findUnique({
       where: { slug },
-      select: { id: true, viewCount: true, likeCount: true },
+      select: { id: true, title: true, authorId: true, viewCount: true, likeCount: true },
     });
 
     if (!story) {
@@ -123,6 +123,23 @@ export async function POST(req: NextRequest) {
             data: { likeCount: { increment: 1 } },
             select: { likeCount: true },
           });
+          if (story.authorId !== dbUser.id) {
+            await tx.notification
+              .create({
+                data: {
+                  userId: story.authorId,
+                  type: "SYSTEM",
+                  title: `❤️ New Like on "${story.title}"`,
+                  message: `@${dbUser.username} liked your story "${story.title}".`,
+                  storyId: story.id,
+                  storyTitle: story.title,
+                  storySlug: slug,
+                  actionTaken: "Story Liked",
+                  isAppealable: false,
+                },
+              })
+              .catch(() => {});
+          }
           return { liked: true, likeCount: updated.likeCount };
         }
       });

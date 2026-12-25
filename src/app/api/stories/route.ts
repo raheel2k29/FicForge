@@ -5,6 +5,8 @@ import { getServerSession, isStaffRole } from "@/lib/session";
 import { recordAuditLog } from "@/lib/auditLogger";
 import { MIN_FAST_PASS_SPARKS, CHAPTER_PRICE_STEP_SPARKS, isValidChapterPrice } from "@/lib/commerce";
 import { ensureStoryPaidColumns, isStoryPaidEligible } from "@/lib/storyPaidHelper";
+import { sendFicForgeEmail } from "@/lib/mailer";
+import { newChapterDroppedTemplate, newStoryFromFollowedTemplate } from "@/lib/emailTemplates";
 
 function mapDbChapter(
   ch: any,
@@ -563,10 +565,20 @@ export async function POST(request: Request) {
       }
     }
 
+    const isBrandNewStory = !existingStory;
+    const newlyPublishedChapters: { chapterNumber: number; title: string; slug: string }[] = [];
+
     // Save/sync chapters directly to PostgreSQL
     // Paid / Fast Pass is strictly eligible ONLY for Original + Explicit (18+), and Chapter 1 is ALWAYS Free & Unlocked.
     if (story.chapters && Array.isArray(story.chapters)) {
       const canMonetizeFastPass = isStoryPaidEligible(dbStory.classification, dbStory.rating);
+      const existingChapterRows = await prisma.chapter.findMany({
+        where: { storyId: dbStory.id },
+        select: { chapterNumber: true, isPublished: true },
+      });
+      const prevPublishedMap = new Map(
+        existingChapterRows.map((c) => [c.chapterNumber, Boolean(c.isPublished)])
+      );
 
       for (const ch of story.chapters) {
         const chNumCheck = Number(ch.number) || 1;
@@ -663,7 +675,138 @@ export async function POST(request: Request) {
             fastPassUnlockAt: fpUnlockAt,
           },
         });
+        if (isPub && !prevPublishedMap.get(chNum)) {
+          newlyPublishedChapters.push({
+            chapterNumber: chNum,
+            title: ch.title || `Chapter ${chNum}`,
+            slug: ch.slug || `chapter-${chNum}`,
+          });
+        }
       }
+    }
+
+    // Dispatch in-app + email notifications to followers & bookmarked readers (non-blocking)
+    if (dbStory.status !== "DRAFT" && (isBrandNewStory || newlyPublishedChapters.length > 0)) {
+      (async () => {
+        try {
+          const [authorRow, followers, bookmarks] = await Promise.all([
+            prisma.user.findUnique({
+              where: { id: dbStory.authorId },
+              select: { username: true, profile: { select: { displayName: true } } },
+            }),
+            prisma.authorFollow.findMany({
+              where: { authorId: dbStory.authorId },
+              select: { follower: { select: { id: true, email: true } } },
+              take: 250,
+            }),
+            isBrandNewStory
+              ? Promise.resolve([])
+              : prisma.bookmark.findMany({
+                  where: { storyId: dbStory.id },
+                  select: { user: { select: { id: true, email: true } } },
+                  take: 250,
+                }),
+          ]);
+
+          const authorDisplay = authorRow?.profile?.displayName || `@${authorRow?.username || "author"}`;
+          const recipientMap = new Map<string, { id: string; email: string }>();
+          for (const f of followers) {
+            if (f.follower && f.follower.id !== dbStory.authorId) {
+              recipientMap.set(f.follower.id, f.follower);
+            }
+          }
+          for (const b of bookmarks) {
+            if (b.user && b.user.id !== dbStory.authorId) {
+              recipientMap.set(b.user.id, b.user);
+            }
+          }
+          const recipients = Array.from(recipientMap.values());
+          if (recipients.length === 0) return;
+
+          if (isBrandNewStory) {
+            const tpl = newStoryFromFollowedTemplate({
+              authorName: authorDisplay,
+              storyTitle: dbStory.title,
+              storySlug: dbStory.slug,
+              synopsis: dbStory.synopsis || "",
+            });
+            await Promise.allSettled(
+              recipients.flatMap((r) => [
+                prisma.notification.create({
+                  data: {
+                    userId: r.id,
+                    type: "SYSTEM",
+                    title: `📖 New Story Published: ${dbStory.title}`,
+                    message: `${authorDisplay} published a new story "${dbStory.title}".`,
+                    storyId: dbStory.id,
+                    storyTitle: dbStory.title,
+                    storySlug: dbStory.slug,
+                    actionTaken: "New Story Published",
+                    isAppealable: false,
+                  },
+                }),
+                sendFicForgeEmail({
+                  to: r.email,
+                  subject: tpl.subject,
+                  html: tpl.html,
+                  text: tpl.text,
+                  sender: "SUPPORT",
+                  category: "READER",
+                  templateKey: "NEW_STORY_FROM_FOLLOWED",
+                  userId: r.id,
+                  preferenceKey: "notifyNewStoryFromFollowed",
+                  idempotencyKey: `new-story:${dbStory.id}:${r.id}`,
+                }),
+              ])
+            );
+          } else {
+            const latestCh = newlyPublishedChapters[newlyPublishedChapters.length - 1];
+            const tpl = newChapterDroppedTemplate({
+              authorName: authorDisplay,
+              storyTitle: dbStory.title,
+              storySlug: dbStory.slug,
+              chapterTitle: latestCh.title,
+              chapterSlug: latestCh.slug,
+              chapterNumber: latestCh.chapterNumber,
+            });
+            const chLabel =
+              newlyPublishedChapters.length > 1
+                ? `${newlyPublishedChapters.length} new chapters (up to Ch. ${latestCh.chapterNumber})`
+                : `Chapter ${latestCh.chapterNumber}: ${latestCh.title}`;
+            await Promise.allSettled(
+              recipients.flatMap((r) => [
+                prisma.notification.create({
+                  data: {
+                    userId: r.id,
+                    type: "SYSTEM",
+                    title: `📖 New Chapter: ${dbStory.title}`,
+                    message: `${authorDisplay} published ${chLabel} in "${dbStory.title}".`,
+                    storyId: dbStory.id,
+                    storyTitle: dbStory.title,
+                    storySlug: dbStory.slug,
+                    actionTaken: "New Chapter Published",
+                    isAppealable: false,
+                  },
+                }),
+                sendFicForgeEmail({
+                  to: r.email,
+                  subject: tpl.subject,
+                  html: tpl.html,
+                  text: tpl.text,
+                  sender: "SUPPORT",
+                  category: "READER",
+                  templateKey: "NEW_CHAPTER_DROPPED",
+                  userId: r.id,
+                  preferenceKey: "notifyNewStoryFromFollowed",
+                  idempotencyKey: `new-chap:${dbStory.id}:${latestCh.chapterNumber}:${r.id}`,
+                }),
+              ])
+            );
+          }
+        } catch (notifyErr) {
+          console.warn("Story/chapter publish notification error:", notifyErr);
+        }
+      })();
     }
 
     return NextResponse.json({ success: true, story: dbStory });

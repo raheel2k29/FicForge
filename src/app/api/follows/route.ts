@@ -149,6 +149,18 @@ export async function POST(req: NextRequest) {
         await prisma.authorFollow.create({
           data: { followerId: session.id, authorId: targetAuthor.id },
         });
+        await prisma.notification
+          .create({
+            data: {
+              userId: targetAuthor.id,
+              type: "SYSTEM",
+              title: "👤 New Follower",
+              message: `@${session.username} started following your author profile!`,
+              actionTaken: "New Follower",
+              isAppealable: false,
+            },
+          })
+          .catch(() => {});
       }
       isFollowing = true;
     } else if (action === "UNFOLLOW") {
@@ -167,6 +179,18 @@ export async function POST(req: NextRequest) {
         await prisma.authorFollow.create({
           data: { followerId: session.id, authorId: targetAuthor.id },
         });
+        await prisma.notification
+          .create({
+            data: {
+              userId: targetAuthor.id,
+              type: "SYSTEM",
+              title: "👤 New Follower",
+              message: `@${session.username} started following your author profile!`,
+              actionTaken: "New Follower",
+              isAppealable: false,
+            },
+          })
+          .catch(() => {});
         isFollowing = true;
       }
     }

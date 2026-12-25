@@ -176,6 +176,23 @@ export async function POST(request: Request) {
           storyId: story.id,
         },
       });
+      if (story.authorId !== dbUser.id) {
+        await prisma.notification
+          .create({
+            data: {
+              userId: story.authorId,
+              type: "SYSTEM",
+              title: `📚 New Bookmark on "${story.title}"`,
+              message: `@${dbUser.username} added your story "${story.title}" to their Library.`,
+              storyId: story.id,
+              storyTitle: story.title,
+              storySlug: story.slug,
+              actionTaken: "Story Bookmarked",
+              isAppealable: false,
+            },
+          })
+          .catch(() => {});
+      }
     }
 
     const exactCount = await prisma.bookmark.count({

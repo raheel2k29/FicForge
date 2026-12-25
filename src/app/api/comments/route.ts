@@ -508,12 +508,27 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Dispatch email notification for reply or story comment (non-blocking)
+    // Dispatch in-app & email notification for reply or story comment (non-blocking)
     const actorName =
       newComment.user?.profile?.displayName || `@${newComment.user?.username || "reader"}`;
     const storyInfo = newComment.chapter?.story;
     if (storyInfo) {
       if (parentId && newComment.parent?.user && newComment.parent.user.id !== effectiveUserId) {
+        prisma.notification
+          .create({
+            data: {
+              userId: newComment.parent.user.id,
+              type: "SYSTEM",
+              title: `💬 New Reply on "${storyInfo.title}"`,
+              message: `${actorName} replied to your comment: "${(cleanContent || "[GIF Reply]").slice(0, 120)}"`,
+              storyTitle: storyInfo.title,
+              storySlug: storyInfo.slug,
+              actionTaken: "Comment Reply",
+              isAppealable: false,
+            },
+          })
+          .catch(() => {});
+
         const tpl = commentActivityTemplate({
           kind: "REPLY",
           actorName,
@@ -535,6 +550,21 @@ export async function POST(request: NextRequest) {
           idempotencyKey: `comment-reply:${newComment.id}`,
         }).catch(() => {});
       } else if (!parentId && storyInfo.author && storyInfo.author.id !== effectiveUserId) {
+        prisma.notification
+          .create({
+            data: {
+              userId: storyInfo.author.id,
+              type: "SYSTEM",
+              title: `💬 New Comment on "${storyInfo.title}"`,
+              message: `${actorName} commented: "${(cleanContent || "[GIF Comment]").slice(0, 120)}"`,
+              storyTitle: storyInfo.title,
+              storySlug: storyInfo.slug,
+              actionTaken: "Story Comment",
+              isAppealable: false,
+            },
+          })
+          .catch(() => {});
+
         const tpl = commentActivityTemplate({
           kind: "STORY_COMMENT",
           actorName,
