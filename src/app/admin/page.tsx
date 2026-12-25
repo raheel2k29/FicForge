@@ -3638,6 +3638,43 @@ export default function AdminDashboardPage() {
                 )}
               </div>
             </div>
+
+            <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-black text-white uppercase tracking-wider">
+                  Recent Chapter Unlock Ledger
+                </h3>
+                <span className="text-[11px] font-mono text-slate-400">
+                  {financeData?.unlockLedger?.length || 0} recent unlock(s)
+                </span>
+              </div>
+              {!financeData?.unlockLedger || financeData.unlockLedger.length === 0 ? (
+                <p className="text-xs text-slate-400 py-4">No chapter unlocks recorded yet.</p>
+              ) : (
+                <div className="divide-y divide-white/5 text-xs">
+                  {financeData.unlockLedger.map((u: any) => (
+                    <div key={u.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <strong className="text-white block truncate">
+                          {u.storyTitle} — Ch. {u.chapterNumber}: {u.chapterTitle}
+                        </strong>
+                        <span className="text-[11px] font-mono text-slate-400">
+                          Reader @{u.readerUsername} → Creator @{u.authorUsername} · {new Date(u.unlockedAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                      <div className="text-right font-mono shrink-0">
+                        <span className="text-amber-300 font-bold block">
+                          {u.sparksSpent > 0 ? `${u.sparksSpent} ⚡` : "Chapter Pass"}
+                        </span>
+                        <span className="text-[10px] text-emerald-400">
+                          82% Creator ${u.creatorShareUsd.toFixed(3)} · 18% Fee ${u.platformFeeUsd.toFixed(3)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 

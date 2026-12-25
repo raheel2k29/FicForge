@@ -307,7 +307,7 @@ export async function GET(request: NextRequest) {
 
     // 3.6 PHASE 5 FINANCIAL AUDIT DESK & PAYPAL LEDGER
     if (tab === "finance") {
-      const [walletAgg, vaultAgg, ledgerEntries, payoutRequests, totalGrossAgg] = await Promise.all([
+      const [walletAgg, vaultAgg, ledgerEntries, payoutRequests, totalGrossAgg, , recentUnlocks] = await Promise.all([
         prisma.sparksWallet.aggregate({
           _sum: {
             balanceSparks: true,
@@ -351,6 +351,26 @@ export async function GET(request: NextRequest) {
         prisma.chapterPassGrant.aggregate({
           where: { expiresAt: { gt: new Date() }, unitsRemaining: { gt: 0 } },
           _sum: { unitsRemaining: true },
+        }),
+        prisma.fastPassUnlock.findMany({
+          include: {
+            user: { select: { username: true } },
+            chapter: {
+              select: {
+                chapterNumber: true,
+                title: true,
+                story: {
+                  select: {
+                    title: true,
+                    slug: true,
+                    author: { select: { username: true } },
+                  },
+                },
+              },
+            },
+          },
+          orderBy: { unlockedAt: "desc" },
+          take: 25,
         }),
       ]);
 
@@ -428,6 +448,23 @@ export async function GET(request: NextRequest) {
             clearedBalanceUsd: Number(v.clearedBalanceUsd),
             isEligibleForPayout: Number(v.clearedBalanceUsd) >= MIN_PAYOUT_THRESHOLD_USD,
           })),
+          unlockLedger: recentUnlocks.map((u) => {
+            const sparks = u.sparksSpent || 0;
+            const creatorShareUsd = Number(((sparks * 0.82) / 100).toFixed(3));
+            const platformFeeUsd = Number(((sparks * 0.18) / 100).toFixed(3));
+            return {
+              id: u.id,
+              readerUsername: u.user?.username || "reader",
+              authorUsername: u.chapter?.story?.author?.username || "creator",
+              storyTitle: u.chapter?.story?.title || "Story",
+              chapterNumber: u.chapter?.chapterNumber || 1,
+              chapterTitle: u.chapter?.title || "Chapter",
+              sparksSpent: sparks,
+              creatorShareUsd,
+              platformFeeUsd,
+              unlockedAt: u.unlockedAt.toISOString(),
+            };
+          }),
         },
       });
     }
