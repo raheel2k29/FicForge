@@ -573,7 +573,7 @@ export default function AdminDashboardPage() {
   };
 
   const handleReleaseHoldingBuffers = async () => {
-    if (!window.confirm("Release all 7-14 day creator holding buffers into cleared payout balances?")) return;
+    if (!window.confirm("Release all 7-day creator holding buffers into cleared payout balances?")) return;
     setIsFinanceActionLoading(true);
     try {
       const res = await fetch("/api/admin", {
@@ -3363,7 +3363,7 @@ export default function AdminDashboardPage() {
               <div>
                 <h2 className="text-xl font-black text-white">Financial Audit &amp; PayPal Payout Approval Desk</h2>
                 <p className="text-xs text-slate-400">
-                  Live Sparks circulation, PayPal Financial Ledger, 7–14 day Creator Vault holding buffers, and batched payouts.
+                  Live Sparks circulation, PayPal Financial Ledger, 7-day Creator Vault holding buffers, and batched payouts.
                 </p>
               </div>
               <div className="flex items-center gap-2">

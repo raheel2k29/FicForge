@@ -172,7 +172,7 @@ export default function WithdrawFundsPage() {
                 {loading ? "..." : `$${clearedUsd.toFixed(2)} USD`}
               </span>
               <p className="text-xs text-slate-400">
-                Pending 7–14 day verification holding: ${pendingUsd.toFixed(2)} USD
+                Pending 7-day verification holding: ${pendingUsd.toFixed(2)} USD
               </p>
             </div>
 
