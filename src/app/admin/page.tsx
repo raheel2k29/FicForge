@@ -2061,7 +2061,7 @@ export default function AdminDashboardPage() {
                     <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md ${
                       activeTab === "finance" ? "bg-red-700/60 text-white" : "text-emerald-400 font-bold"
                     }`}>
-                      50% Cut
+                      82/18 Split
                     </span>
                   </button>
                 )}
@@ -3382,11 +3382,15 @@ export default function AdminDashboardPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">Circulating Sparks</span>
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
+                  Total Circulating Sparks
+                </span>
                 <p className="text-2xl font-black text-amber-400 mt-2">
                   {(financeData?.circulatingSparks ?? 0).toLocaleString()} ⚡
                 </p>
-                <p className="text-[11px] text-slate-400 mt-1">Earned pool: {(financeData?.earnedSparksPool ?? 0).toLocaleString()} ⚡</p>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Spendable: {(financeData?.spendableSparksPool ?? ((financeData?.circulatingSparks ?? 0) - (financeData?.earnedSparksPool ?? 0))).toLocaleString()} ⚡ + Earned Vault: {(financeData?.earnedSparksPool ?? 0).toLocaleString()} ⚡
+                </p>
               </div>
 
               <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5">

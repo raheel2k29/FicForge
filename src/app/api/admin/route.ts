@@ -380,6 +380,7 @@ export async function GET(request: NextRequest) {
           paypalMode: getPayPalMode(),
           circulatingSparks:
             unredeemedSparks + (walletAgg._sum.earnedSparks || 0),
+          spendableSparksPool: unredeemedSparks,
           earnedSparksPool: walletAgg._sum.earnedSparks || 0,
           totalGrossUsd: Number(totalGrossAgg._sum.grossAmountUsd || 0),
           totalSubtotalUsd: Number(totalGrossAgg._sum.subtotalUsd || 0),
