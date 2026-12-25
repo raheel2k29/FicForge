@@ -154,15 +154,27 @@ export async function GET(req: NextRequest) {
         0
       );
 
-      // Reader retention funnel across chapters (Forge Elite)
-      const totalReaders = s.readingHistory.length;
+      // Reader retention funnel across chapters (Forge Elite) — deduplicated per unique reader
+      const readerProgressMap = new Map<string, number>();
+      for (const h of s.readingHistory) {
+        if (h.lastChapterNumber > 0) {
+          const prev = readerProgressMap.get(h.userId) ?? 0;
+          if (h.lastChapterNumber > prev) {
+            readerProgressMap.set(h.userId, h.lastChapterNumber);
+          }
+        }
+      }
+      const uniqueReaderChapters = Array.from(readerProgressMap.values());
+      const totalReaders = uniqueReaderChapters.length;
       const retentionFunnel = access.isElite
         ? s.chapters.map((ch) => {
-            const reachedCount = s.readingHistory.filter(
-              (h) => h.lastChapterNumber >= ch.chapterNumber
+            const reachedCount = uniqueReaderChapters.filter(
+              (lastCh) => lastCh >= ch.chapterNumber
             ).length;
             const retentionPct =
-              totalReaders > 0 ? Math.round((reachedCount / totalReaders) * 100) : 0;
+              totalReaders > 0
+                ? Math.min(100, Math.max(0, Math.round((reachedCount / totalReaders) * 100)))
+                : 0;
             return {
               chapterId: ch.id,
               chapterNumber: ch.chapterNumber,
@@ -200,10 +212,12 @@ export async function GET(req: NextRequest) {
       const lastChNum = s.chapters.length > 0 ? s.chapters[s.chapters.length - 1].chapterNumber : 0;
       const completedReaders =
         lastChNum > 0
-          ? s.readingHistory.filter((h) => h.lastChapterNumber >= lastChNum).length
+          ? uniqueReaderChapters.filter((lastCh) => lastCh >= lastChNum).length
           : 0;
       const completionRate =
-        totalReaders > 0 ? Math.round((completedReaders / totalReaders) * 100) : 0;
+        totalReaders > 0
+          ? Math.min(100, Math.max(0, Math.round((completedReaders / totalReaders) * 100)))
+          : 0;
 
       return {
         id: s.id,

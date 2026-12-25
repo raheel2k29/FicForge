@@ -397,7 +397,7 @@ function StudioEliteContent() {
                       <div className="h-2.5 w-full rounded-full bg-slate-950 overflow-hidden border border-white/10">
                         <div
                           className="h-full bg-gradient-to-r from-indigo-500 to-amber-500 rounded-full transition-all"
-                          style={{ width: `${ch.retentionPct}%` }}
+                          style={{ width: `${Math.min(100, Math.max(0, ch.retentionPct || 0))}%` }}
                         />
                       </div>
                     </div>
