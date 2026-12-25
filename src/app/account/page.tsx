@@ -1042,7 +1042,6 @@ export default function AccountPage() {
                               ) : (
                                 <div className="text-center">
                                   <Award className={`h-6 w-6 mx-auto ${style.text}`} />
-                                  <span className="text-[9px] font-mono text-slate-400">#{b.number}</span>
                                 </div>
                               )}
                             </div>
@@ -1052,7 +1051,7 @@ export default function AccountPage() {
                                 <span className={`rounded-full border px-2 py-0.5 text-[9px] font-black uppercase ${style.border} ${style.bg} ${style.text}`}>
                                   {style.label}
                                 </span>
-                                <span className="text-[10px] font-mono text-slate-500">#{b.number}</span>
+                                <span className="text-[10px] font-mono text-slate-500">Badge {b.number}/30</span>
                               </div>
                               <h3 className="text-sm font-black text-white truncate">{b.name}</h3>
                               <p className="text-[11px] text-slate-400 leading-snug">{b.requirement}</p>

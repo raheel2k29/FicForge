@@ -177,7 +177,7 @@ async function evaluateUserMetricsAndAward(userId: string) {
               type: "SYSTEM",
               title: `🏆 Achievement Unlocked: ${badge.name}!`,
               message: `You earned the ${badge.rarity} badge "${badge.name}" — ${badge.requirement}`,
-              actionTaken: `Badge #${badge.number} Earned`,
+              actionTaken: `${badge.name} (${badge.rarity} Badge)`,
               isAppealable: false,
             },
           })
