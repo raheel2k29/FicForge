@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 export type UserRole =
   | "USER"
@@ -72,7 +72,7 @@ export const DEMO_USER: UserSession = {
   username: "valerius_f",
   email: "valerius@ficforge.org",
   role: "USER",
-  avatarUrl: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+  avatarUrl: "/images/default-avatar.svg",
   sparksBalance: 450,
   membershipTier: "PLUS",
 };
@@ -90,7 +90,7 @@ export const DEMO_ADMIN: UserSession = {
   username: "admin_forge",
   email: "admin@ficforge.org",
   role: "SUPER_ADMIN",
-  avatarUrl: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80",
+  avatarUrl: "/images/default-avatar.svg",
   sparksBalance: 9999,
   membershipTier: "ELITE",
 };
@@ -192,7 +192,7 @@ export function loginUser(email: string, usernameOrName?: string): UserSession {
     username,
     email,
     role: "USER",
-    avatarUrl: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+    avatarUrl: "/images/default-avatar.svg",
     sparksBalance: 250,
     membershipTier: "FREE",
   };

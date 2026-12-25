@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { setServerSessionCookie, SessionPayload, isStaffRole } from "@/lib/session";
 import { mapDbTierToSessionTier } from "@/lib/commerce";
@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
                 displayName: "FicForge Staff Admin",
                 bio: "FicForge System Operations & Trust & Safety Administrator",
                 avatarUrl:
-                  "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80",
+                  "/images/default-avatar.svg",
               },
             },
             wallet: {
@@ -130,7 +130,7 @@ export async function POST(req: NextRequest) {
         role: isStaffRole(resolvedStaff.role) ? (resolvedStaff.role as any) : "SUPER_ADMIN",
         avatarUrl:
           resolvedStaff.profile?.avatarUrl ||
-          "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80",
+          "/images/default-avatar.svg",
         sparksBalance: adminSparks,
         membershipTier: "ELITE",
         membershipPlan:
@@ -176,7 +176,7 @@ export async function POST(req: NextRequest) {
                 displayName: "Valerius Frost",
                 bio: "Story author and avid fanfiction reader on FicForge.",
                 avatarUrl:
-                  "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+                  "/images/default-avatar.svg",
               },
             },
             wallet: {
@@ -238,7 +238,7 @@ export async function POST(req: NextRequest) {
               displayName: cleanUsername,
               bio: "Story author and reader on FicForge.",
               avatarUrl:
-                "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+                "/images/default-avatar.svg",
             },
           },
           wallet: {
@@ -277,7 +277,7 @@ export async function POST(req: NextRequest) {
         details: `New account registered: @${dbUser.username} (${dbUser.email})`,
       }).catch(() => {});
     } else {
-      // Standard Sign In — strict identifier + password verification
+      // Standard Sign In â€” strict identifier + password verification
       const identifier = (targetEmail || targetUsername || "").trim().replace(/^@/, "");
       const rawPassword = typeof password === "string" ? password : "";
 
@@ -387,7 +387,7 @@ export async function POST(req: NextRequest) {
       role: dbUser?.role ? (dbUser.role as any) : targetRole,
       avatarUrl:
         dbUser?.profile?.avatarUrl ||
-        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+        "/images/default-avatar.svg",
       sparksBalance: liveSparks,
       membershipTier: liveTier,
       membershipPlan:

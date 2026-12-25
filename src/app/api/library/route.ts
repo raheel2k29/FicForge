@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { StoryData } from "@/data/mockStories";
 
@@ -22,7 +22,7 @@ function formatStory(s: any): StoryData {
     author: {
       name: s.author?.profile?.displayName || s.author?.username || "FicForge Author",
       username: s.author?.username || "author",
-      avatarUrl: s.author?.profile?.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+      avatarUrl: s.author?.profile?.avatarUrl || "/images/default-avatar.svg",
       isVerified: s.author?.isVerified || false,
       bio: s.author?.profile?.bio || "FicForge Creator",
     },
@@ -194,7 +194,7 @@ export async function POST(request: Request) {
             data: {
               userId: story.authorId,
               type: "SYSTEM",
-              title: `📚 New Bookmark on "${story.title}"`,
+              title: `ðŸ“š New Bookmark on "${story.title}"`,
               message: `@${dbUser.username} added your story "${story.title}" to their Library.`,
               storyId: story.id,
               storyTitle: story.title,

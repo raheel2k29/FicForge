@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { useState, useEffect } from "react";
@@ -162,7 +162,7 @@ export default function WriterPortalPage() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
               <div className="flex items-center gap-4">
                 <img
-                  src={user?.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80"}
+                  src={user?.avatarUrl || "/images/default-avatar.svg"}
                   alt={user?.name || "Author"}
                   className="h-16 w-16 rounded-2xl object-cover border-2 border-indigo-500/40 shadow-lg"
                 />
@@ -172,7 +172,7 @@ export default function WriterPortalPage() {
                       {t("welcomeBack")}, {user?.name || "Valerius Frost"}
                     </h1>
                     <span className="rounded-full bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/40 px-3 py-0.5 text-xs font-black text-amber-300">
-                      ✦ {user?.membershipTier ? `Forge ${user.membershipTier}` : "Forge Plus"} Creator
+                      âœ¦ {user?.membershipTier ? `Forge ${user.membershipTier}` : "Forge Plus"} Creator
                     </span>
                   </div>
                   <p className="mt-1 text-xs sm:text-sm text-slate-300">
@@ -249,7 +249,7 @@ export default function WriterPortalPage() {
                 {totalViews.toLocaleString()}
               </p>
               <span className="text-[11px] text-emerald-400 mt-1 block">
-                ♥ {totalLikes.toLocaleString()} {t("readerLikes")}
+                â™¥ {totalLikes.toLocaleString()} {t("readerLikes")}
               </span>
             </div>
 
@@ -356,7 +356,7 @@ export default function WriterPortalPage() {
                 {stories.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-white/10 bg-slate-900/40 p-8 text-center space-y-3">
                     <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#6D5DFB]/15 border border-[#6D5DFB]/30 text-xl">
-                      ✍️
+                      âœï¸
                     </div>
                     <h4 className="text-base font-bold text-white">No Stories Forged Yet</h4>
                     <p className="mt-1 text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">
@@ -387,7 +387,7 @@ export default function WriterPortalPage() {
                             <span className="text-[9px] font-black uppercase text-[#F97316]">
                               {story.classification === "FANFICTION" ? "100% Free Fanfic" : "Original Novel"}
                             </span>
-                            <span className="text-[10px] text-slate-500">•</span>
+                            <span className="text-[10px] text-slate-500">â€¢</span>
                             <span className="text-[10px] text-slate-400 font-mono">
                               {(story.chapters || []).length} Chapters
                             </span>
@@ -396,7 +396,7 @@ export default function WriterPortalPage() {
                             {story.title}
                           </h4>
                           <p className="text-[11px] text-slate-400 font-mono mt-0.5">
-                            {(story.stats?.words || 0).toLocaleString()} words • {(story.stats?.views || 0).toLocaleString()} views
+                            {(story.stats?.words || 0).toLocaleString()} words â€¢ {(story.stats?.views || 0).toLocaleString()} views
                           </p>
                         </div>
                       </div>
@@ -455,7 +455,7 @@ export default function WriterPortalPage() {
                     href="/write/promote"
                     className="text-xs font-bold text-amber-400 hover:text-amber-300 transition-colors"
                   >
-                    Manage →
+                    Manage â†’
                   </Link>
                 </div>
 
@@ -500,7 +500,7 @@ export default function WriterPortalPage() {
                       href="/write/promote"
                       className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-400 hover:underline"
                     >
-                      Redeem 2 Credits/Day to Feature a Story →
+                      Redeem 2 Credits/Day to Feature a Story â†’
                     </Link>
                   </div>
                 )}
@@ -516,7 +516,7 @@ export default function WriterPortalPage() {
                     href="/creator-earnings"
                     className="text-xs font-bold text-indigo-400 hover:text-indigo-300 transition-colors"
                   >
-                    Details →
+                    Details â†’
                   </Link>
                 </div>
 

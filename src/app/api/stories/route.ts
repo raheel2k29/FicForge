@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { mockStories, StoryData } from "@/data/mockStories";
 import { getServerSession, isStaffRole } from "@/lib/session";
@@ -140,7 +140,7 @@ export async function GET(request: Request) {
           author: {
             name: s.author.profile?.displayName || s.author.username || "Valerius Frost",
             username: s.author.username,
-            avatarUrl: s.author.profile?.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+            avatarUrl: s.author.profile?.avatarUrl || "/images/default-avatar.svg",
             isVerified: s.author.isVerified,
             bio: s.author.profile?.bio || "Author on FicForge.",
           },
@@ -262,7 +262,7 @@ export async function GET(request: Request) {
             author: {
               name: s.author.profile?.displayName || s.author.username || "Valerius Frost",
               username: s.author.username,
-              avatarUrl: s.author.profile?.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+              avatarUrl: s.author.profile?.avatarUrl || "/images/default-avatar.svg",
               isVerified: s.author.isVerified,
               bio: s.author.profile?.bio || "Author on FicForge.",
             },
@@ -380,7 +380,7 @@ export async function POST(request: Request) {
             create: {
               displayName: "Valerius Frost",
               bio: "Author of high fantasy, space opera & serialized epics.",
-              avatarUrl: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+              avatarUrl: "/images/default-avatar.svg",
             },
           },
         },
@@ -716,7 +716,7 @@ export async function POST(request: Request) {
         targetId: dbStory.id,
         targetTitle: dbStory.title,
         details: isBrandNewStory
-          ? `New story published: "${dbStory.title}" (${dbStory.classification} • ${dbStory.rating})`
+          ? `New story published: "${dbStory.title}" (${dbStory.classification} â€¢ ${dbStory.rating})`
           : `Published ${newlyPublishedChapters.length} chapter(s) in "${dbStory.title}" (up to Ch. ${newlyPublishedChapters[newlyPublishedChapters.length - 1].chapterNumber})`,
       }).catch(() => {});
 
@@ -769,7 +769,7 @@ export async function POST(request: Request) {
                   data: {
                     userId: r.id,
                     type: "SYSTEM",
-                    title: `📖 New Story Published: ${dbStory.title}`,
+                    title: `ðŸ“– New Story Published: ${dbStory.title}`,
                     message: `${authorDisplay} published a new story "${dbStory.title}".`,
                     storyId: dbStory.id,
                     storyTitle: dbStory.title,
@@ -812,7 +812,7 @@ export async function POST(request: Request) {
                   data: {
                     userId: r.id,
                     type: "SYSTEM",
-                    title: `📖 New Chapter: ${dbStory.title}`,
+                    title: `ðŸ“– New Chapter: ${dbStory.title}`,
                     message: `${authorDisplay} published ${chLabel} in "${dbStory.title}".`,
                     storyId: dbStory.id,
                     storyTitle: dbStory.title,

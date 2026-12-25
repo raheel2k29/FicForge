@@ -556,7 +556,7 @@ export default function EditProfilePage() {
                           />
                           {form.canChangeUsername ? (
                             <p className="text-[11px] text-slate-500 mt-1">
-                              3-30 chars (a-z, 0-9, _, -). Can only be changed once every 30 days; old /author/@handle links will update.
+                              3-30 chars (a-z, 0-9, _, -). Can only be changed once every 30 days; old /author/handle links will update.
                             </p>
                           ) : (
                             <p className="text-[11px] text-rose-300/90 mt-1">

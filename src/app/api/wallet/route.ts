@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/lib/session";
 import {
@@ -56,7 +56,7 @@ export async function GET(req: NextRequest) {
         username: u.username,
         avatarUrl:
           u.profile?.avatarUrl ||
-          "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+          "/images/default-avatar.svg",
         worksCount: u._count?.stories || 0,
       }));
     }
@@ -285,12 +285,12 @@ export async function POST(req: NextRequest) {
             data: {
               userId: recipient.id,
               type: "SYSTEM",
-              title: `⚡ You received ${amount.toLocaleString()} Sparks from @${senderUser.username}!`,
+              title: `âš¡ You received ${amount.toLocaleString()} Sparks from @${senderUser.username}!`,
               message: `@${senderUser.username} sent you ${amount.toLocaleString()} Sparks${storyTitle ? ` on "${storyTitle}"` : " in creator support"}! Your Creator Vault has been allocated $${creatorUsd.toFixed(2)} USD (82% creator split) in the 7-day holding buffer.`,
               ...(storyId ? { storyId } : {}),
               ...(storyTitle ? { storyTitle } : {}),
               ...(storySlug ? { storySlug } : {}),
-              actionTaken: `Creator Tip Received (+${amount} ⚡)`,
+              actionTaken: `Creator Tip Received (+${amount} âš¡)`,
               isAppealable: false,
             },
           })
@@ -301,12 +301,12 @@ export async function POST(req: NextRequest) {
             data: {
               userId: senderUser.id,
               type: "SYSTEM",
-              title: `💸 Sent ${amount.toLocaleString()} Sparks to @${recipient.username}`,
+              title: `ðŸ’¸ Sent ${amount.toLocaleString()} Sparks to @${recipient.username}`,
               message: `You supported ${recipient.profile?.displayName || `@${recipient.username}`}${storyTitle ? ` on "${storyTitle}"` : ""} with ${amount.toLocaleString()} Sparks. Remaining spendable balance: ${updatedSenderWallet.balanceSparks.toLocaleString()} Sparks.`,
               ...(storyId ? { storyId } : {}),
               ...(storyTitle ? { storyTitle } : {}),
               ...(storySlug ? { storySlug } : {}),
-              actionTaken: `Creator Tip Sent (-${amount} ⚡)`,
+              actionTaken: `Creator Tip Sent (-${amount} âš¡)`,
               isAppealable: false,
             },
           })
@@ -429,10 +429,10 @@ export async function POST(req: NextRequest) {
 
         const paymentNote =
           passUnitsToUse > 0 && sparksToDeduct > 0
-            ? `Unlocked Fast Pass: "${chapter.story.title}" — Ch. ${chapter.chapterNumber} (${formatHalfPassUnits(passUnitsToUse)} + ${sparksToDeduct} Sparks)`
+            ? `Unlocked Fast Pass: "${chapter.story.title}" â€” Ch. ${chapter.chapterNumber} (${formatHalfPassUnits(passUnitsToUse)} + ${sparksToDeduct} Sparks)`
             : passUnitsToUse > 0
-            ? `Unlocked Fast Pass: "${chapter.story.title}" — Ch. ${chapter.chapterNumber} (${formatHalfPassUnits(passUnitsToUse)})`
-            : `Unlocked Fast Pass: "${chapter.story.title}" — Ch. ${chapter.chapterNumber}`;
+            ? `Unlocked Fast Pass: "${chapter.story.title}" â€” Ch. ${chapter.chapterNumber} (${formatHalfPassUnits(passUnitsToUse)})`
+            : `Unlocked Fast Pass: "${chapter.story.title}" â€” Ch. ${chapter.chapterNumber}`;
 
         await tx.sparksTransaction.create({
           data: {
@@ -473,13 +473,13 @@ export async function POST(req: NextRequest) {
         );
 
         const chapterLabel = chapter.title ? `Ch. ${chapter.chapterNumber}: ${chapter.title}` : `Chapter ${chapter.chapterNumber}`;
-        const storyLabel = `${chapter.story.title} — ${chapterLabel}`;
+        const storyLabel = `${chapter.story.title} â€” ${chapterLabel}`;
 
         await tx.notification.create({
           data: {
             userId: chapter.story.authorId,
             type: "SYSTEM",
-            title: `📖⚡ Fast Pass Unlocked: ${chapterLabel} (+${priceSparks} Sparks value)`,
+            title: `ðŸ“–âš¡ Fast Pass Unlocked: ${chapterLabel} (+${priceSparks} Sparks value)`,
             message: `@${senderUser.username} unlocked ${chapterLabel} of "${chapter.story.title}" early. Your Creator Vault was credited $${creatorUsd.toFixed(3)} USD (82% creator split) in the 7-day holding buffer.`,
             storyId: chapter.story.id,
             storyTitle: storyLabel,
@@ -493,7 +493,7 @@ export async function POST(req: NextRequest) {
           data: {
             userId: senderUser.id,
             type: "SYSTEM",
-            title: `🔓 Unlocked ${chapterLabel} (${passUnitsToUse > 0 ? formatHalfPassUnits(passUnitsToUse) : ""}${passUnitsToUse > 0 && sparksToDeduct > 0 ? " + " : ""}${sparksToDeduct > 0 ? `${sparksToDeduct} Sparks` : ""})`,
+            title: `ðŸ”“ Unlocked ${chapterLabel} (${passUnitsToUse > 0 ? formatHalfPassUnits(passUnitsToUse) : ""}${passUnitsToUse > 0 && sparksToDeduct > 0 ? " + " : ""}${sparksToDeduct > 0 ? `${sparksToDeduct} Sparks` : ""})`,
             message: `You unlocked ${chapterLabel} of "${chapter.story.title}". Remaining balance: ${updatedWallet.balanceSparks.toLocaleString()} Sparks, ${formatHalfPassUnits(remainingPassUnits)}.`,
             storyId: chapter.story.id,
             storyTitle: storyLabel,

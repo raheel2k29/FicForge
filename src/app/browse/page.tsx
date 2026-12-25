@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
@@ -209,7 +209,7 @@ export default function BrowsePage() {
         );
         showToast(
           data.isFollowing
-            ? `Following ${author.name}! Added to your Profile → Following list.`
+            ? `Following ${author.name}! Added to your Profile â†’ Following list.`
             : `Unfollowed ${author.name}`
         );
       } else {
@@ -261,7 +261,7 @@ export default function BrowsePage() {
     }
     setLikedStories((prev) => {
       const isLiked = !prev[storyId];
-      showToast(isLiked ? "Added to your Liked Stories ❤️" : "Removed like");
+      showToast(isLiked ? "Added to your Liked Stories â¤ï¸" : "Removed like");
       return { ...prev, [storyId]: isLiked };
     });
   };
@@ -279,7 +279,7 @@ export default function BrowsePage() {
     setSavedStories((prev) => ({ ...prev, [storySlug]: isSaved }));
     showToast(
       isSaved
-        ? `Saved "${title}" to your Library 📚`
+        ? `Saved "${title}" to your Library ðŸ“š`
         : `Removed "${title}" from your Library`
     );
   };
@@ -430,7 +430,7 @@ export default function BrowsePage() {
                         : "bg-white/5 text-slate-300 border border-white/10 hover:text-white hover:border-white/20"
                     }`}
                   >
-                    {tabFilter === "Following" ? "❤️ Following Only" : tabFilter}
+                    {tabFilter === "Following" ? "â¤ï¸ Following Only" : tabFilter}
                   </button>
                 );
               })}
@@ -456,7 +456,7 @@ export default function BrowsePage() {
                 href="/account#following"
                 className="text-xs sm:text-sm font-bold text-slate-300 hover:text-[#F97316] transition-colors"
               >
-                My Following List →
+                My Following List â†’
               </Link>
             </div>
 
@@ -599,7 +599,7 @@ export default function BrowsePage() {
             href="/write"
             className="text-xs sm:text-sm font-bold text-slate-300 hover:text-[#F97316] transition-colors"
           >
-            Become a Writer →
+            Become a Writer â†’
           </Link>
         </div>
 
@@ -653,7 +653,7 @@ export default function BrowsePage() {
                       <div className="flex items-center gap-1.5 flex-wrap">
                         {isSpotlighted && (
                           <span className="rounded-full bg-gradient-to-r from-amber-500 to-orange-500 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-slate-950 shadow-md">
-                            ✦ Spotlight
+                            âœ¦ Spotlight
                           </span>
                         )}
 
@@ -684,7 +684,7 @@ export default function BrowsePage() {
                     {/* Fandom / Genres Pill on bottom cover */}
                     <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-xs text-slate-300 pointer-events-none">
                       <span className="font-extrabold text-[#F97316] drop-shadow-sm truncate max-w-[200px]">
-                        {story.fandom ? `⚔️ ${story.fandom}` : story.genres?.[0] ? `✨ ${story.genres[0]}` : "✨ Story"}
+                        {story.fandom ? `âš”ï¸ ${story.fandom}` : story.genres?.[0] ? `âœ¨ ${story.genres[0]}` : "âœ¨ Story"}
                       </span>
                       <span className="text-[11px] text-slate-300 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded-md shrink-0">
                         {story.chapters?.length || 0} Chapters
@@ -710,7 +710,7 @@ export default function BrowsePage() {
                       className="mt-1 flex items-center gap-2 w-fit group/author"
                     >
                       <img
-                        src={story.author?.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80"}
+                        src={story.author?.avatarUrl || "/images/default-avatar.svg"}
                         alt={story.author?.name || "Author"}
                         className="h-5 w-5 rounded-full object-cover"
                       />
@@ -719,7 +719,7 @@ export default function BrowsePage() {
                       </span>
                       {story.author?.isVerified && (
                         <span className="text-blue-400 text-xs" title="Verified Creator">
-                          ✓
+                          âœ“
                         </span>
                       )}
                     </Link>
@@ -794,7 +794,7 @@ export default function BrowsePage() {
                         href={`/story/${story.slug}`}
                         className="rounded-xl bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] px-3.5 py-1.5 text-xs font-extrabold text-white shadow-md shadow-indigo-600/30 hover:from-[#5B4BE0] hover:to-[#6D5DFB] transition-all"
                       >
-                        Read →
+                        Read â†’
                       </Link>
                     </div>
 
@@ -825,7 +825,7 @@ export default function BrowsePage() {
           authModalType === "bookmark"
             ? "You must have a FicForge account to save stories to your personal library, track your reading progress, and receive chapter updates."
             : authModalType === "general"
-            ? "Sign in to follow your favorite authors and track them inside your Profile → Following list."
+            ? "Sign in to follow your favorite authors and track them inside your Profile â†’ Following list."
             : "Sign in to add this story to your favorites and support the author."
         }
         redirectUrl={browseTab === "authors" ? "/browse?tab=authors" : "/browse"}

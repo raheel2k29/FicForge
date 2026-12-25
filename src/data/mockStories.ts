@@ -1,4 +1,4 @@
-export interface ChapterData {
+﻿export interface ChapterData {
   number: number;
   slug: string;
   title: string;
@@ -60,7 +60,7 @@ export const mockStories: Record<string, StoryData> = {
     title: "The Ember Archive",
     slug: "the-ember-archive",
     synopsis:
-      "In a world where memories burn to ash, a lonely cartographer discovers the Ember Spire — a forgotten sanctuary housing the echoes of fallen kingdoms. As the northern frost creeps southward to extinguish the last living fires, she must forge an alliance with an exiled flame-weaver to unlock the ancient script before history itself dissolves into silence.",
+      "In a world where memories burn to ash, a lonely cartographer discovers the Ember Spire â€” a forgotten sanctuary housing the echoes of fallen kingdoms. As the northern frost creeps southward to extinguish the last living fires, she must forge an alliance with an exiled flame-weaver to unlock the ancient script before history itself dissolves into silence.",
     coverImageUrl: "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=600&q=80",
     classification: "ORIGINAL",
     genres: ["Fantasy", "Adventure", "Action"],
@@ -69,7 +69,7 @@ export const mockStories: Record<string, StoryData> = {
     author: {
       name: "Valerius Frost",
       username: "valerius_f",
-      avatarUrl: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+      avatarUrl: "/images/default-avatar.svg",
       isVerified: true,
       bio: "Forging serialized fiction across high fantasy, space opera, and cyberpunk worlds.",
     },
@@ -97,24 +97,24 @@ export const mockStories: Record<string, StoryData> = {
         topAuthorNote: "Welcome to The Ember Archive! Updates every Tuesday & Friday.",
         bottomAuthorNote: "If you enjoyed this chapter, don't forget to bookmark and leave your theories!",
         content: [
-          "The ink on Saria’s fingertips had long since stained into the whorls of her skin, indelible as a brand. In the lower scriptorium of the Oakhaven archives, daylight was a luxury measured in the burning rate of tallow candles.",
+          "The ink on Sariaâ€™s fingertips had long since stained into the whorls of her skin, indelible as a brand. In the lower scriptorium of the Oakhaven archives, daylight was a luxury measured in the burning rate of tallow candles.",
           "Outside, the First Frost had arrived three weeks ahead of season. It rattled against the leaded stained-glass panes like handfuls of river gravel, frosting the corners with crystalline fronds.",
-          "‘You shouldn’t be down here,’ a low voice murmured from the archway. Vael stood in the gloom, his soot-streaked coat smelling of cold wind and cedar smoke.",
+          "â€˜You shouldnâ€™t be down here,â€™ a low voice murmured from the archway. Vael stood in the gloom, his soot-streaked coat smelling of cold wind and cedar smoke.",
         ],
       },
       {
         number: 2,
         slug: "chapter-2",
-        title: "The Flame-Weaver’s Oath",
+        title: "The Flame-Weaverâ€™s Oath",
         wordCount: 4150,
         publishedAt: "Nov 1, 2026",
         topAuthorNote: "Chapter 2 is here. Things are starting to heat up in the scriptorium!",
         bottomAuthorNote: "Thank you for reading! Leave a comment to support the story.",
         content: [
           "The crucible stone was colder than iron, yet within its hollow bowl, a solitary cinder pulsed with violet luminescence.",
-          "‘Reach out your hand,’ Vael whispered. His eyes, reflective as obsidian beads in the gloom, showed no fear.",
-          "Saria hesitated. Her pulse hammered against her collarbone like a trapped moth. ‘If the elders find us here—’",
-          "‘The elders are already asleep beneath their wool blankets, convinced the frost can be bargained with,’ Vael interrupted.",
+          "â€˜Reach out your hand,â€™ Vael whispered. His eyes, reflective as obsidian beads in the gloom, showed no fear.",
+          "Saria hesitated. Her pulse hammered against her collarbone like a trapped moth. â€˜If the elders find us hereâ€”â€™",
+          "â€˜The elders are already asleep beneath their wool blankets, convinced the frost can be bargained with,â€™ Vael interrupted.",
         ],
       },
       {
@@ -126,12 +126,12 @@ export const mockStories: Record<string, StoryData> = {
         isFastPass: true,
         fastPassPriceSparks: 50,
         fastPassUnlockAt: "Nov 15, 2026 (Unlocked in 4 days)",
-        topAuthorNote: "Fast Pass Chapter — Early Access for supporters! Automatically unlocks for free readers in 4 days.",
+        topAuthorNote: "Fast Pass Chapter â€” Early Access for supporters! Automatically unlocks for free readers in 4 days.",
         bottomAuthorNote: "Thank you to all who supported this chapter via Fast Pass!",
         content: [
           "The night air outside the Spire felt like inhaled needles.",
-          "Across the vast expanse of the salt flats, pale blue phosphorescence shimmered along the ridge line — the telltale sign of a vanguard scouting party.",
-          "‘Keep your head down and match my stride,’ Vael instructed, his voice barely louder than the dry hiss of wind sweeping across the salt crust. ‘The ground here is brittle. Break the surface, and the brine beneath will freeze your boot to bone in seconds.’",
+          "Across the vast expanse of the salt flats, pale blue phosphorescence shimmered along the ridge line â€” the telltale sign of a vanguard scouting party.",
+          "â€˜Keep your head down and match my stride,â€™ Vael instructed, his voice barely louder than the dry hiss of wind sweeping across the salt crust. â€˜The ground here is brittle. Break the surface, and the brine beneath will freeze your boot to bone in seconds.â€™",
         ],
       },
     ],
@@ -151,7 +151,7 @@ export const mockStories: Record<string, StoryData> = {
     author: {
       name: "Valerius Frost",
       username: "valerius_f",
-      avatarUrl: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+      avatarUrl: "/images/default-avatar.svg",
       isVerified: true,
       bio: "Forging serialized fiction across high fantasy, space opera, and cyberpunk worlds.",
     },
@@ -195,7 +195,7 @@ export const mockStories: Record<string, StoryData> = {
         content: [
           "The door groaned on ancient hinges. Inside, the obsidian monolith pulsed with a rhythmic indigo heartbeat that resonated directly through Joran's teeth.",
           "Mara drew her ion blaster, the blue charge indicator humming in the dust-choked air.",
-          "‘Don’t shoot,’ Joran whispered, reaching for his lightsaber hilt. ‘The energy in this room isn't mechanical. It’s alive.’",
+          "â€˜Donâ€™t shoot,â€™ Joran whispered, reaching for his lightsaber hilt. â€˜The energy in this room isn't mechanical. Itâ€™s alive.â€™",
         ],
       },
     ],

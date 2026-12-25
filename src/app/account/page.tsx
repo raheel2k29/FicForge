@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
@@ -522,7 +522,7 @@ export default function AccountPage() {
               <div className="flex items-center gap-3.5">
                 <div className="relative shrink-0">
                   <img
-                    src={currentUser.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80"}
+                    src={currentUser.avatarUrl || "/images/default-avatar.svg"}
                     alt={currentUser.name}
                     className="h-14 w-14 rounded-2xl object-cover border border-white/20 shadow-lg"
                   />
@@ -548,7 +548,7 @@ export default function AccountPage() {
                       onClick={() => setActiveSection("achievements")}
                       className="text-[10px] font-bold text-slate-400 hover:text-amber-300 transition-colors"
                     >
-                      Edit →
+                      Edit â†’
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -560,13 +560,13 @@ export default function AccountPage() {
                           key={badge.id}
                           type="button"
                           onClick={() => setActiveSection("achievements")}
-                          title={`${badge.name} — ${badge.requirement}`}
+                          title={`${badge.name} â€” ${badge.requirement}`}
                           className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-200 hover:border-amber-400/60 transition-colors"
                         >
                           {badge.assetUrl ? (
                             <img src={badge.assetUrl} alt={badge.name} className="h-4 w-4 rounded-full object-cover" />
                           ) : (
-                            <span>🏅</span>
+                            <span>ðŸ…</span>
                           )}
                           <span className="truncate max-w-[110px]">{badge.name}</span>
                         </button>
@@ -582,7 +582,7 @@ export default function AccountPage() {
                   className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 hover:text-amber-200 transition-colors"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  {currentUser.sparksBalance ?? 0} Sparks →
+                  {currentUser.sparksBalance ?? 0} Sparks â†’
                 </Link>
                 <span className="text-[11px] font-bold text-slate-400">
                   {userStoryCount} {userStoryCount === 1 ? "Story" : "Stories"}
@@ -676,7 +676,7 @@ export default function AccountPage() {
                   onClick={() => setAppealFeedback(null)}
                   className="text-slate-400 hover:text-white ml-2"
                 >
-                  ✕
+                  âœ•
                 </button>
               </div>
             )}
@@ -689,7 +689,7 @@ export default function AccountPage() {
                   <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
                     <div className="relative">
                       <img
-                        src={currentUser.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80"}
+                        src={currentUser.avatarUrl || "/images/default-avatar.svg"}
                         alt={currentUser.name}
                         className="h-24 w-24 rounded-2xl object-cover border-2 border-white/20 shadow-xl"
                       />
@@ -716,7 +716,7 @@ export default function AccountPage() {
                           className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-300 transition-all"
                         >
                           <Sparkles className="h-3.5 w-3.5" />
-                          {currentUser.sparksBalance ?? 0} Sparks Wallet →
+                          {currentUser.sparksBalance ?? 0} Sparks Wallet â†’
                         </Link>
                         <span className="inline-flex items-center gap-1 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 text-xs font-bold text-indigo-300">
                           <Bookmark className="h-3.5 w-3.5" />
@@ -774,7 +774,7 @@ export default function AccountPage() {
                         </span>
                       </div>
                       <p className="text-xs text-slate-400">
-                        1 Full Pass covers up to <strong className="text-white">50 ⚡</strong> (½ Pass = <strong className="text-white">25 ⚡</strong>) on eligible Original 18+ chapters. Passes expire <strong className="text-slate-200">30 days</strong> after grant.
+                        1 Full Pass covers up to <strong className="text-white">50 âš¡</strong> (Â½ Pass = <strong className="text-white">25 âš¡</strong>) on eligible Original 18+ chapters. Passes expire <strong className="text-slate-200">30 days</strong> after grant.
                       </p>
                     </div>
 
@@ -788,7 +788,7 @@ export default function AccountPage() {
                       <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-center">
                         <span className="block text-[10px] font-bold uppercase text-amber-300">Sparks</span>
                         <span className="text-lg font-black text-amber-400">
-                          ⚡ {(walletSummary?.balanceSparks ?? currentUser.sparksBalance ?? 0).toLocaleString()}
+                          âš¡ {(walletSummary?.balanceSparks ?? currentUser.sparksBalance ?? 0).toLocaleString()}
                         </span>
                       </div>
                     </div>
@@ -814,10 +814,10 @@ export default function AccountPage() {
                         </span>
                         <div className="flex items-center gap-3">
                           <Link href="/browse" className="text-indigo-300 hover:text-white font-bold">
-                            Use Passes →
+                            Use Passes â†’
                           </Link>
                           <Link href="/wallet" className="text-amber-300 hover:text-white font-bold">
-                            Wallet Ledger →
+                            Wallet Ledger â†’
                           </Link>
                         </div>
                       </div>
@@ -853,7 +853,7 @@ export default function AccountPage() {
                             >
                               <div className="flex items-center gap-2.5 min-w-0">
                                 <img
-                                  src={author.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80"}
+                                  src={author.avatarUrl || "/images/default-avatar.svg"}
                                   alt={author.name}
                                   className="h-8 w-8 rounded-lg object-cover border border-white/15 shrink-0"
                                 />
@@ -866,7 +866,7 @@ export default function AccountPage() {
                                 href={`/author/${encodeURIComponent(author.username)}`}
                                 className="text-[11px] font-bold text-indigo-300 hover:text-white shrink-0"
                               >
-                                Profile →
+                                Profile â†’
                               </Link>
                             </div>
                           ))}
@@ -983,7 +983,7 @@ export default function AccountPage() {
                       <h2 className="text-xl font-black text-white">Achievement Badges</h2>
                       <p className="text-xs text-slate-400">
                         Earned <strong className="text-amber-300">{earnedBadgeCount}</strong> of{" "}
-                        <strong className="text-white">{badgesList.length || 30}</strong> milestones · Showcased:{" "}
+                        <strong className="text-white">{badgesList.length || 30}</strong> milestones Â· Showcased:{" "}
                         <strong className="text-indigo-300">{showcasedBadgeIds.length}/3</strong>
                       </p>
                     </div>
@@ -1063,7 +1063,7 @@ export default function AccountPage() {
                             {b.earned ? (
                               <div className="flex items-center justify-between gap-2 text-[11px]">
                                 <span className="text-emerald-400 font-bold">
-                                  ✓ Earned {b.earnedAt ? new Date(b.earnedAt).toLocaleDateString() : ""}
+                                  âœ“ Earned {b.earnedAt ? new Date(b.earnedAt).toLocaleDateString() : ""}
                                 </span>
                                 <button
                                   type="button"
@@ -1088,7 +1088,7 @@ export default function AccountPage() {
                                       : "border border-white/15 bg-white/5 text-slate-300 hover:text-white"
                                   }`}
                                 >
-                                  {isShowcased ? "★ Showcased" : "Pin to Profile"}
+                                  {isShowcased ? "â˜… Showcased" : "Pin to Profile"}
                                 </button>
                               </div>
                             ) : (
@@ -1129,7 +1129,7 @@ export default function AccountPage() {
                   </span>
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Writers you follow — jump straight to their profile, read their stories, or gift Sparks.
+                  Writers you follow â€” jump straight to their profile, read their stories, or gift Sparks.
                 </p>
               </div>
             </div>
@@ -1139,7 +1139,7 @@ export default function AccountPage() {
                 href="/browse?tab=authors"
                 className="px-3 py-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-xs font-bold text-amber-300 transition-all"
               >
-                Browse Authors →
+                Browse Authors â†’
               </Link>
               <button
                 type="button"
@@ -1159,13 +1159,13 @@ export default function AccountPage() {
                   You aren&apos;t following any authors yet.
                 </p>
                 <p className="text-xs text-slate-500 max-w-md mx-auto">
-                  Explore creators in Browse → Favorite Authors and click Follow on writers whose stories you love.
+                  Explore creators in Browse â†’ Favorite Authors and click Follow on writers whose stories you love.
                 </p>
                 <Link
                   href="/browse?tab=authors"
                   className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#F97316] to-amber-500 px-4 py-2 text-xs font-black text-slate-950 shadow-md"
                 >
-                  Discover Favorite Authors →
+                  Discover Favorite Authors â†’
                 </Link>
               </div>
             ) : (
@@ -1195,7 +1195,7 @@ export default function AccountPage() {
                             )}
                           </div>
                           <span className="text-xs font-mono text-slate-400 block truncate">
-                            @{author.username} · {author.storiesCount} {author.storiesCount === 1 ? "story" : "stories"} · {author.followersCount} followers
+                            @{author.username} Â· {author.storiesCount} {author.storiesCount === 1 ? "story" : "stories"} Â· {author.followersCount} followers
                           </span>
                         </div>
                       </Link>
@@ -1235,7 +1235,7 @@ export default function AccountPage() {
                             <span className="text-[11px] font-bold text-white truncate">
                               {(author as any).latestUpdate.storyTitle}
                               {(author as any).latestUpdate.chapterNumber
-                                ? ` • Ch. ${(author as any).latestUpdate.chapterNumber}`
+                                ? ` â€¢ Ch. ${(author as any).latestUpdate.chapterNumber}`
                                 : ""}
                             </span>
                           </div>
@@ -1261,7 +1261,7 @@ export default function AccountPage() {
                         href={`/author/${encodeURIComponent(author.username)}`}
                         className="font-bold text-indigo-300 hover:text-indigo-200"
                       >
-                        View Stories →
+                        View Stories â†’
                       </Link>
                     </div>
                   </div>
@@ -1316,9 +1316,9 @@ export default function AccountPage() {
           <div className="flex flex-wrap gap-2">
             {[
               { id: "ALL" as const, label: "All Activity", count: tabCounts.ALL },
-              { id: "SPARKS" as const, label: "⚡ Sparks & Wallet", count: tabCounts.SPARKS },
-              { id: "COMMUNITY" as const, label: "⚠️ Community & Warnings", count: tabCounts.COMMUNITY },
-              { id: "POLICY" as const, label: "🛡️ Safety & Policy", count: tabCounts.POLICY },
+              { id: "SPARKS" as const, label: "âš¡ Sparks & Wallet", count: tabCounts.SPARKS },
+              { id: "COMMUNITY" as const, label: "âš ï¸ Community & Warnings", count: tabCounts.COMMUNITY },
+              { id: "POLICY" as const, label: "ðŸ›¡ï¸ Safety & Policy", count: tabCounts.POLICY },
             ].map((t) => {
               const active = activeNotifTab === t.id;
               return (
@@ -1446,7 +1446,7 @@ export default function AccountPage() {
                                   notice.storySlug ? "text-amber-400" : "text-emerald-400"
                                 }`}
                               >
-                                →
+                                â†’
                               </span>
                             </Link>
                           ) : (
@@ -1520,14 +1520,14 @@ export default function AccountPage() {
                         <div className="flex items-center gap-3">
                           {notice.storySlug && (
                             <Link href={`/story/${notice.storySlug}`} className="font-bold text-indigo-300 hover:underline">
-                              Open Story →
+                              Open Story â†’
                             </Link>
                           )}
                           <Link href="/creator-earnings" className="font-bold text-emerald-400 hover:underline">
-                            Creator Earnings →
+                            Creator Earnings â†’
                           </Link>
                           <Link href="/premium#sparks-store" className="font-bold text-amber-400 hover:underline">
-                            Sparks Storefront →
+                            Sparks Storefront â†’
                           </Link>
                         </div>
                       </div>

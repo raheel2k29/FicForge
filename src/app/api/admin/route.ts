@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession, isStaffRole } from "@/lib/session";
 import { recordAuditLog } from "@/lib/auditLogger";
@@ -165,7 +165,7 @@ export async function GET(request: NextRequest) {
         email: u.email,
         role: (u.role === "READER" || u.role === "CREATOR") ? "USER" : u.role,
         isVerified: u.isVerified,
-        avatarUrl: u.profile?.avatarUrl || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+        avatarUrl: u.profile?.avatarUrl || "/images/default-avatar.svg",
         storyCount: u._count?.stories || 0,
         sparksBalance: (u.wallet?.purchasedSparks || 0) + (u.wallet?.bonusSparks || 0),
         membershipTier: u.membership?.status === "ACTIVE" ? u.membership.tier : "FREE",
@@ -534,7 +534,7 @@ export async function POST(request: NextRequest) {
 
       // Dispatch official notification to author
       if (notifyAuthor && story.authorId) {
-        const policyTitle = policyViolated || "FicForge TOS §3.1 — Accurate Age Rating Classification";
+        const policyTitle = policyViolated || "FicForge TOS Â§3.1 â€” Accurate Age Rating Classification";
         const baseExplanation =
           reason ||
           `Following safety inspection or reader reports, the content rating for your story "${story.title}" has been updated to ${normalizedRating} to reflect mature or explicit themes. Chapter prose remains untouched.`;
@@ -604,8 +604,8 @@ export async function POST(request: NextRequest) {
         const policyTitle =
           policyViolated ||
           (isUnpublishing
-            ? "FicForge Community Guidelines §2.4 — Temporary Content Suspension"
-            : "FicForge Publishing Guidelines §1.0 — Content Restoration");
+            ? "FicForge Community Guidelines Â§2.4 â€” Temporary Content Suspension"
+            : "FicForge Publishing Guidelines Â§1.0 â€” Content Restoration");
         const actionText = isUnpublishing
           ? "Story Temporarily Unpublished / Hidden"
           : "Story Publication Restored";
@@ -695,7 +695,7 @@ export async function POST(request: NextRequest) {
                 data: {
                   userId: sa.id,
                   type: "SYSTEM",
-                  title: `🛡️ RBAC Security Alert: @${updatedUser.username} → ${role}`,
+                  title: `ðŸ›¡ï¸ RBAC Security Alert: @${updatedUser.username} â†’ ${role}`,
                   message: `Staff role change executed by @${session?.username || "admin"}: @${updatedUser.username} set to ${role}.`,
                   actionTaken: `RBAC Alert: ${role}`,
                   isAppealable: false,
@@ -924,7 +924,7 @@ export async function POST(request: NextRequest) {
           storyId: story?.id,
           storyTitle: story?.title,
           storySlug: story?.slug,
-          policyViolated: policyViolated || "FicForge Community Guidelines §2.0 — Content Compliance",
+          policyViolated: policyViolated || "FicForge Community Guidelines Â§2.0 â€” Content Compliance",
           actionTaken: actionTaken || "Official Policy Warning & Remediation Notice",
           reason: reason || message || "Safety inspection completed by moderation staff.",
           moderatorNotes: notes || `Dispatched by ${session?.username || "Staff Moderator"}`,
@@ -1468,7 +1468,7 @@ export async function POST(request: NextRequest) {
       const targetUserId = body.userId || body.targetUserId;
       const category = body.category || "COMMUNITY_CONDUCT";
       const reason = (body.reason || "").trim();
-      const policyRef = (body.policyRef || "").trim() || "FicForge Community Guidelines §3.0";
+      const policyRef = (body.policyRef || "").trim() || "FicForge Community Guidelines Â§3.0";
 
       if (!targetUserId) {
         return NextResponse.json(
@@ -1499,13 +1499,13 @@ export async function POST(request: NextRequest) {
       }
 
       const categoryLabels: Record<string, string> = {
-        HARASSMENT: "Harassment, Bullying or Abusive Conduct (§3.1)",
-        TOXICITY: "Hate Speech, Slurs or Targeted Toxicity (§3.2)",
-        UNMARKED_SPOILERS: "Unmarked Major Story Spoilers (§3.3)",
-        SPAM_PROMOTION: "Spam, Commercial Promotion, or External Scams (§3.4)",
-        INAPPROPRIATE_CONTENT: "Explicit, Inappropriate or Unsafe Content (§3.5)",
-        PLAGIARISM_COPYRIGHT: "Suspected Plagiarism or Copyright Violation (§3.6)",
-        COMMUNITY_CONDUCT: "Violation of FicForge Community Conduct Standards (§3.7)",
+        HARASSMENT: "Harassment, Bullying or Abusive Conduct (Â§3.1)",
+        TOXICITY: "Hate Speech, Slurs or Targeted Toxicity (Â§3.2)",
+        UNMARKED_SPOILERS: "Unmarked Major Story Spoilers (Â§3.3)",
+        SPAM_PROMOTION: "Spam, Commercial Promotion, or External Scams (Â§3.4)",
+        INAPPROPRIATE_CONTENT: "Explicit, Inappropriate or Unsafe Content (Â§3.5)",
+        PLAGIARISM_COPYRIGHT: "Suspected Plagiarism or Copyright Violation (Â§3.6)",
+        COMMUNITY_CONDUCT: "Violation of FicForge Community Conduct Standards (Â§3.7)",
       };
 
       const categoryTitle = categoryLabels[category] || category;
@@ -1531,7 +1531,7 @@ export async function POST(request: NextRequest) {
         data: {
           userId: targetUser.id,
           type: "USER_WARNING",
-          title: `⚠️ Official Community Guidelines Warning`,
+          title: `âš ï¸ Official Community Guidelines Warning`,
           message: `FicForge Moderation has placed an official warning on your moderation record regarding: ${categoryTitle}.\n\nReason: "${reason}"\n\nPolicy Reference: ${policyRef}. Please review our Community Standards. Repeated infractions may lead to tiered commenting mutes or temporary account suspensions.`,
           policyViolated: policyRef,
           actionTaken: `Official Warning Logged (${categoryTitle})`,
@@ -1626,7 +1626,7 @@ export async function POST(request: NextRequest) {
         data: {
           userId: user.id,
           type: "ACCOUNT_SUSPENDED",
-          title: `🔒 Account Suspended (${durationLabel})`,
+          title: `ðŸ”’ Account Suspended (${durationLabel})`,
           message: `Your FicForge account access has been suspended for ${durationLabel} (until ${suspendedUntil.toLocaleString()}) due to: ${reason}. During this lock period, all active sessions are revoked and login is disabled.\n\nNotes: ${modNotes || "Enforced by FicForge Trust & Safety."}`,
           policyViolated: reason,
           actionTaken: `Full Account Login Lock (${durationLabel})`,
@@ -1698,7 +1698,7 @@ export async function POST(request: NextRequest) {
         data: {
           userId: user.id,
           type: "ACCOUNT_UNSUSPENDED",
-          title: "🔓 Account Suspension Lifted",
+          title: "ðŸ”“ Account Suspension Lifted",
           message: "Your FicForge account suspension has been lifted by moderation staff. Full login and platform access have been restored. Please review our Community Guidelines to maintain good standing.",
           actionTaken: "Account Login Lock Removed",
           reason: "Staff early reinstatement / Appeal granted",
@@ -1830,7 +1830,7 @@ export async function POST(request: NextRequest) {
             data: {
               userId: vault.userId,
               type: "SYSTEM",
-              title: `✅ Creator Earnings Cleared ($${pending.toFixed(3)} USD)`,
+              title: `âœ… Creator Earnings Cleared ($${pending.toFixed(3)} USD)`,
               message: `An administrator has approved & cleared $${pending.toFixed(3)} USD from your pending holding buffer into your Cleared Vault ($${newCleared.toFixed(3)} USD).`,
               actionTaken: `Cleared +$${pending.toFixed(3)} USD`,
               isAppealable: false,
@@ -2021,7 +2021,7 @@ export async function POST(request: NextRequest) {
             data: {
               userId: reqRow.creatorVault.userId,
               type: "SYSTEM",
-              title: `💸 PayPal Payout Sent ($${amountUsd.toFixed(2)} USD)`,
+              title: `ðŸ’¸ PayPal Payout Sent ($${amountUsd.toFixed(2)} USD)`,
               message: `Your withdrawal of $${amountUsd.toFixed(2)} USD has been dispatched to ${recipientEmail} (Batch #${paypalBatchId}).`,
               actionTaken: `Batch #${paypalBatchId}`,
               isAppealable: false,
@@ -2101,7 +2101,7 @@ export async function POST(request: NextRequest) {
               data: {
                 userId: reqRow.creatorVault.userId,
                 type: "SYSTEM",
-                title: `↩️ Payout Request Returned ($${refundUsd.toFixed(2)} USD)`,
+                title: `â†©ï¸ Payout Request Returned ($${refundUsd.toFixed(2)} USD)`,
                 message: `Your payout request of $${refundUsd.toFixed(2)} USD was returned to your Cleared Vault. Reason: ${rejectReason}`,
                 actionTaken: "Returned to Cleared Vault",
                 isAppealable: false,

@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { connection } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/lib/session";
@@ -6,7 +6,7 @@ import { ensureAuthorFollowTable } from "@/lib/followHelper";
 import { mockStories } from "@/data/mockStories";
 
 const DEFAULT_AVATAR =
-  "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80";
+  "/images/default-avatar.svg";
 
 export async function GET(req: NextRequest) {
   await connection();

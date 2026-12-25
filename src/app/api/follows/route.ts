@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { connection } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getServerSession } from "@/lib/session";
@@ -77,7 +77,7 @@ export async function GET() {
         name: f.author.profile?.displayName || f.author.username,
         avatarUrl:
           f.author.profile?.avatarUrl ||
-          "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80",
+          "/images/default-avatar.svg",
         bio: f.author.profile?.bio || "Story author on FicForge.",
         isVerified: f.author.isVerified,
         storiesCount: f.author._count.stories,
@@ -189,7 +189,7 @@ export async function POST(req: NextRequest) {
             data: {
               userId: targetAuthor.id,
               type: "SYSTEM",
-              title: "👤 New Follower",
+              title: "ðŸ‘¤ New Follower",
               message: `@${session.username} started following your author profile!`,
               actionTaken: "New Follower",
               isAppealable: false,
@@ -219,7 +219,7 @@ export async function POST(req: NextRequest) {
             data: {
               userId: targetAuthor.id,
               type: "SYSTEM",
-              title: "👤 New Follower",
+              title: "ðŸ‘¤ New Follower",
               message: `@${session.username} started following your author profile!`,
               actionTaken: "New Follower",
               isAppealable: false,
