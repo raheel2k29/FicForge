@@ -698,14 +698,15 @@ function AuthorProfileContent() {
                   Choose an amount to gift. 82% allocates directly to {author.name}&apos;s Creator Vault.
                 </p>
 
-                <div className="grid grid-cols-4 gap-2">
-                  {[25, 50, 100, 250].map((amt) => (
+                <div className="grid grid-cols-5 gap-2">
+                  {[10, 25, 50, 100, 250].map((amt) => (
                     <button
                       key={amt}
                       type="button"
                       onClick={() => {
                         setGiftAmount(amt);
                         setCustomGift("");
+                        setGiftError(null);
                       }}
                       className={`py-2.5 rounded-xl font-extrabold text-xs border transition-all cursor-pointer ${
                         giftAmount === amt && !customGift
@@ -726,31 +727,47 @@ function AuthorProfileContent() {
                     type="number"
                     min={10}
                     value={customGift}
-                    onChange={(e) => setCustomGift(e.target.value)}
+                    onChange={(e) => {
+                      setCustomGift(e.target.value);
+                      setGiftError(null);
+                    }}
                     placeholder="Enter custom Sparks amount..."
                     className="w-full h-10 rounded-xl border border-white/10 bg-slate-950 px-3 text-sm text-white outline-none focus:border-[#F97316]"
                   />
                 </div>
 
-                {giftError && (
-                  <div className="rounded-xl border border-red-500/40 bg-red-500/15 p-3 text-xs font-bold text-red-300 flex items-center justify-between gap-2">
-                    <span>{giftError}</span>
-                    <Link href="/premium#sparks-store" className="underline text-amber-300 shrink-0">
-                      Buy Sparks →
-                    </Link>
-                  </div>
-                )}
+                {(() => {
+                  const available = walletBalance ?? currentUser?.sparksBalance ?? 0;
+                  const isInsufficient = effectiveGiftSparks > available;
+                  const displayError =
+                    giftError ||
+                    (isInsufficient
+                      ? `Insufficient Sparks balance (${available.toLocaleString()} ⚡ available).`
+                      : null);
+                  return (
+                    <>
+                      {displayError && (
+                        <div className="rounded-xl border border-red-500/40 bg-red-500/15 p-3 text-xs font-bold text-red-300 flex items-center justify-between gap-2">
+                          <span>{displayError}</span>
+                          <Link href="/premium#sparks-store" className="underline text-amber-300 shrink-0">
+                            Buy Sparks →
+                          </Link>
+                        </div>
+                      )}
 
-                <button
-                  type="button"
-                  disabled={giftSubmitting}
-                  onClick={handleSendGift}
-                  className="w-full rounded-xl bg-gradient-to-r from-[#F97316] to-[#FB923C] py-3 text-sm font-black text-slate-950 shadow-lg hover:brightness-110 transition-all disabled:opacity-50 cursor-pointer"
-                >
-                  {giftSubmitting
-                    ? "Sending Gift..."
-                    : `Confirm Gift (${effectiveGiftSparks.toLocaleString()} Sparks)`}
-                </button>
+                      <button
+                        type="button"
+                        disabled={giftSubmitting || effectiveGiftSparks < 10 || isInsufficient}
+                        onClick={handleSendGift}
+                        className="w-full rounded-xl bg-gradient-to-r from-[#F97316] to-[#FB923C] py-3 text-sm font-black text-slate-950 shadow-lg hover:brightness-110 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        {giftSubmitting
+                          ? "Sending Gift..."
+                          : `Confirm Gift (${effectiveGiftSparks.toLocaleString()} Sparks)`}
+                      </button>
+                    </>
+                  );
+                })()}
               </>
             )}
           </div>

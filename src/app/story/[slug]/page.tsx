@@ -47,6 +47,7 @@ function StoryDetailsContent() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [tipModalOpen, setTipModalOpen] = useState(false);
   const [tipAmount, setTipAmount] = useState(50);
+  const [customTip, setCustomTip] = useState("");
   const [tipSuccess, setTipSuccess] = useState(false);
   const [tipSubmitting, setTipSubmitting] = useState(false);
   const [tipError, setTipError] = useState<string | null>(null);
@@ -400,8 +401,16 @@ function StoryDetailsContent() {
     } catch {}
   };
 
+  const effectiveTipAmount = customTip.trim()
+    ? Math.max(0, Math.floor(Number(customTip) || 0))
+    : tipAmount;
+
   const handleSendTip = async () => {
     if (!story || tipSubmitting) return;
+    if (effectiveTipAmount < 10) {
+      setTipError("Minimum tip amount is 10 Sparks.");
+      return;
+    }
     setTipSubmitting(true);
     setTipError(null);
 
@@ -412,7 +421,7 @@ function StoryDetailsContent() {
         body: JSON.stringify({
           action: "TIP_CREATOR",
           creatorUsername: story.author.username,
-          amount: tipAmount,
+          amount: effectiveTipAmount,
           storyId: story.id,
           storySlug: story.slug,
           storyTitle: story.title,
@@ -991,14 +1000,18 @@ function StoryDetailsContent() {
                   Select a Sparks tip amount. 82% of value allocates directly to the creator&apos;s Vault.
                 </p>
 
-                <div className="grid grid-cols-4 gap-2">
-                  {[25, 50, 100, 250].map((amt) => (
+                <div className="grid grid-cols-5 gap-2">
+                  {[10, 25, 50, 100, 250].map((amt) => (
                     <button
                       key={amt}
                       type="button"
-                      onClick={() => setTipAmount(amt)}
+                      onClick={() => {
+                        setTipAmount(amt);
+                        setCustomTip("");
+                        setTipError(null);
+                      }}
                       className={`rounded-xl border py-2.5 text-center text-xs font-black transition-all cursor-pointer ${
-                        tipAmount === amt
+                        tipAmount === amt && !customTip.trim()
                           ? "border-amber-400 bg-amber-500/20 text-amber-300 shadow-md shadow-amber-500/10"
                           : "border-white/10 bg-slate-800/80 text-slate-300 hover:text-white"
                       }`}
@@ -1008,31 +1021,63 @@ function StoryDetailsContent() {
                   ))}
                 </div>
 
-                {tipError && (
-                  <div className="rounded-xl border border-red-500/40 bg-red-500/15 p-3 text-xs font-bold text-red-300 flex items-center justify-between gap-2">
-                    <span>{tipError}</span>
-                    <Link href="/premium#sparks-store" className="underline text-amber-300 shrink-0">
-                      Buy Sparks →
-                    </Link>
-                  </div>
-                )}
-
-                <div className="pt-2 space-y-2.5">
-                  <button
-                    type="button"
-                    disabled={tipSubmitting}
-                    onClick={handleSendTip}
-                    className="w-full rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 hover:from-amber-400 hover:to-orange-400 transition-all cursor-pointer disabled:opacity-50"
-                  >
-                    {tipSubmitting ? "Sending Sparks..." : `Confirm Tip (${tipAmount} Sparks)`}
-                  </button>
-                  <Link
-                    href="/support-creator"
-                    className="block text-center text-[11px] font-bold text-slate-400 hover:text-[#F97316] transition-colors"
-                  >
-                    Or browse all creators on Support Creators →
-                  </Link>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-400 mb-1">
+                    Or custom amount (min 10 Sparks)
+                  </label>
+                  <input
+                    type="number"
+                    min={10}
+                    value={customTip}
+                    onChange={(e) => {
+                      setCustomTip(e.target.value);
+                      setTipError(null);
+                    }}
+                    placeholder="Enter custom Sparks amount..."
+                    className="w-full h-10 rounded-xl border border-white/10 bg-slate-950 px-3 text-sm text-white outline-none focus:border-amber-400"
+                  />
                 </div>
+
+                {(() => {
+                  const available = tipWalletBalance ?? currentUser?.sparksBalance ?? 0;
+                  const isInsufficient = effectiveTipAmount > available;
+                  const displayError =
+                    tipError ||
+                    (isInsufficient
+                      ? `Insufficient Sparks balance (${available.toLocaleString()} ⚡ available).`
+                      : null);
+                  return (
+                    <>
+                      {displayError && (
+                        <div className="rounded-xl border border-red-500/40 bg-red-500/15 p-3 text-xs font-bold text-red-300 flex items-center justify-between gap-2">
+                          <span>{displayError}</span>
+                          <Link href="/premium#sparks-store" className="underline text-amber-300 shrink-0">
+                            Buy Sparks →
+                          </Link>
+                        </div>
+                      )}
+
+                      <div className="pt-2 space-y-2.5">
+                        <button
+                          type="button"
+                          disabled={tipSubmitting || effectiveTipAmount < 10 || isInsufficient}
+                          onClick={handleSendTip}
+                          className="w-full rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-500/20 hover:from-amber-400 hover:to-orange-400 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {tipSubmitting
+                            ? "Sending Sparks..."
+                            : `Confirm Tip (${effectiveTipAmount.toLocaleString()} Sparks)`}
+                        </button>
+                        <Link
+                          href="/support-creator"
+                          className="block text-center text-[11px] font-bold text-slate-400 hover:text-[#F97316] transition-colors"
+                        >
+                          Or browse all creators on Support Creators →
+                        </Link>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             )}
           </div>
