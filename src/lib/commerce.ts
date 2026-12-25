@@ -194,7 +194,6 @@ export const MEMBERSHIP_PLANS: MembershipPlan[] = [
       "Multi-story management dashboard",
       "Mass chapter editing and scheduling",
       "Advanced audience and reader retention analytics",
-      "Collaborative writing tools",
       "Advanced manuscript backup and recovery",
     ],
   },

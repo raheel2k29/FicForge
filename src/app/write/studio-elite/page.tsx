@@ -134,7 +134,7 @@ function StudioEliteContent() {
             Forge Elite Command Suite
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Multi-story management, mass chapter scheduling, reader retention funnel, collaboration &amp; catalog backup.
+            Multi-story management, mass chapter scheduling, reader retention funnel &amp; catalog backup.
           </p>
         </div>
 
@@ -153,7 +153,7 @@ function StudioEliteContent() {
             <h2 className="text-2xl font-black text-white">Forge Elite Membership Required</h2>
             <p className="text-sm text-slate-400 max-w-lg mx-auto">
               Your current plan is <strong className="text-white">{tier}</strong>. Upgrade to{" "}
-              <strong className="text-amber-300">Forge Elite ($24.99/mo)</strong> to unlock Mass Chapter Editing/Scheduling, Audience Retention Analytics, Co-Author Collaboration, and Full Manuscript Backup &amp; Recovery.
+              <strong className="text-amber-300">Forge Elite ($24.99/mo)</strong> to unlock Mass Chapter Editing/Scheduling, Audience Retention Analytics, and Full Manuscript Backup &amp; Recovery.
             </p>
             <Link
               href="/premium"
