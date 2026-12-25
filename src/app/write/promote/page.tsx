@@ -190,8 +190,15 @@ function PromotionDashboardContent() {
     setTimeout(() => setFeedback(null), 3500);
   };
 
-  const addTestCredits = (amount: number = 2) => {
-    setPromoCredits(credits + amount);
+  const addTestCredits = async (amount: number = 2) => {
+    const res = await setPromoCredits(credits + amount);
+    if (res.success) {
+      setCredits(res.promoCredits);
+      setFeedback({ type: "success", message: `Added ${amount} Spotlight Credits (${res.promoCredits} total).` });
+    } else {
+      setFeedback({ type: "error", message: res.message || "Only Staff Admins can add Spotlight Credits." });
+    }
+    setTimeout(() => setFeedback(null), 4000);
   };
 
   return (
@@ -696,14 +703,18 @@ function PromotionDashboardContent() {
                     <strong>Insufficient Credits:</strong> This {selectedDays}-day campaign requires {creditsCost} credits (at 2 credits/day), but you have {credits} {credits === 1 ? "credit" : "credits"}.
                   </p>
                   <div className="flex items-center justify-center gap-3 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => addTestCredits(creditsCost - credits)}
-                      className="text-xs font-bold text-amber-400 hover:text-amber-300 underline cursor-pointer"
-                    >
-                      + Add {creditsCost - credits} Test Credits
-                    </button>
-                    <span className="text-slate-600">•</span>
+                    {currentUser?.role === "SUPER_ADMIN" && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => addTestCredits(creditsCost - credits)}
+                          className="text-xs font-bold text-amber-400 hover:text-amber-300 underline cursor-pointer"
+                        >
+                          + Add {creditsCost - credits} Test Credits
+                        </button>
+                        <span className="text-slate-600">•</span>
+                      </>
+                    )}
                     <Link
                       href="/premium"
                       className="text-xs font-black text-[#F97316] hover:underline"

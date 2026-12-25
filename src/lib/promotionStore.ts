@@ -130,15 +130,34 @@ export function getPromoCredits(): number {
   return cachedPromoCredits;
 }
 
-export function setPromoCredits(amount: number): void {
-  cachedPromoCredits = Math.max(0, amount);
-  if (typeof window !== "undefined") {
-    fetch("/api/spotlight", {
+export async function setPromoCredits(amount: number): Promise<{ success: boolean; promoCredits: number; message?: string }> {
+  const targetAmount = Math.max(0, amount);
+  if (typeof window === "undefined") {
+    return { success: false, promoCredits: cachedPromoCredits };
+  }
+  try {
+    const res = await fetch("/api/spotlight", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "set_credits", credits: amount }),
-    }).catch(console.error);
-    window.dispatchEvent(new Event("ficforge_spotlight_updated"));
+      body: JSON.stringify({ action: "set_credits", credits: targetAmount }),
+    });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.success) {
+      cachedPromoCredits = typeof data.promoCredits === "number" ? data.promoCredits : targetAmount;
+      window.dispatchEvent(new Event("ficforge_spotlight_updated"));
+      return { success: true, promoCredits: cachedPromoCredits };
+    }
+    return {
+      success: false,
+      promoCredits: cachedPromoCredits,
+      message: data?.message || "Only Staff Admins can adjust Spotlight Credits.",
+    };
+  } catch {
+    return {
+      success: false,
+      promoCredits: cachedPromoCredits,
+      message: "Failed to update Spotlight Credits.",
+    };
   }
 }
 
