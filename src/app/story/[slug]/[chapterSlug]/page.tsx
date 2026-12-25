@@ -1452,6 +1452,28 @@ function ChapterReaderContent() {
                     )}
                   </button>
 
+                  {Boolean(currentUser) && !canConfirm && (
+                    <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 space-y-2.5 text-center">
+                      <p className="text-xs font-bold text-amber-200">
+                        You need {Math.max(1, activeSparksCost - userSparks).toLocaleString()} more Sparks to unlock this chapter.
+                      </p>
+                      <div className="flex flex-wrap items-center justify-center gap-2.5">
+                        <Link
+                          href="/premium#sparks-store"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2 text-xs font-black text-slate-950 shadow-md hover:opacity-95 transition-all"
+                        >
+                          <Zap className="h-3.5 w-3.5" /> Buy Sparks
+                        </Link>
+                        <Link
+                          href="/premium"
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-400/40 bg-indigo-500/15 px-4 py-2 text-xs font-bold text-indigo-200 hover:bg-indigo-500/25 transition-all"
+                        >
+                          Get Chapter Passes
+                        </Link>
+                      </div>
+                    </div>
+                  )}
+
                   {fastPassError && (
                     <div className="text-xs text-red-400 font-bold bg-red-500/10 border border-red-500/30 rounded-lg p-2.5">
                       {fastPassError}{" "}
