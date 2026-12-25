@@ -262,21 +262,41 @@ function ChapterReaderContent() {
 
   const [commentsList, setCommentsList] = useState<any[]>([]);
 
-  // Fetch comments from database & restore unsaved draft
+  // Record chapter read only when chapter is actually unlocked/readable, scoped per user session
   useEffect(() => {
-    if (!slug || !chapterSlug) return;
+    if (!slug || !chapterSlug || !chapter || checkingUnlock) return;
+    const isStoryAuthor = Boolean(
+      currentUser?.username &&
+        story?.author?.username &&
+        currentUser.username.toLowerCase() === story.author.username.toLowerCase()
+    );
+    if (chapter.isFastPass && !isStoryAuthor && !isUnlocked) return;
 
     if (typeof window !== "undefined") {
-      const readKey = `ficforge_read_recorded_${slug}_${chapterSlug}`;
+      const readKey = `ficforge_read_recorded_${slug}_${chapterSlug}_${currentUser?.id || "guest"}`;
       if (!sessionStorage.getItem(readKey)) {
         sessionStorage.setItem(readKey, "1");
         fetch("/api/stories/engage", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "RECORD_READ", slug }),
-        }).catch(() => {});
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (d?.success) {
+              syncStoriesWithServer().catch(() => {});
+            }
+          })
+          .catch(() => {});
       }
+    }
+  }, [slug, chapterSlug, chapter?.slug, chapter?.isFastPass, isUnlocked, checkingUnlock, currentUser?.id, currentUser?.username, story?.author?.username]);
 
+  // Fetch comments from database & restore unsaved draft
+  useEffect(() => {
+    if (!slug || !chapterSlug) return;
+
+    if (typeof window !== "undefined") {
       const savedDraft = sessionStorage.getItem(`ficforge_comment_draft_${slug}_${chapterSlug}`);
       if (savedDraft) {
         setCommentText(savedDraft);
