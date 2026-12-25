@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
 import { getAllStories, hasStoriesSynced, syncStoriesWithServer } from "@/lib/storyStore";
-import { isStorySpotlighted } from "@/lib/promotionStore";
+import { isStorySpotlighted, syncSpotlightsWithServer, getActiveSpotlights } from "@/lib/promotionStore";
 import { isStoryBookmarked, toggleStoryBookmark, getBookmarkedSlugs } from "@/lib/bookmarkStore";
 import { getCurrentUser } from "@/lib/authStore";
 import AuthRequiredModal from "@/components/AuthRequiredModal";
@@ -74,6 +74,7 @@ export default function BrowsePage() {
     hasStoriesSynced() ? Object.values(getAllStories()) : []
   );
   const [storiesLoading, setStoriesLoading] = useState(() => !hasStoriesSynced());
+  const [spotlightSlugs, setSpotlightSlugs] = useState<Record<string, boolean>>({});
 
   const fetchAuthorsDirectory = () => {
     setAuthorsLoading(true);
@@ -112,8 +113,22 @@ export default function BrowsePage() {
       setSavedStories(map);
     };
 
+    const refreshSpotlights = () => {
+      const active = getActiveSpotlights();
+      const map: Record<string, boolean> = {};
+      active.forEach((c) => {
+        map[c.storySlug] = true;
+      });
+      setSpotlightSlugs(map);
+    };
+
     load();
+    refreshSpotlights();
     fetchAuthorsDirectory();
+
+    syncSpotlightsWithServer().then(() => {
+      refreshSpotlights();
+    });
 
     syncStoriesWithServer()
       .then((serverStories) => {
@@ -126,11 +141,13 @@ export default function BrowsePage() {
       });
 
     window.addEventListener("ficforge_stories_updated", load);
+    window.addEventListener("ficforge_spotlight_updated", refreshSpotlights);
     window.addEventListener("ficforge_bookmarks_updated", load);
     window.addEventListener("ficforge_auth_changed", fetchAuthorsDirectory);
     window.addEventListener("storage", load);
     return () => {
       window.removeEventListener("ficforge_stories_updated", load);
+      window.removeEventListener("ficforge_spotlight_updated", refreshSpotlights);
       window.removeEventListener("ficforge_bookmarks_updated", load);
       window.removeEventListener("ficforge_auth_changed", fetchAuthorsDirectory);
       window.removeEventListener("storage", load);
@@ -628,7 +645,7 @@ export default function BrowsePage() {
               const isLiked = likedStories[storyId];
               const isSaved = Boolean(savedStories[story.slug] || (story.id && savedStories[story.id]));
               const likeCount = (story.stats?.likes || 0) + (isLiked ? 1 : 0);
-              const isSpotlighted = isStorySpotlighted(story.slug);
+              const isSpotlighted = Boolean(spotlightSlugs[story.slug]) || isStorySpotlighted(story.slug);
 
               return (
                 <div
