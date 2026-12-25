@@ -1339,6 +1339,7 @@ export default function AccountPage() {
               {filteredNotifications.map((notice) => {
                 const category = categorizeNotification(notice);
                 const isSparksNotice = category === "SPARKS";
+                const isActivityNotice = notice.type === "SYSTEM" && !isSparksNotice;
                 let badgeStyle = "bg-red-500/20 border-red-500/30 text-red-300";
                 let integrityMessage = "Author Written Prose Integrity: Chapter prose remains 100% untouched and preserved in your account.";
 
@@ -1365,7 +1366,9 @@ export default function AccountPage() {
                   integrityMessage = "Community Conduct Record: Official guideline warning on record. Please review community rules to maintain good standing.";
                 } else if (notice.type === "SYSTEM") {
                   badgeStyle = "bg-emerald-500/20 border-emerald-500/40 text-emerald-300";
-                  integrityMessage = "Wallet & Membership Ledger: Verified transaction confirmation recorded in Neon PostgreSQL.";
+                  integrityMessage = isSparksNotice
+                    ? "Wallet & Membership Ledger: Verified transaction confirmation recorded in Neon PostgreSQL."
+                    : "Community Activity: Real-time FicForge update.";
                 }
 
                 return (
@@ -1437,10 +1440,18 @@ export default function AccountPage() {
                         <div className="rounded-xl border border-white/10 bg-slate-900/80 p-3.5 text-xs text-slate-300 leading-relaxed space-y-1">
                           <strong
                             className={`text-[11px] font-mono uppercase tracking-wider block ${
-                              isSparksNotice ? "text-emerald-400" : "text-amber-300"
+                              isSparksNotice
+                                ? "text-emerald-400"
+                                : isActivityNotice
+                                ? "text-indigo-300"
+                                : "text-amber-300"
                             }`}
                           >
-                            {isSparksNotice ? "Wallet & Transaction Details:" : "Official Moderation Finding:"}
+                            {isSparksNotice
+                              ? "Wallet & Transaction Details:"
+                              : isActivityNotice
+                              ? "Activity Details:"
+                              : "Official Moderation Finding:"}
                           </strong>
                           <p className="whitespace-pre-line">{notice.message || notice.reason}</p>
                         </div>
@@ -1575,11 +1586,11 @@ export default function AccountPage() {
                             </button>
                           </div>
                         )
-                      ) : (
+                      ) : notice.type !== "SYSTEM" ? (
                         <span className="text-[11px] font-mono text-slate-500">
                           This administrative determination is final and non-appealable.
                         </span>
-                      )
+                      ) : null
                     ) : notice.appealStatus === "PENDING" || notice.appealStatus === "UNDER_REVIEW" ? (
                       <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 space-y-1.5">
                         <div className="flex items-center gap-2 text-xs font-black text-amber-300">
