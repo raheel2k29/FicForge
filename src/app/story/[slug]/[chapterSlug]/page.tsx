@@ -1529,7 +1529,9 @@ function ChapterReaderContent() {
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-2">
               <MessageSquare className="h-5 w-5 text-[#6D5DFB]" />
-              <h3 className="text-xl font-black">Chapter Discussion ({commentsList.length})</h3>
+              <h3 className="text-xl font-black">
+                Chapter Discussion ({commentsList.reduce((acc, c) => acc + 1 + (Array.isArray(c.replies) ? c.replies.length : 0), 0)})
+              </h3>
             </div>
             {commentFeedback && (
               <span
