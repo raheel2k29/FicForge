@@ -1216,6 +1216,39 @@ export default function AccountPage() {
                       {author.bio}
                     </p>
 
+                    {(author as any).latestUpdate && (
+                      <Link
+                        href={
+                          (author as any).latestUpdate.chapterSlug
+                            ? `/story/${(author as any).latestUpdate.storySlug}/${(author as any).latestUpdate.chapterSlug}`
+                            : `/story/${(author as any).latestUpdate.storySlug}`
+                        }
+                        className="rounded-xl border border-white/10 bg-slate-900/70 px-3 py-2 flex items-center justify-between gap-2 hover:border-amber-500/40 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            {(author as any).latestUpdate.isRecent && (
+                              <span className="rounded-full bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.2 text-[9px] font-black uppercase text-emerald-300">
+                                New
+                              </span>
+                            )}
+                            <span className="text-[11px] font-bold text-white truncate">
+                              {(author as any).latestUpdate.storyTitle}
+                              {(author as any).latestUpdate.chapterNumber
+                                ? ` • Ch. ${(author as any).latestUpdate.chapterNumber}`
+                                : ""}
+                            </span>
+                          </div>
+                          {(author as any).latestUpdate.updatedAt && (
+                            <span className="text-[10px] text-slate-400 block">
+                              Updated {new Date((author as any).latestUpdate.updatedAt).toLocaleDateString()}
+                            </span>
+                          )}
+                        </div>
+                        <ArrowRight className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                      </Link>
+                    )}
+
                     <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/5 text-xs">
                       <Link
                         href={`/author/${encodeURIComponent(author.username)}?gift=1`}

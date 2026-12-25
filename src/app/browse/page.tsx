@@ -352,7 +352,7 @@ export default function BrowsePage() {
                     : "bg-white/10 text-slate-300"
                 }`}
               >
-                {authorsList.length}
+                {authorsLoading && authorsList.length === 0 ? "..." : authorsList.length}
               </span>
             </button>
           </div>

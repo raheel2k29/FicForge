@@ -34,10 +34,27 @@ export async function GET() {
               },
             },
             stories: {
+              where: { status: { not: "DRAFT" } },
               select: {
+                id: true,
+                title: true,
+                slug: true,
                 viewCount: true,
                 likeCount: true,
+                updatedAt: true,
+                chapters: {
+                  where: { isPublished: true },
+                  orderBy: { chapterNumber: "desc" },
+                  take: 1,
+                  select: {
+                    chapterNumber: true,
+                    title: true,
+                    slug: true,
+                    publishedAt: true,
+                  },
+                },
               },
+              orderBy: { updatedAt: "desc" },
             },
           },
         },
@@ -47,6 +64,13 @@ export async function GET() {
 
     const formatted = follows.map((f) => {
       const totalViews = f.author.stories.reduce((acc, s) => acc + (s.viewCount || 0), 0);
+      const latestStory = f.author.stories[0] || null;
+      const latestChapter = latestStory?.chapters?.[0] || null;
+      const lastActivityTs = latestChapter?.publishedAt || latestStory?.updatedAt || null;
+      const isRecent = Boolean(
+        lastActivityTs && Date.now() - new Date(lastActivityTs).getTime() <= 7 * 24 * 60 * 60 * 1000
+      );
+
       return {
         id: f.author.id,
         username: f.author.username,
@@ -60,6 +84,17 @@ export async function GET() {
         followersCount: f.author._count.followers,
         totalViews,
         followedAt: f.createdAt.toISOString(),
+        latestUpdate: latestStory
+          ? {
+              storyTitle: latestStory.title,
+              storySlug: latestStory.slug,
+              chapterNumber: latestChapter?.chapterNumber || null,
+              chapterTitle: latestChapter?.title || null,
+              chapterSlug: latestChapter?.slug || null,
+              updatedAt: lastActivityTs ? new Date(lastActivityTs).toISOString() : null,
+              isRecent,
+            }
+          : null,
       };
     });
 
