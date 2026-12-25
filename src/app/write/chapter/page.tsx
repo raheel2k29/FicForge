@@ -258,6 +258,7 @@ function ChapterEditorContent() {
 
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isPublishing) return;
     if (!chapterTitle.trim() || !chapterBody.trim() || !selectedStorySlug) return;
 
     const activeMode: StoryMonetizationMode =
@@ -321,8 +322,13 @@ function ChapterEditorContent() {
       content: paragraphs.length > 0 ? paragraphs : [chapterBody],
     };
 
-    await saveChapter(selectedStorySlug, newChapter);
-    router.push(`/story/${selectedStorySlug}/${newChapter.slug}`);
+    try {
+      await saveChapter(selectedStorySlug, newChapter);
+      router.replace(`/story/${selectedStorySlug}/${newChapter.slug}`);
+    } catch {
+      setChapterError("Failed to publish chapter. Please try again.");
+      setIsPublishing(false);
+    }
   };
 
   return (
@@ -373,6 +379,7 @@ function ChapterEditorContent() {
           </div>
         ) : (
           <form onSubmit={handlePublish} className="space-y-6">
+          <fieldset disabled={isPublishing} className="space-y-6 disabled:opacity-75 transition-opacity">
           
           {/* Target Story & Chapter Header */}
           <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl">
@@ -680,16 +687,22 @@ function ChapterEditorContent() {
             <div className="flex items-center gap-3 w-full sm:w-auto">
               <button
                 type="submit"
-                className="flex-1 sm:flex-none h-12 px-8 rounded-xl bg-gradient-to-r from-[#6D5DFB] via-[#7C3AED] to-[#F97316] text-sm font-black text-white shadow-xl shadow-indigo-600/30 hover:opacity-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                disabled={isPublishing}
+                className="flex-1 sm:flex-none h-12 px-8 rounded-xl bg-gradient-to-r from-[#6D5DFB] via-[#7C3AED] to-[#F97316] text-sm font-black text-white shadow-xl shadow-indigo-600/30 hover:opacity-95 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <Send className="h-4 w-4" />
-                {editingChapter
-                  ? `Save Changes to Chapter ${effectiveChapterNumber}`
-                  : `Publish Chapter ${effectiveChapterNumber} Now`}
+                {isPublishing
+                  ? editingChapter
+                    ? "Saving Changes..."
+                    : "Publishing & Redirecting..."
+                  : editingChapter
+                    ? `Save Changes to Chapter ${effectiveChapterNumber}`
+                    : `Publish Chapter ${effectiveChapterNumber} Now`}
               </button>
             </div>
           </div>
 
+          </fieldset>
         </form>
         )}
 
