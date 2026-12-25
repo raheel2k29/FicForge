@@ -267,7 +267,7 @@ function ChapterReaderContent() {
     if (!slug || !chapterSlug) return;
 
     if (typeof window !== "undefined") {
-      const readKey = `ficforge_read_recorded_${slug}`;
+      const readKey = `ficforge_read_recorded_${slug}_${chapterSlug}`;
       if (!sessionStorage.getItem(readKey)) {
         sessionStorage.setItem(readKey, "1");
         fetch("/api/stories/engage", {
