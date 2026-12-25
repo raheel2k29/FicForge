@@ -10,7 +10,13 @@ function formatStory(s: any): StoryData {
     synopsis: s.synopsis,
     coverImageUrl: s.coverImageUrl || "",
     classification: s.classification,
-    genres: s.classification === "FANFICTION" ? ["Sci-Fi", "Adventure"] : ["Fantasy", "Adventure"],
+    fandom: s.fandoms?.[0]?.fandom?.name || undefined,
+    genres:
+      s.genres && s.genres.length > 0
+        ? s.genres.map((g: any) => g.genre.name)
+        : s.classification === "FANFICTION"
+        ? ["Fanfiction"]
+        : ["Original"],
     rating: s.rating,
     status: s.status,
     author: {
@@ -84,6 +90,12 @@ export async function GET(request: Request) {
             },
             chapters: {
               orderBy: { chapterNumber: "asc" },
+            },
+            genres: {
+              include: { genre: true },
+            },
+            fandoms: {
+              include: { fandom: true },
             },
           },
         },

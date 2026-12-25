@@ -96,6 +96,8 @@ export async function GET(request: Request) {
           author: { include: { profile: true } },
           chapters: { orderBy: { chapterNumber: "asc" } },
           tags: { include: { tag: true } },
+          genres: { include: { genre: true } },
+          fandoms: { include: { fandom: true } },
         },
       });
 
@@ -124,7 +126,13 @@ export async function GET(request: Request) {
           synopsis: s.synopsis,
           coverImageUrl: s.coverImageUrl || "",
           classification: s.classification as any,
-          genres: s.classification === "FANFICTION" ? ["Sci-Fi", "Adventure"] : ["Fantasy", "Adventure"],
+          fandom: s.fandoms?.[0]?.fandom?.name || undefined,
+          genres:
+            s.genres && s.genres.length > 0
+              ? s.genres.map((g: any) => g.genre.name)
+              : s.classification === "FANFICTION"
+              ? ["Fanfiction"]
+              : ["Original"],
           rating: s.rating as any,
           status: s.status as any,
           monetizationMode: ((s as any).monetizationMode || "FREE") as any,
@@ -206,6 +214,12 @@ export async function GET(request: Request) {
         tags: {
           include: { tag: true },
         },
+        genres: {
+          include: { genre: true },
+        },
+        fandoms: {
+          include: { fandom: true },
+        },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -234,7 +248,13 @@ export async function GET(request: Request) {
             synopsis: s.synopsis,
             coverImageUrl: s.coverImageUrl || "",
             classification: s.classification as any,
-            genres: s.classification === "FANFICTION" ? ["Sci-Fi", "Adventure"] : ["Fantasy", "Adventure"],
+            fandom: s.fandoms?.[0]?.fandom?.name || undefined,
+            genres:
+              s.genres && s.genres.length > 0
+                ? s.genres.map((g: any) => g.genre.name)
+                : s.classification === "FANFICTION"
+                ? ["Fanfiction"]
+                : ["Original"],
             rating: s.rating as any,
             status: s.status as any,
             monetizationMode: ((s as any).monetizationMode || "FREE") as any,
