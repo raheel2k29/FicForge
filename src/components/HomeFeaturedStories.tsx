@@ -102,7 +102,7 @@ export default function HomeFeaturedStories() {
     container.scrollBy({ left: scrollAmount, behavior: "smooth" });
   };
 
-  // Auto-advance multi-spotlight carousel every 1 second when not hovered (FF-CP-01 Â§4.4)
+  // Auto-advance multi-spotlight carousel every 1 second when not hovered (FF-CP-01 §4.4)
   useEffect(() => {
     if (carouselItems.length <= 1 || isPaused) return;
 
@@ -220,7 +220,7 @@ export default function HomeFeaturedStories() {
                           <div className="flex items-center justify-center md:justify-start gap-2 flex-wrap mb-3">
                             {single.classification === "FANFICTION" ? (
                               <span className="rounded-full bg-emerald-500/20 border border-emerald-500/40 px-3 py-1 text-[11px] font-black uppercase text-emerald-300">
-                                Free Fanfiction â€¢ {single.fandom || "Fandom"}
+                                Free Fanfiction • {single.fandom || "Fandom"}
                               </span>
                             ) : (
                               <span className="rounded-full bg-gradient-to-r from-orange-500/20 to-amber-500/20 border border-amber-500/40 px-3 py-1 text-[11px] font-black uppercase text-amber-300">
@@ -249,7 +249,7 @@ export default function HomeFeaturedStories() {
                               {single.author?.name || "Author"}
                             </span>
                             {single.author?.isVerified && (
-                              <span className="text-blue-400 text-xs font-bold">âœ“</span>
+                              <span className="text-blue-400 text-xs font-bold">✓</span>
                             )}
                           </div>
 
@@ -261,9 +261,9 @@ export default function HomeFeaturedStories() {
                         {/* Bottom Stats & CTA */}
                         <div className="mt-6 pt-5 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4">
                           <div className="flex items-center gap-4 text-xs font-semibold text-slate-400">
-                            <span>ðŸ“– {single.chapters?.length || 0} Chapters</span>
-                            <span>â€¢</span>
-                            <span>âœï¸ {(single.stats?.words || 0).toLocaleString()} words</span>
+                            <span>📖 {single.chapters?.length || 0} Chapters</span>
+                            <span>•</span>
+                            <span>✍️ {(single.stats?.words || 0).toLocaleString()} words</span>
                           </div>
 
                           <Link
@@ -317,7 +317,7 @@ export default function HomeFeaturedStories() {
                             <div className="absolute bottom-2.5 left-2.5 right-2.5 pointer-events-none">
                               {story.classification === "FANFICTION" ? (
                                 <span className="inline-block rounded-md bg-emerald-500/90 backdrop-blur-md px-2 py-0.5 text-[9px] font-black uppercase text-slate-950 shadow-md">
-                                  Free Fanfiction â€¢ {story.fandom || "Fandom"}
+                                  Free Fanfiction • {story.fandom || "Fandom"}
                                 </span>
                               ) : (
                                 <span className="inline-block rounded-md bg-gradient-to-r from-orange-500 to-amber-500 px-2 py-0.5 text-[9px] font-black uppercase text-slate-950 shadow-md">
@@ -345,7 +345,7 @@ export default function HomeFeaturedStories() {
                               {story.author?.name || "Author"}
                             </span>
                             {story.author?.isVerified && (
-                              <span className="text-blue-400 text-xs font-bold shrink-0">âœ“</span>
+                              <span className="text-blue-400 text-xs font-bold shrink-0">✓</span>
                             )}
                           </div>
 
@@ -378,8 +378,8 @@ export default function HomeFeaturedStories() {
 
                       <div className="mt-4 pt-3 border-t border-white/10 space-y-3">
                         <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400">
-                          <span>ðŸ“– {story.chapters?.length || 0} Chapters</span>
-                          <span>âœï¸ {(story.stats?.words || 0).toLocaleString()} words</span>
+                          <span>📖 {story.chapters?.length || 0} Chapters</span>
+                          <span>✍️ {(story.stats?.words || 0).toLocaleString()} words</span>
                         </div>
 
                         <Link
@@ -402,7 +402,7 @@ export default function HomeFeaturedStories() {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <span className="inline-flex items-center text-xs font-black tracking-widest uppercase text-[#F97316] bg-orange-500/10 border border-orange-500/30 rounded-full px-3.5 py-1 mb-3">
-              âœ¦ LIBRARY DISCOVERY
+              ✦ LIBRARY DISCOVERY
             </span>
             <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
               Trending Stories & Releases
@@ -449,7 +449,7 @@ export default function HomeFeaturedStories() {
                     <div className="flex items-center gap-1.5 flex-wrap">
                       {isSpotlighted && (
                         <span className="rounded-full bg-gradient-to-r from-amber-500 to-orange-500 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-slate-950 shadow-md">
-                          âœ¦ Spotlight
+                          ✦ Spotlight
                         </span>
                       )}
 
@@ -472,7 +472,7 @@ export default function HomeFeaturedStories() {
                   {/* Bottom Cover Info */}
                   <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-xs text-slate-300 pointer-events-none">
                     <span className="font-extrabold text-[#F97316] drop-shadow-sm truncate max-w-[200px]">
-                      {story.fandom ? `âš”ï¸ ${story.fandom}` : story.genres?.[0] ? `âœ¨ ${story.genres[0]}` : "âœ¨ Story"}
+                      {story.fandom ? `⚔️ ${story.fandom}` : story.genres?.[0] ? `✨ ${story.genres[0]}` : "✨ Story"}
                     </span>
                     <span className="text-[11px] text-slate-300 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded-md">
                       {story.chapters?.length || 0} Chapters
@@ -515,7 +515,7 @@ export default function HomeFeaturedStories() {
                       href={`/story/${story.slug}`}
                       className="rounded-xl bg-gradient-to-r from-[#6D5DFB] to-[#7C3AED] px-4 py-1.5 text-xs font-extrabold text-white shadow-md shadow-indigo-600/30 hover:from-[#5B4BE0] hover:to-[#6D5DFB] transition-all"
                     >
-                      Read Now â†’
+                      Read Now →
                     </Link>
                   </div>
                 </div>

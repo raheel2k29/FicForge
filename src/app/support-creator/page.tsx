@@ -174,7 +174,7 @@ export default function SupportCreatorPage() {
             <div className="rounded-2xl border border-red-500/40 bg-red-500/15 p-4 flex items-center justify-between gap-3 text-red-300 text-sm font-bold shadow-xl">
               <span>{errorMessage}</span>
               <Link href="/premium#sparks-store" className="underline text-amber-300 shrink-0 text-xs">
-                Buy Sparks â†’
+                Buy Sparks →
               </Link>
             </div>
           )}
@@ -244,7 +244,7 @@ export default function SupportCreatorPage() {
                               {creator.name}
                             </strong>
                             <span className="text-xs text-slate-400 font-mono">
-                              @{creator.username} Â· {creator.worksCount} published {creator.worksCount === 1 ? "story" : "stories"}
+                              @{creator.username} · {creator.worksCount} published {creator.worksCount === 1 ? "story" : "stories"}
                             </span>
                           </div>
                         </div>
@@ -378,7 +378,7 @@ export default function SupportCreatorPage() {
                   </span>
                 ) : selectedCreator &&
                   selectedCreator.username.toLowerCase() === (currentUser?.username || "").toLowerCase() ? (
-                  <span>Cannot Tip Your Own Account â€” Select Another Creator</span>
+                  <span>Cannot Tip Your Own Account — Select Another Creator</span>
                 ) : (
                   <>
                     <Heart className="h-4 w-4" />

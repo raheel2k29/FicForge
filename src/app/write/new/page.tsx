@@ -362,7 +362,7 @@ export default function NewStoryWizardPage() {
                     </span>
                   </div>
                   <p className="text-xs text-slate-400 leading-relaxed">
-                    Transformative stories inspired by existing fandoms. Strictly free to read with zero chapter paywalls â€” readers can still tip Sparks.
+                    Transformative stories inspired by existing fandoms. Strictly free to read with zero chapter paywalls — readers can still tip Sparks.
                   </p>
                 </div>
 
@@ -496,7 +496,7 @@ export default function NewStoryWizardPage() {
                         onClick={() => removeTag(t)}
                         className="hover:text-white"
                       >
-                        Ã—
+                        ×
                       </button>
                     </span>
                   ))}
@@ -517,7 +517,7 @@ export default function NewStoryWizardPage() {
                 </div>
                 {isStoryPaidEligible(classification, rating) ? (
                   <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-amber-300">
-                    âš¡ Paid Chapters Eligible
+                    ⚡ Paid Chapters Eligible
                   </span>
                 ) : (
                   <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-emerald-300">
@@ -553,7 +553,7 @@ export default function NewStoryWizardPage() {
                           : "border-white/10 bg-[#020617]/70 hover:border-white/20"
                       }`}
                     >
-                      <strong className="block text-xs font-black text-white">â° Scheduled (Fast Pass)</strong>
+                      <strong className="block text-xs font-black text-white">⏰ Scheduled (Fast Pass)</strong>
                       <span className="block text-[11px] text-slate-400 mt-1">
                         Ch. 1 Free. Ch. 2+ unlock on schedule (or early with Sparks).
                       </span>
@@ -568,7 +568,7 @@ export default function NewStoryWizardPage() {
                           : "border-white/10 bg-[#020617]/70 hover:border-white/20"
                       }`}
                     >
-                      <strong className="block text-xs font-black text-white">ðŸ”’ Complete Paid</strong>
+                      <strong className="block text-xs font-black text-white">🔒 Complete Paid</strong>
                       <span className="block text-[11px] text-slate-400 mt-1">
                         Ch. 1 Free. Ch. 2+ stay locked until unlocked with Sparks.
                       </span>
@@ -659,7 +659,7 @@ export default function NewStoryWizardPage() {
                                   : "border-white/10 bg-white/5 text-slate-300 hover:text-white"
                               }`}
                             >
-                              {preset} âš¡
+                              {preset} ⚡
                             </button>
                           ))}
                         </div>
@@ -681,7 +681,7 @@ export default function NewStoryWizardPage() {
 
             {formError && (
               <div className="rounded-xl border border-red-500/40 bg-red-500/15 px-4 py-3 text-xs font-bold text-red-300">
-                âš ï¸ {formError}
+                ⚠️ {formError}
               </div>
             )}
 
@@ -698,7 +698,7 @@ export default function NewStoryWizardPage() {
                     Forging Story & Syncing Database...
                   </>
                 ) : (
-                  <>Create Story & Proceed to Chapter Importer â†’</>
+                  <>Create Story & Proceed to Chapter Importer →</>
                 )}
               </button>
             </div>
@@ -807,7 +807,7 @@ export default function NewStoryWizardPage() {
                         Click to browse or drag & drop
                       </p>
                       <p className="text-[10px] text-slate-400 mt-1">
-                        PNG, JPG, WebP (up to 10MB) â€¢ Auto-scaled 2:3 ratio
+                        PNG, JPG, WebP (up to 10MB) • Auto-scaled 2:3 ratio
                       </p>
                     </div>
 
