@@ -766,26 +766,36 @@ export default function BrowsePage() {
                       ))}
                     </div>
 
-                    {/* Card Actions Footer: Like & Add to Library */}
+                    {/* Card Actions Footer: Like, Reads & Add to Library */}
                     <div className="mt-auto pt-4 border-t border-white/5 flex items-center justify-between gap-2">
-                      {/* Left: Like heart toggle */}
-                      <button
-                        type="button"
-                        onClick={(e) => toggleLike(storyId, e)}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-                          isLiked
-                            ? "border-rose-500/50 bg-rose-500/15 text-rose-400 shadow-sm shadow-rose-500/20"
-                            : "border-white/10 bg-slate-800/60 text-slate-400 hover:text-white hover:border-white/20"
-                        }`}
-                        title={isLiked ? "Unlike" : "Like story"}
-                      >
-                        <Heart
-                          className={`h-3.5 w-3.5 ${
-                            isLiked ? "fill-rose-500 text-rose-500" : ""
+                      {/* Left: Like heart toggle + Reads count */}
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => toggleLike(storyId, e)}
+                          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                            isLiked
+                              ? "border-rose-500/50 bg-rose-500/15 text-rose-400 shadow-sm shadow-rose-500/20"
+                              : "border-white/10 bg-slate-800/60 text-slate-400 hover:text-white hover:border-white/20"
                           }`}
-                        />
-                        <span>{likeCount.toLocaleString()}</span>
-                      </button>
+                          title={isLiked ? "Unlike" : "Like story"}
+                        >
+                          <Heart
+                            className={`h-3.5 w-3.5 ${
+                              isLiked ? "fill-rose-500 text-rose-500" : ""
+                            }`}
+                          />
+                          <span>{likeCount.toLocaleString()}</span>
+                        </button>
+
+                        <span
+                          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-white/10 bg-slate-800/60 text-xs font-bold text-slate-300"
+                          title="Total Reads"
+                        >
+                          <Eye className="h-3.5 w-3.5 text-indigo-400" />
+                          <span>{(story.stats?.views || 0).toLocaleString()}</span>
+                        </span>
+                      </div>
 
                       {/* Middle: Save to Library toggle */}
                       <button
