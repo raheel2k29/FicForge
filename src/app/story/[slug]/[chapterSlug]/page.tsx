@@ -120,13 +120,39 @@ function ChapterReaderContent() {
     return () => window.removeEventListener("ficforge_bookmarks_updated", handleBookmarksChange);
   }, [slug, chapterSlug]);
 
-  // Reader Preferences States
+  // Reader Preferences States (persisted in localStorage)
   const [fontSize, setFontSize] = useState<number>(18);
   const [fontFamily, setFontFamily] = useState<"serif" | "sans" | "mono">("serif");
   const [lineHeight, setLineHeight] = useState<number>(1.85);
   const [theme, setTheme] = useState<"dark" | "sepia" | "light">("dark");
   const [readerWidth, setReaderWidth] = useState<"narrow" | "normal" | "wide">("normal");
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("ficforge_reader_prefs_v1");
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p.theme === "dark" || p.theme === "sepia" || p.theme === "light") setTheme(p.theme);
+        if (typeof p.fontSize === "number" && p.fontSize >= 14 && p.fontSize <= 28) setFontSize(p.fontSize);
+        if (p.fontFamily === "serif" || p.fontFamily === "sans" || p.fontFamily === "mono") setFontFamily(p.fontFamily);
+        if (typeof p.lineHeight === "number" && p.lineHeight >= 1.4 && p.lineHeight <= 2.4) setLineHeight(p.lineHeight);
+        if (p.readerWidth === "narrow" || p.readerWidth === "normal" || p.readerWidth === "wide") setReaderWidth(p.readerWidth);
+      }
+    } catch {}
+    setPrefsLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!prefsLoaded) return;
+    try {
+      localStorage.setItem(
+        "ficforge_reader_prefs_v1",
+        JSON.stringify({ theme, fontSize, fontFamily, lineHeight, readerWidth })
+      );
+    } catch {}
+  }, [prefsLoaded, theme, fontSize, fontFamily, lineHeight, readerWidth]);
 
   // Engagement States
   const [isBookmarked, setIsBookmarked] = useState(false);
