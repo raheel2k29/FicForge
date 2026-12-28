@@ -13,7 +13,7 @@ export interface SessionPayload {
   role: "USER" | "ADMIN" | "SUPER_ADMIN" | "MODERATOR" | "CREATOR" | "READER";
   avatarUrl?: string;
   sparksBalance?: number;
-  membershipTier?: "FREE" | "SUPPORTER" | "PLUS" | "ELITE";
+  membershipTier?: "FREE" | "READER" | "SUPPORTER" | "PLUS" | "ELITE";
   [key: string]: any;
 }
 

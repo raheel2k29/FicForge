@@ -17,7 +17,7 @@ export interface UserSession {
   role: UserRole;
   avatarUrl: string;
   sparksBalance: number;
-  membershipTier: "FREE" | "SUPPORTER" | "PLUS" | "ELITE";
+  membershipTier: "FREE" | "READER" | "SUPPORTER" | "PLUS" | "ELITE";
   membershipPlan?: string;
   commentMutedUntil?: string | null;
   commentMuteReason?: string | null;

@@ -12,7 +12,7 @@ export interface SparksPackage {
 
 export interface MembershipPlan {
   tier: "READER" | "SUPPORTER" | "FORGE_PLUS" | "FORGE_ELITE";
-  sessionTier: "SUPPORTER" | "PLUS" | "ELITE";
+  sessionTier: "READER" | "SUPPORTER" | "PLUS" | "ELITE";
   name: string;
   badge: string;
   priceUsd: number;
@@ -108,7 +108,7 @@ export const RETIRED_SPARKS_PACKAGES: SparksPackage[] = [
 export const MEMBERSHIP_PLANS: MembershipPlan[] = [
   {
     tier: "READER",
-    sessionTier: "SUPPORTER",
+    sessionTier: "READER",
     name: "Reader",
     badge: "Reader Tier Badge",
     priceUsd: 6.99,
@@ -230,9 +230,10 @@ export function getMembershipPlanByTier(tier: string): MembershipPlan | undefine
   return MEMBERSHIP_PLANS.find((p) => p.tier === tier);
 }
 
-export function mapDbTierToSessionTier(tier?: string | null): "FREE" | "SUPPORTER" | "PLUS" | "ELITE" {
+export function mapDbTierToSessionTier(tier?: string | null): "FREE" | "READER" | "SUPPORTER" | "PLUS" | "ELITE" {
   switch (tier) {
     case "READER":
+      return "READER";
     case "SUPPORTER":
       return "SUPPORTER";
     case "FORGE_PLUS":
