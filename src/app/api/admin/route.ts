@@ -307,7 +307,7 @@ export async function GET(request: NextRequest) {
 
     // 3.6 PHASE 5 FINANCIAL AUDIT DESK & PAYPAL LEDGER
     if (tab === "finance") {
-      const [walletAgg, vaultAgg, ledgerEntries, payoutRequests, totalGrossAgg, , recentUnlocks] = await Promise.all([
+      const [walletAgg, vaultAgg, ledgerEntries, payoutRequests, totalGrossAgg, , recentUnlocks, recentTips] = await Promise.all([
         prisma.sparksWallet.aggregate({
           _sum: {
             balanceSparks: true,
@@ -359,6 +359,7 @@ export async function GET(request: NextRequest) {
               select: {
                 chapterNumber: true,
                 title: true,
+                fastPassPriceSparks: true,
                 story: {
                   select: {
                     title: true,
@@ -370,6 +371,18 @@ export async function GET(request: NextRequest) {
             },
           },
           orderBy: { unlockedAt: "desc" },
+          take: 25,
+        }),
+        prisma.sparksTransaction.findMany({
+          where: { type: "TIP_AUTHOR", amount: { gt: 0 } },
+          include: {
+            wallet: {
+              include: {
+                user: { select: { username: true } },
+              },
+            },
+          },
+          orderBy: { createdAt: "desc" },
           take: 25,
         }),
       ]);
@@ -448,23 +461,55 @@ export async function GET(request: NextRequest) {
             clearedBalanceUsd: Number(v.clearedBalanceUsd),
             isEligibleForPayout: Number(v.clearedBalanceUsd) >= MIN_PAYOUT_THRESHOLD_USD,
           })),
-          unlockLedger: recentUnlocks.map((u) => {
-            const sparks = u.sparksSpent || 0;
-            const creatorShareUsd = Number(((sparks * 0.82) / 100).toFixed(3));
-            const platformFeeUsd = Number(((sparks * 0.18) / 100).toFixed(3));
-            return {
-              id: u.id,
-              readerUsername: u.user?.username || "reader",
-              authorUsername: u.chapter?.story?.author?.username || "creator",
-              storyTitle: u.chapter?.story?.title || "Story",
-              chapterNumber: u.chapter?.chapterNumber || 1,
-              chapterTitle: u.chapter?.title || "Chapter",
-              sparksSpent: sparks,
-              creatorShareUsd,
-              platformFeeUsd,
-              unlockedAt: u.unlockedAt.toISOString(),
-            };
-          }),
+          unlockLedger: [
+            ...recentUnlocks.map((u) => {
+              const sparksSpent = u.sparksSpent || 0;
+              const effectiveSparks =
+                sparksSpent > 0 ? sparksSpent : u.chapter?.fastPassPriceSparks || 0;
+              const creatorShareUsd =
+                u.creatorUsd != null
+                  ? Number(u.creatorUsd)
+                  : Number(((effectiveSparks * 0.82) / 100).toFixed(3));
+              const grossUsd = Number((effectiveSparks / 100).toFixed(3));
+              const platformFeeUsd = Number(Math.max(0, grossUsd - creatorShareUsd).toFixed(3));
+              return {
+                id: u.id,
+                entryType: "UNLOCK" as const,
+                readerUsername: u.user?.username || "reader",
+                authorUsername: u.chapter?.story?.author?.username || "creator",
+                storyTitle: u.chapter?.story?.title || "Story",
+                chapterNumber: u.chapter?.chapterNumber || 1,
+                chapterTitle: u.chapter?.title || "Chapter",
+                sparksSpent,
+                sparksValue: effectiveSparks,
+                halfPassUnitsUsed: u.halfPassUnitsUsed || 0,
+                creatorShareUsd,
+                platformFeeUsd,
+                unlockedAt: u.unlockedAt.toISOString(),
+              };
+            }),
+            ...recentTips.map((t) => {
+              const sparks = Math.abs(t.amount || 0);
+              const creatorShareUsd = Number(((sparks * 0.82) / 100).toFixed(3));
+              const platformFeeUsd = Number(((sparks * 0.18) / 100).toFixed(3));
+              const senderMatch = t.note?.match(/from @([a-zA-Z0-9_-]+)/i);
+              return {
+                id: `tip-${t.id}`,
+                entryType: "TIP" as const,
+                readerUsername: senderMatch ? senderMatch[1] : "reader",
+                authorUsername: t.wallet?.user?.username || "creator",
+                storyTitle: "Creator Tip",
+                chapterNumber: 0,
+                chapterTitle: t.note || `${sparks} Sparks Tip`,
+                sparksSpent: sparks,
+                sparksValue: sparks,
+                halfPassUnitsUsed: 0,
+                creatorShareUsd,
+                platformFeeUsd,
+                unlockedAt: t.createdAt.toISOString(),
+              };
+            }),
+          ].sort((a, b) => new Date(b.unlockedAt).getTime() - new Date(a.unlockedAt).getTime()),
         },
       });
     }
