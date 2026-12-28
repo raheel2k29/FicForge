@@ -221,6 +221,13 @@ function ChapterEditorContent() {
     } else {
       setAccessMode("FREE");
     }
+    const existingScheduleRaw = ch.scheduledPublishAt || ch.fastPassUnlockAt;
+    if (existingScheduleRaw) {
+      const parsedDate = new Date(existingScheduleRaw);
+      if (!isNaN(parsedDate.getTime())) {
+        setScheduleDate(parsedDate.toISOString().split("T")[0]);
+      }
+    }
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -232,6 +239,7 @@ function ChapterEditorContent() {
     setChapterBody("");
     setTopNote("");
     setBottomNote("");
+    setScheduleDate(new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0]);
   };
 
   // Live Word Counter
