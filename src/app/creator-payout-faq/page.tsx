@@ -38,7 +38,7 @@ const SECTIONS = [
   {
     title: "5. Verification, payouts and adjustments",
     paragraphs: [
-      "To receive a creator payout, you must be at least 18, meet any higher age requirement that applies, have legal capacity to enter this agreement, and complete applicable identity, tax, country, and payout verification. Provide accurate details and use an eligible payout account. Routine earnings clear within 1 to 3 business days from the later of when you earn them and when the funds become available to FicForge, provided verification and risk checks pass. You can request a payout when your cleared balance reaches $50 USD. We show the available methods and any fees before you submit. We aim to submit approved requests to the payment provider within a few hours during operating hours. The provider handles delivery to your account. Contact Support for a payout reference or if a transfer fails or is returned.",
+      "To receive a creator payout, you must be at least 18, meet any higher age requirement that applies, have legal capacity to enter this agreement, and complete applicable identity, tax, country, and payout verification. Provide accurate details and use an eligible payout account. Routine earnings move through a 7-day auto-clearing verification buffer from when you earn them, provided verification and risk checks pass. You can request a payout when your cleared balance reaches $50 USD, with scheduled payout batches processed on the 1st and 15th of each month. We show the available methods and any fees before you submit. Contact Support for a payout reference or if a transfer fails or is returned.",
       "We may extend a hold or reverse affected earnings if a provider holds funds or a refund, chargeback, duplicate credit, suspected fraud, policy breach, or legal obligation requires review or adjustment. Where permitted, we tell you the reason, affected amount, and review route. We release eligible funds when the reason for the hold ends. You may challenge an adjustment through Contact Support. You are responsible for your taxes, subject to any withholding or reporting we must perform.",
     ],
   },
@@ -86,9 +86,9 @@ export default function CreatorPayoutFaqPage() {
             <p className="text-xs text-slate-300 mt-1">Cleared balance required</p>
           </div>
           <div className="rounded-2xl border border-indigo-500/30 bg-indigo-950/20 p-5">
-            <p className="text-xs font-black uppercase text-indigo-400">Routine Clearing</p>
-            <p className="text-3xl font-black text-white mt-1">1–3 Days</p>
-            <p className="text-xs text-slate-300 mt-1">Business days once funds settle</p>
+            <p className="text-xs font-black uppercase text-indigo-400">Clearing &amp; Schedule</p>
+            <p className="text-3xl font-black text-white mt-1">7-Day Buffer</p>
+            <p className="text-xs text-slate-300 mt-1">Auto-clears in 7 days · Payouts 1st &amp; 15th</p>
           </div>
         </div>
 
