@@ -21,7 +21,7 @@ export default function ContentPolicyPage() {
           </h1>
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 font-mono">
             <span className="rounded-lg border border-white/10 bg-slate-900/80 px-3 py-1.5">
-              Effective Date: December 2026
+              Effective Date: December 26, 2026
             </span>
           </div>
         </header>
@@ -30,7 +30,7 @@ export default function ContentPolicyPage() {
         <section className="rounded-2xl border border-white/10 bg-slate-900/80 p-6 sm:p-7 space-y-3">
           <h2 className="text-xl font-black text-white">1. Where these rules apply</h2>
           <p className="text-sm text-slate-300 leading-relaxed">
-            These rules apply to stories, covers, profiles, comments, reviews, forums, direct interactions, and any other space run by FicForge. Respectful disagreement, criticism, and fictional treatment of difficult subjects are welcome when they comply with these rules.
+            These rules apply to stories, covers, profiles, comments, reviews, forums, direct interactions and all other FicForge-managed spaces. Respectful disagreement, constructive criticism and fictional treatment of difficult subjects are welcome within these rules.
           </p>
         </section>
 
@@ -38,35 +38,35 @@ export default function ContentPolicyPage() {
         <section className="rounded-2xl border border-white/10 bg-slate-900/80 p-6 sm:p-7 space-y-4">
           <h2 className="text-xl font-black text-white">2. Publish and label responsibly</h2>
           <p className="text-sm text-slate-300 leading-relaxed">
-            Classify works as original fiction or fanfiction. For fanfiction, identify the relevant fandom. Publish only material you have the right or lawful basis to share. Do not plagiarize, repost work or covers without permission, copy content through unauthorized scraping, or misrepresent who created a work. Use accurate tags and rate the strongest material in the entire work. Review tags and ratings when adding new chapters.
+            Classify works as original fiction or fanfiction and identify the relevant fandom. Publish only material you have a lawful right to share, including covers and contributions by collaborators. Do not plagiarize, repost without permission, scrape content without authorization or misrepresent authorship. Use accurate tags and rate the highest-intensity material in the entire work; update labels when adding chapters.
           </p>
           <p className="text-sm text-slate-300 leading-relaxed">
-            Use warnings for graphic violence, sexual content, abuse or coercion, self-harm or suicide themes, major character death, and extreme horror where those topics are material to the work.
+            Use relevant warnings for graphic violence, sexual content, abuse or coercion, self-harm or suicide themes, major character death and extreme horror.
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
             <div className="rounded-2xl border border-emerald-500/25 bg-slate-950/60 p-4 space-y-1.5">
               <strong className="text-xs font-black uppercase text-emerald-400 block">General (G)</strong>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Suitable for most readers, with little or no intense violence, sexual material, or strong language.
+                Suitable for most readers; little or no intense violence, sexual content or strong language.
               </p>
             </div>
             <div className="rounded-2xl border border-indigo-500/25 bg-slate-950/60 p-4 space-y-1.5">
               <strong className="text-xs font-black uppercase text-indigo-400 block">Teen (T)</strong>
               <p className="text-xs text-slate-300 leading-relaxed">
-                May include mild violence, light romance, moderate language, or themes suitable for teen readers.
+                Mild violence, light romance, moderate language or teen-appropriate themes.
               </p>
             </div>
             <div className="rounded-2xl border border-amber-500/25 bg-slate-950/60 p-4 space-y-1.5">
               <strong className="text-xs font-black uppercase text-amber-400 block">Mature (M)</strong>
               <p className="text-xs text-slate-300 leading-relaxed">
-                May include strong language, intense themes, stronger action violence, and sexual situations without graphic physical detail.
+                Strong language, intense themes, explicit violence or non-graphic sexual situations.
               </p>
             </div>
             <div className="rounded-2xl border border-rose-500/35 bg-rose-950/20 p-4 space-y-1.5">
               <strong className="text-xs font-black uppercase text-rose-400 block">Explicit (E)</strong>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Includes graphic sexual detail, extreme gore, or comparable graphic material. Explicit publishing and access are unavailable unless FicForge enables them in the reader’s market with an adult access control. Where available, Explicit works must be labeled, limited to eligible adults, and free to read. Paid access, Fast Pass, and tipping linked to an Explicit work are prohibited.
+                Graphic sexual or extreme violent material. Publishing and access remain disabled unless enabled in the relevant market with adult access controls. If enabled, works must be labeled, restricted to eligible adults and free to read; paid access, Fast Pass and story-linked tips are prohibited.
               </p>
             </div>
           </div>
@@ -76,7 +76,7 @@ export default function ContentPolicyPage() {
         <section className="rounded-2xl border border-purple-500/25 bg-slate-900/80 p-6 sm:p-7 space-y-3">
           <h2 className="text-xl font-black text-white">3. Keep fanfiction free</h2>
           <p className="text-sm text-slate-300 leading-relaxed">
-            FicForge keeps fanfiction chapters free by disabling Fast Pass and paid chapter locks. Do not offer paid early access, sell commissions for specific fanfiction, or promise a chapter, fandom request, bonus scene, or other fanfiction reward in return for payment. This also applies to links and offers in profiles, notes, and comments. General profile support, if enabled, must be independent of any specific work or reward.
+            Fanfiction chapters must remain free. Paid locks, early access, Fast Pass, Chapter Passes, paid commissions and rewards linked to fanfiction are prohibited, including offers in profiles, notes, comments and external links. General voluntary support for fanfiction creators remains disabled pending approval. Free publication does not establish permission to use third-party intellectual property.
           </p>
         </section>
 
@@ -84,10 +84,10 @@ export default function ContentPolicyPage() {
         <section className="rounded-2xl border border-orange-500/30 bg-orange-950/15 p-6 sm:p-7 space-y-3">
           <h2 className="text-xl font-black text-white">4. Prohibited conduct and content</h2>
           <p className="text-sm text-slate-300 leading-relaxed">
-            Do not harass, stalk, threaten, target, or coordinate abuse against anyone, share private information without authorization, impersonate others, or publish maliciously defamatory material. Fiction about real people must comply with these rules and may not be used to cause targeted harm.
+            Do not harass, stalk, threaten, coordinate abuse, disclose private information without authorization, impersonate others or publish maliciously defamatory material. Fiction involving real persons must comply with these rules and must not be used to intentionally harm others.
           </p>
           <p className="text-sm text-slate-300 leading-relaxed">
-            Do not post unlawful exploitation, sexual exploitation of children, recruitment for violent extremist activity, incitement to violence, malware, fraud, or material that promotes targeted hate. Do not use fake accounts, manipulation, spam, payment abuse, or account evasion to interfere with FicForge or its users.
+            Do not publish unlawful exploitation, child sexual exploitation material, violent extremist recruitment, incitement to violence, malware, fraud or targeted hateful abuse. Do not use fake accounts, manipulation, spam, payment abuse or account evasion to interfere with FicForge or its users.
           </p>
         </section>
 
@@ -95,13 +95,13 @@ export default function ContentPolicyPage() {
         <section className="rounded-2xl border border-white/10 bg-slate-900/80 p-6 sm:p-7 space-y-3">
           <h2 className="text-xl font-black text-white">5. Reports, decisions and appeals</h2>
           <p className="text-sm text-slate-300 leading-relaxed">
-            Use Contact Support or the available report tool. Include the relevant link, the rule or concern, and enough context to review it. Do not repost or attach illegal material. Use the DMCA and Copyright Policy for a formal copyright notice. Do not use reports to harass, retaliate, or knowingly mislead.
+            Use Contact Support or the available reporting tool. Include the relevant link, rule or concern and sufficient context. Do not repost or attach illegal material. Formal copyright notices follow the DMCA and Copyright Policy. Do not misuse reporting to harass, retaliate or knowingly mislead.
           </p>
           <p className="text-sm text-slate-300 leading-relaxed">
-            FicForge may take no action, ask for more information, correct ratings, warn users, restrict access or monetization, remove material, suspend accounts, or terminate access. We consider severity, evidence, account history, and the risk of leaving material available. We may restrict urgent cases while investigating.
+            FicForge may take no action, request information, correct ratings, warn users, restrict access or monetization, remove material, suspend accounts or terminate access. We consider severity, evidence, account history and risk, and may impose urgent restrictions pending review.
           </p>
           <p className="text-sm text-slate-300 leading-relaxed">
-            You may appeal an enforcement decision through the Moderation and Appeals page or Contact Support within 30 days of notification, or within any longer period required by law. Include the decision reference, your account name, why the decision should change, and any relevant evidence. Where practical, someone who did not make the original decision reviews the appeal. FicForge communicates the outcome and may uphold, change, or reverse the action. Statutory copyright counter notices follow the separate copyright policy.
+            Appeal through Moderation &amp; Appeals or Contact Support within 30 days of notice, or any longer period required by law. Include the decision reference, username, reasons and relevant evidence. Where possible, a different reviewer will assess the appeal. FicForge communicates the outcome and may confirm, modify or reverse the action. Statutory copyright counter-notices follow the separate copyright procedure.
           </p>
         </section>
 

@@ -10,53 +10,67 @@ export const metadata: Metadata = {
 
 const SECTIONS = [
   {
-    title: "1. Who these terms cover",
+    title: "1. Who these Terms cover",
     paragraphs: [
-      "FicForge operates the FicForge website and its reading, publishing, community, and payment features where available. In these terms, “we” means FicForge and “you” means the person using FicForge.",
-      "You accept these terms when you agree to them at registration or when prompted to accept an update. Our Site Rules govern conduct and content. The Creator Agreement adds terms for creators who accept it. Our Privacy Policy explains how we handle personal information.",
+      "FicForge Limited, a company incorporated in Jamaica, operates the website at ficforge.org and its reading, publishing, community and payment features (the “Service”). “FicForge,” “we,” “us” and “our” refer to FicForge Limited; “you” refers to the person using the Service.",
+      "By affirmatively accepting these Terms when registering or when asked to accept an updated version, you enter into an agreement with FicForge. The Site Rules govern content and conduct. The Creator Agreement & Payout Terms governs additional publishing and payment matters for creators who accept it. If those creator-specific provisions conflict with these Terms, they control those matters, subject to mandatory law. The Privacy Policy explains our handling of personal information; accepting these Terms does not replace any separate consent required by law.",
     ],
   },
   {
     title: "2. Eligibility and accounts",
     paragraphs: [
-      "You must be at least 13 to open an account and meet any higher age requirement where you live. If you are too young to agree to these terms on your own, you may use an account only where the law permits it and with any required permission from a parent or legal guardian. You must have the legal capacity and any required authorization to make a purchase. Additional age and verification rules apply to creator payouts. Access to some markets or features may be limited.",
-      "Keep your account details accurate and your login secure. Use Contact Support to report unauthorized access. Do not impersonate others, evade account restrictions, or use someone else’s account without authorization.",
+      "You must be at least 13 years old and meet any higher minimum age applicable where you live. If you lack capacity to accept these Terms independently, you may use the Service only where lawful and with the required permission of a parent or legal guardian. Purchases require legal capacity and any necessary authorization. Creator monetization and payouts are subject to separate eligibility, verification and payment-provider requirements. We may restrict features or access by age or location where necessary.",
+      "Provide accurate account information, keep it current and protect your credentials. Notify us promptly through Contact Support if you suspect unauthorized access. Do not impersonate another person, bypass restrictions, misrepresent your age or use another person’s account without authorization. Do not interfere with the Service, distribute malicious code, scrape content without authorization or engage in fraudulent transactions.",
     ],
   },
   {
     title: "3. Your content and permissions",
     paragraphs: [
-      "You keep the rights you lawfully hold in your stories, art, posts, and other submissions. You must have permission or another lawful basis for everything you submit, including cover art, excerpts, and material involving another owner’s intellectual property. Uploading fanfiction gives you no ownership of its source material.",
-      "You give FicForge a worldwide, nonexclusive license without royalties to store, copy, format, display, and make your submission available as needed to provide the service. This includes displaying public submissions in search results, story listings, and previews on FicForge. Providers may act on our behalf for those purposes under our instructions. This license does not authorize sale of your work or unrelated use. It ends when you remove the submission, subject to restricted backups and required legal, payment, or safety records. Copies that others shared outside FicForge may remain public. We handle personal information under the Privacy Policy.",
+      "You retain all rights you lawfully hold in your submissions, including stories, artwork, covers and community posts. You must have the necessary rights, permissions or other lawful basis to submit them, including material created with collaborators. Publishing fanfiction does not give you rights in the underlying work.",
+      "You grant FicForge a worldwide, non-exclusive, royalty-free license to host, store, reproduce, technically format, display and distribute your submissions through the Service as necessary to operate it. For published content, this includes excerpts, covers and metadata used in search results, listings, previews and promotion within FicForge. Service providers may perform these functions on our behalf. You remain free to publish elsewhere, subject to rights you have granted to others.",
+      "This license does not transfer ownership, permit unrelated commercial exploitation, authorize substantive edits without permission or authorize use of your work for AI training. Unpublished drafts are not licensed for public display or promotion unless you authorize publication.",
+      "The license ends when you remove your submission, except for restricted backups, necessary legal, security, moderation or transaction records and limited use required to resolve outstanding transactions or honor lawful access rights. Copies previously shared by others outside FicForge may remain available. Personal information is handled under the Privacy Policy.",
     ],
   },
   {
     title: "4. Fanfiction and original fiction",
     paragraphs: [
-      "FicForge keeps fanfiction chapters free by disabling Fast Pass and paid chapter locks. Do not sell fanfiction chapters or offer paid commissions, early access, or rewards tied to fanfiction. General profile support, where enabled, must follow the Site Rules.",
-      "Fast Pass gives early access to eligible original fiction chapters scheduled to become free. The chapter screen shows the cost and planned free release before you confirm.",
+      "Fanfiction chapters must remain free to read. Free publication does not itself establish permission to use copyrighted material or trademarks. Creators are responsible for ensuring that their submissions have a lawful basis. FicForge does not claim affiliation with or endorsement by the owners of third-party fictional worlds, characters or brands merely because they appear in user submissions.",
+      "Paid fanfiction chapters, paid early access, Fast Pass, Chapter Passes, paid commissions and rewards linked to fanfiction are prohibited, including offers made through profiles, comments or external links. General voluntary support for fanfiction creators is not available at launch and may only be introduced after the necessary legal and payment-provider approvals.",
+      "Fast Pass provides optional early access to eligible original-fiction chapters scheduled for free release. The chapter screen identifies the cost and planned free release date before confirmation. Publishing and accessing Explicit-rated works is disabled at launch; any future availability is subject to applicable law, eligibility controls and the Site Rules.",
     ],
   },
   {
     title: "5. Memberships, Sparks and payment",
     paragraphs: [
-      "A membership is a platform subscription. Before you subscribe, we show the price, currency, billing interval, benefits, any trial and when renewal begins, and the cancellation method. Recurring memberships renew at the stated interval until canceled. The account or payment confirmation provides the cancellation route. Cancel before the renewal date to avoid the next charge. Unless otherwise stated or required by law, access continues through the paid period. We give advance notice of material changes to price or benefits as required by law.",
-      "Sparks do not expire. Once credited to your account, they remain available until you spend, gift, or transfer them through an approved FicForge feature, subject to valid refunds and reversals. Readers cannot redeem Sparks for cash, sell or transfer them outside FicForge, or use them as an investment. Purchased, membership, and promotional Sparks may have different eligibility and refund rules, which we disclose before purchase or award. An approved use may generate creator earnings under the Creator Agreement.",
-      "Before payment, we show the total charge, applicable taxes or fees, and the credits or benefits included. Contact Support for duplicate, unauthorized, or failed charges, missing credits, and refund requests. We apply the terms disclosed for the purchase and any legal cancellation or refund rights. We may reverse associated credits and adjust related earnings if a payment is refunded or reversed, to the extent allowed by law. A payment dispute does not remove any rights you have under applicable law.",
+      "5.1 Memberships and renewal: Basic reading and publishing are free. A paid membership is optional and is not required to publish, monetize eligible works or request eligible payouts. Before you subscribe, we disclose the price, currency, applicable taxes and fees, billing interval, included benefits, any trial, renewal terms and cancellation method. Memberships renew monthly until canceled. By confirming a recurring purchase, you authorize the disclosed recurring charges. Cancel before the next renewal through the cancellation route identified in your account or payment confirmation. Cancellation stops future billing; benefits remain available through the paid period unless applicable law requires otherwise. Upgrades and downgrades take effect at the next billing cycle without proration at launch. A successful renewal grants the applicable benefits once; a failed renewal does not grant new benefits. We give advance notice of material changes to prices or benefits and obtain any further consent required by law. Downgrading or canceling does not by itself delete saved manuscripts, reading history or library contents, or remove lawful chapter access or accrued earnings.",
+      "5.2 Sparks and Chapter Passes: Sparks are internal credits for eligible uses within FicForge. Purchased, membership and bonus Sparks do not expire, subject to valid transaction reversals and applicable law. Readers cannot gift, transfer, resell or redeem Sparks for cash, or use them as an investment. Eligible use may generate creator earnings under the Creator Agreement & Payout Terms. Chapter Passes are separate membership benefits for eligible original-fiction access, not wallet currency. They cannot be transferred or exchanged for cash or Sparks. The applicable redemption conditions and any permitted additional Sparks charge are shown before confirmation. Unused Chapter Passes and Spotlight credits expire at the end of the paid billing period without rollover or Sparks cashback.",
+      "5.3 Spotlight: Spotlight credits included in eligible memberships may be redeemed for promotional placement where available. Standalone Spotlight purchases are not available at launch. Placement eligibility, timing, duration and any applicable remedy must be disclosed before redemption. Placement does not guarantee views, engagement or earnings.",
+      "5.4 Purchases, refunds and reversals: Before confirming a purchase, review the total amount, currency, applicable taxes or fees and the products or benefits included. Payment features are available only where permitted by applicable law and supported by our payment provider. We may decline or suspend transactions for legitimate security, eligibility or compliance reasons. We do not offer discretionary refunds for correctly delivered purchases. This does not limit mandatory cancellation, withdrawal, refund or other consumer rights, including remedies for duplicate or unauthorized charges or failed delivery. Where required, we obtain separate express consent and acknowledgment before supplying digital content or services that affect a statutory withdrawal right. Contact Support for billing errors, missing credits, failed delivery or refund requests. If a payment is lawfully refunded, reversed or charged back, we may reverse the associated credits and adjust related entitlements or earnings to the extent permitted by law. Unrelated lawful balances are not forfeited merely because a transaction is disputed.",
     ],
   },
   {
     title: "6. Moderation and ending access",
     paragraphs: [
-      "We may warn users, change labels, limit features, remove content, suspend or end access for serious or repeated breaches, credible safety risks, fraud, or legal requirements. We may take urgent action while reviewing evidence. When permitted and appropriate, we explain the action and available appeal route. Use the Site Rules for appeals and the DMCA and Copyright Policy for statutory copyright responses.",
-      "You may close your account through account settings where available or through Contact Support. Closing an account does not erase obligations or valid balances that arose earlier. We explain how to cancel any active membership and address outstanding transactions.",
+      "We may issue warnings, correct labels, restrict features or monetization, remove content, suspend accounts or terminate access in response to serious or repeated breaches, credible safety risks, fraud or legal requirements. Measures should be proportionate to the circumstances. We may act urgently while reviewing evidence and, where lawful and appropriate, explain the reason and available review process.",
+      "You may appeal under the Site Rules and Moderation & Appeals Policy within 30 days after notice, or any longer period required by law. Statutory copyright counter notices follow the DMCA and Copyright Policy.",
+      "You may close your account through account settings, where available, or Contact Support. Permanent termination stops future membership renewals. Closure or termination does not erase existing lawful obligations, valid balances or accrued earnings. Outstanding transactions and final creator payments are handled under the applicable purchase terms, Creator Agreement & Payout Terms and mandatory law. Required records may be retained under the Privacy Policy.",
     ],
   },
   {
-    title: "7. Availability, rights and changes",
+    title: "7. Availability, liability and changes",
     paragraphs: [
-      "We work to keep FicForge available, but features may be interrupted or withdrawn. Creators can use Spotlight credits included in eligible memberships or purchased separately when available. Redeeming a credit provides homepage placement under the eligibility, timing, and duration shown before redemption. We do not guarantee views or earnings. Nothing in these terms limits rights, remedies, or liability that the law protects. If a term cannot be enforced, the remaining terms continue where the law allows.",
-      "We give reasonable notice of material changes, or the notice required by law, and seek fresh acceptance where required. We do not use an update to reduce accrued rights retroactively. Contact Support with concerns or disputes. You may also use any court, regulator, or other dispute process available under applicable law.",
+      "We aim to provide a reliable Service, but availability may be affected by maintenance, technical failures, security incidents or third-party services. Features may be restricted or discontinued for legitimate reasons, subject to applicable notice requirements and remedies for paid services.",
+      "User submissions reflect their authors’ views and are not necessarily reviewed, verified or endorsed by FicForge. We do not guarantee the accuracy, originality or lawfulness of every submission. Report suspected violations using the appropriate support or copyright process. Nothing in this provision removes FicForge’s own legal duties concerning content, safety or consumer protection.",
+      "To the extent permitted by applicable law, FicForge does not warrant uninterrupted or error-free operation and is not responsible for losses caused solely by events outside its reasonable control or unauthorized acts of third parties. Nothing in these Terms excludes liability for fraud, willful misconduct, or any other liability, warranty, remedy or consumer right that cannot lawfully be excluded or limited.",
+      "If any provision is unenforceable, the remaining provisions continue to apply to the extent permitted by law. We provide reasonable advance notice of material changes, or the notice required by law, and seek renewed acceptance where required. Changes do not retroactively reduce accrued rights.",
+    ],
+  },
+  {
+    title: "8. Applicable law and disputes",
+    paragraphs: [
+      "These Terms are governed by the laws of Jamaica, subject to mandatory protections that apply in your place of residence. This choice of law does not deprive you of any non-waivable consumer rights or access to a court, regulator or dispute resolution procedure available under applicable law.",
+      "For questions, complaints or disputes, contact FicForge through Contact Support. Seeking assistance does not prevent you from exercising any statutory remedy or filing a complaint with a competent authority.",
     ],
   },
 ];
@@ -74,7 +88,7 @@ export default function TermsOfServicePage() {
           </h1>
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 font-mono">
             <span className="rounded-lg border border-white/10 bg-slate-900/80 px-3 py-1.5">
-              Effective Date: December 2026
+              Effective Date: December 26, 2026
             </span>
           </div>
         </header>
@@ -97,6 +111,10 @@ export default function TermsOfServicePage() {
             , and{" "}
             <Link href="/dmca-policy" className="text-indigo-300 underline">
               DMCA and Copyright Policy
+            </Link>
+            , and{" "}
+            <Link href="/moderation-appeals" className="text-indigo-300 underline">
+              Moderation &amp; Appeals Policy
             </Link>
             .
           </p>
@@ -149,7 +167,13 @@ export default function TermsOfServicePage() {
               href="/dmca-policy"
               className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-slate-950/70 px-4 py-2.5 text-xs font-bold text-slate-200 hover:border-orange-500/50 hover:text-white transition-all"
             >
-              DMCA &amp; Copyright <ArrowRight className="h-3.5 w-3.5" />
+              DMCA &amp; Copyright Policy <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+            <Link
+              href="/moderation-appeals"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-slate-950/70 px-4 py-2.5 text-xs font-bold text-slate-200 hover:border-orange-500/50 hover:text-white transition-all"
+            >
+              Moderation &amp; Appeals Policy <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
         </footer>
